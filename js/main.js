@@ -39,8 +39,8 @@ function renderGames(filter = "all") {
         <p>${g.desc}</p>
         ${best ? `<span class="best">🏆 Your best: ${best}</span>` : ""}
         ${g.ready
-          ? `<a class="play" href="games/${g.id}/">Play</a>`
-          : `<a class="play soon" href="games/${g.id}/">Coming soon</a>`}
+          ? `<a class="play" href="games/${g.id}/index.html">Play</a>`
+          : `<a class="play soon" href="games/${g.id}/index.html">Coming soon</a>`}
       </div>`;
     grid.appendChild(card);
   });
