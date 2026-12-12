@@ -961,8 +961,8 @@ function setup() {
       const crown = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 10, 0, TAU, 0, Math.PI / 2), hm); crown.scale.set(0.95, 0.75, 1.05); crown.position.y = 0.035; head.add(crown);
       const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.006, 16, 1, false, -Math.PI / 2, Math.PI), hm); peak.scale.z = 1.3; peak.position.set(0, 0.038, 0.05); head.add(peak);
     }
-    g.add(contactShadow(0.26));
-    g.userData = { legs, arms, body, head, sig: personSig(o), human: true };
+    const shadow = contactShadow(0.26); g.add(shadow);
+    g.userData = { legs, arms, body, head, shadow, sig: personSig(o), human: true };
     return g;
   }
   const styleFor = o => ["short", "long", "bun", "spiky", "short"][Math.abs([...(o.name || "you")].reduce((a, c) => a + c.charCodeAt(0), 0)) % 5];
@@ -1104,7 +1104,6 @@ function setup() {
   const rippleGeo = new THREE.RingGeometry(0.18, 0.24, 24); rippleGeo.rotateX(-Math.PI / 2);
   const swimMeshes = (S.SWIMMERS || []).map(sw => {
     const m = makePerson({ ...sw, pants: sw.shirt });
-    m.children.forEach(ch => { if (ch.geometry === csGeo) ch.visible = false; });
     const rp = new THREE.Mesh(rippleGeo, rippleMat); rp.position.y = 0.045; m.add(rp); m.userData.ripple = rp;
     scene.add(m); return m;
   });
@@ -1122,6 +1121,8 @@ function setup() {
       u.head.rotation.x = 0;
     }
     if (sw.moving) for (let i = 0; i < 2; i++) u.arms[i].sh.rotation.z = (i ? 1 : -1) * 0.08;
+    if (u.ripple) u.ripple.visible = true;
+    if (u.shadow) u.shadow.visible = false;
     const rs = 1 + ((now / 900 + t) % 1) * 0.8; u.ripple.scale.set(rs * (sw.moving ? 1.6 : 1.2), 1, rs * (sw.moving ? 1.6 : 1.2)); u.ripple.material.opacity = 0.35;
     u.ripple.position.y = 0.045 - u.body.position.y * 0; 
   }
@@ -1145,7 +1146,8 @@ function setup() {
       });
     }
   }
-  let playerMesh = makePerson(S.player); scene.add(playerMesh);
+  const withRipple = m => { const rp = new THREE.Mesh(rippleGeo, rippleMat); rp.position.y = 0.045; rp.visible = false; m.add(rp); m.userData.ripple = rp; return m; };
+  let playerMesh = withRipple(makePerson(S.player)); scene.add(playerMesh);
   let rideMesh = null, rideSeen = null;
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 4), new THREE.MeshBasicMaterial({ color: 0xffd43b }));
   arrow.rotation.x = Math.PI; scene.add(arrow);
@@ -1203,7 +1205,7 @@ function setup() {
         } else { const br = Math.sin(performance.now() / 900 + o.x) * 0.02; sh = br; el = -0.12; }
         if (o === S.player && o.throwT > 0 && i === 1) { sh = -2.2 * Math.sin(Math.PI * (1 - o.throwT / 0.5)); el = -0.3; }
         L[i].hip.rotation.x = hip; L[i].knee.rotation.x = knee;
-        A[i].sh.rotation.x = sh; A[i].elbow.rotation.x = el;
+        A[i].sh.rotation.x = sh; A[i].elbow.rotation.x = el; A[i].sh.rotation.z = (i ? 1 : -1) * 0.08;
       }
       u.body.rotation.x = sit ? -0.06 : lean;
       const s = u.body.scale.y;
@@ -1213,7 +1215,9 @@ function setup() {
       if (jumpZ > 0) y += jumpZ * 0.42;
       u.body.position.y = y;
       u.body.position.z = sit ? -0.06 : 0;
-      u.head.rotation.y = sit ? Math.sin(performance.now() / 2500) * 0.4 : 0;
+      u.head.rotation.y = sit ? Math.sin(performance.now() / 2500) * 0.4 : 0; u.head.rotation.x = 0;
+      if (u.ripple) u.ripple.visible = false;
+      if (u.shadow) u.shadow.visible = true;
     } else if (u.legs) {
       u.legs.forEach((l, i) => { l.rotation.x = o.moving ? Math.sin(o.step + (i % 2) * Math.PI) * 0.7 : 0; });
       if (u.tail) u.tail.rotation.y = Math.sin(performance.now() / 90) * 0.5;
@@ -1225,14 +1229,14 @@ function setup() {
     const p = S.player, save = S.save;
 
     // Player look changes (new shirt, hat or ride).
-    if (personSig(p) !== playerMesh.userData.sig) { scene.remove(playerMesh); playerMesh = makePerson(p); scene.add(playerMesh); }
+    if (personSig(p) !== playerMesh.userData.sig) { scene.remove(playerMesh); playerMesh = withRipple(makePerson(p)); scene.add(playerMesh); }
     if (p.ride !== rideSeen) { if (rideMesh) scene.remove(rideMesh); rideMesh = p.ride ? makeRide(p.ride) : null; if (rideMesh) scene.add(rideMesh); rideSeen = p.ride; }
     if ((save.paint || null) !== paintSeen) { paintSeen = save.paint || null; repaintHome(); }
 
     // You, on foot or in your car.
     playerMesh.visible = !p.inCar;
     if (!p.inCar) {
-      placeWalker(playerMesh, p, dt, p.ride);
+      if (p.swimming) placeSwimmer(playerMesh, p, dt, now); else placeWalker(playerMesh, p, dt, p.ride);
       if (rideMesh) { rideMesh.visible = true; rideMesh.position.copy(playerMesh.position); rideMesh.rotation.y = playerMesh.rotation.y; playerMesh.position.y = p.ride === "ride-bike" ? -0.15 : 0.05; }
     } else if (rideMesh) rideMesh.visible = false;
     if (p.inCar) {
@@ -1242,9 +1246,9 @@ function setup() {
       playerCar.userData.wheels.forEach(w => { w.rotation.z -= (p.carV || 0) / T * dt / 0.14; });
     } else if (playerCar) playerCar.visible = false;
     arrow.visible = !p.inCar;
-    arrow.position.set(p.x / T, 1.25 + Math.sin(now / 250) * 0.05 + (p.jumpZ || 0) * 0.42 - (p.sit != null ? 0.2 : 0), p.y / T);
+    arrow.position.set(p.x / T, (p.swimming ? 0.55 : 1.25) + Math.sin(now / 250) * 0.05 + (p.jumpZ || 0) * 0.42 - (p.sit != null ? 0.2 : 0), p.y / T);
     arrow.rotation.y += dt * 2;
-    bread.visible = save.bread === 1 && !p.inCar;
+    bread.visible = save.bread === 1 && !p.inCar && !p.swimming;
     bread.position.set(p.x / T + 0.26, 0.62, p.y / T);
 
     // Townsfolk.

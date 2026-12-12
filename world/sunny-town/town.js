@@ -491,9 +491,25 @@
     }
     return false;
   }
+  // You can swim: in the sea inside the buoy line, and in the pond (but not into the fountain).
+  function swimOK(px, py) {
+    if (py >= 43 * T - 2) return py < 46 * T && px > 1.25 * T && px < (W - 1.25) * T;
+    if (!pond) return false;
+    return Math.hypot(px - pond.x, py - pond.y) > 26; // the grassy corners round the pond are fine too
+  }
+  const inPond = (px, py) => pond && Math.hypot((px - pond.x) / pond.rx, (py - pond.y) / pond.ry) < 0.98;
+  function playerBlocked(x, y) {
+    for (const [ox, oy] of [[-R, -4], [R, -4], [-R, R], [R, R]]) {
+      const v = at(Math.floor((x + ox) / T), Math.floor((y + oy) / T));
+      if (!SOLID.has(v)) continue;
+      if (v === WATER && !player.ride && swimOK(x + ox, y + oy)) continue;
+      return true;
+    }
+    return false;
+  }
   function moveBy(o, dx, dy) {
     let moved = false;
-    const hit = (x, y) => blocked(x, y) || (o === player ? carHit(x, y, 6) && !carHit(o.x, o.y, 6) : isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))) || (!o.dog && o.hx != null && bushAt(x, y)));
+    const hit = (x, y) => (o === player ? playerBlocked(x, y) : blocked(x, y)) || (o === player ? carHit(x, y, 6) && !carHit(o.x, o.y, 6) : isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))) || (!o.dog && o.hx != null && bushAt(x, y)));
     if (dx && !hit(o.x + dx, o.y)) { o.x += dx; moved = true; }
     if (dy && !hit(o.x, o.y + dy)) { o.y += dy; moved = true; }
     if (Math.abs(dx) > Math.abs(dy)) o.dir = dx > 0 ? 1 : 3; else if (dy) o.dir = dy > 0 ? 2 : 0;
@@ -547,6 +563,7 @@
   document.getElementById("jump-btn").addEventListener("click", () => jump());
   function jump() {
     if (player.inCar || player.ride || player.jump > 0 || panelOpen()) return;
+    if (player.swimming) { TownAudio.play("splash"); puff(player.x, player.y + 4, "ripple", 3); return; }
     if (player.sit != null) { standUp(); return; }
     player.jump = JUMP_T; TownAudio.play("jump");
     if (!save.jumped) { save.jumped = true; showHint("⤴️ Boing! Press Space or tap ⤴️ to jump."); }
@@ -1078,6 +1095,13 @@
       ctx.fillStyle = "#e03131"; ctx.fillRect(hx - 5 * s - 3, y - 1 + bob, 6, 2.5); // collar
       return;
     }
+    if (o.swimming) {
+      drawSwimmer({ ...o, cap: o.hat }, performance.now());
+      const ay = o.y - 30 + Math.sin(performance.now() / 250) * 3;
+      ctx.fillStyle = "#ffd43b"; ctx.strokeStyle = "#e67700"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x - 7, ay); ctx.lineTo(x + 7, ay); ctx.lineTo(x, ay + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      return;
+    }
     ctx.save(); ctx.translate(x, o.y + 12); ctx.scale(o.small ? 0.92 : 1.12, o.small ? 0.9 : 1.1); ctx.translate(-x, -(o.y + 12));
     if (o.ride) drawRide(o);
     const sw = o.running ? 6 : 4;
@@ -1581,6 +1605,7 @@
     driveBtn.textContent = player.inCar ? "🚶 Get out" : "🚗 Drive";
   }
   function toggleCar() {
+    if (player.swimming) { showHint("🏊 Swim back to the beach first, then you can drive."); return; }
     if (!(save.owned && save.owned["ride-car"])) return;
     if (player.inCar) {
       // Step out onto the nearest pavement or grass.
@@ -1732,10 +1757,21 @@
 
   function update(dt) {
     const wantRun = (keys.shift || runToggle) && !player.ride && !player.inCar;
-    const speed = (little ? 150 : 170) * (player.speedBoost || 1) * (wantRun ? 1.75 : 1) * dt;
+    const speed = (little ? 150 : 170) * (player.speedBoost || 1) * (wantRun ? 1.75 : 1) * (player.swimming ? 0.55 : 1) * dt;
     // Jumping: a short hop up and back down.
     if (player.jump > 0) { player.jump = Math.max(0, player.jump - dt); player.jumpZ = Math.sin(Math.PI * (1 - player.jump / JUMP_T)); if (player.jump === 0) { player.jumpZ = 0; TownAudio.play("land"); puff(player.x, player.y + 11, "dust", 3); } }
     player.throwT = Math.max(0, (player.throwT || 0) - dt);
+    // Swimming when you are in the water.
+    const inWater = !player.inCar && at(Math.floor(player.x / T), Math.floor(player.y / T)) === WATER && (player.y > 40 * T || inPond(player.x, player.y));
+    if (inWater !== !!player.swimming) {
+      player.swimming = inWater;
+      TownAudio.play("splash"); puff(player.x, player.y + 4, "ripple", 4);
+      if (inWater) {
+        player.jump = 0; player.jumpZ = 0;
+        showHint(player.y > 40 * T ? "🏊 You're swimming! Stay inside the buoys where the lifeguard can see you." : "🏊 Splash! You're swimming in the pond. Say hello to the ducks!");
+        if (!save.swam) { save.swam = true; save.stars++; updateHud(); starBurst(player.x, player.y - 30); storeSave(); }
+      }
+    }
     updateDucks(dt, performance.now());
     updateSwimmers(dt);
     let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0) + stick.x;
@@ -1761,8 +1797,11 @@
         player.step += dt * (wantRun ? 20 : 14);
         if (Math.floor(player.step / Math.PI) !== before) {
           const v = at(Math.floor(player.x / T), Math.floor((player.y + 8) / T));
-          TownAudio.step(isRoad(v) ? "road" : v === SAND ? "sand" : v === PATH ? "path" : v === FIELD ? "field" : "grass");
-          if (v === SAND || v === PATH || v === FIELD || wantRun) puff(player.x, player.y + 11, "dust");
+          if (player.swimming) { if (Math.random() < 0.35) TownAudio.play("splash"); puff(player.x, player.y + 4, "ripple"); }
+          else {
+            TownAudio.step(isRoad(v) ? "road" : v === SAND ? "sand" : v === PATH ? "path" : v === FIELD ? "field" : "grass");
+            if (v === SAND || v === PATH || v === FIELD || wantRun) puff(player.x, player.y + 11, "dust");
+          }
         }
       } else if (!target && len > 0.5) {
         bumpT -= dt; if (bumpT <= 0) { bumpT = 0.6; TownAudio.play("bump"); }
