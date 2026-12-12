@@ -542,10 +542,15 @@
   if (touchMode) document.body.classList.add("touch");
 
   addEventListener("keydown", e => {
+    if (!welcomeEl.classList.contains("hidden")) {
+      if (e.key === "Escape") { const back = welcomeEl.querySelector(".menu-view:not(.hidden) [data-back]"); if (back) back.click(); else closeMenu(); }
+      return;
+    }
     if (panelOpen()) {
       if (e.key === "Escape") closePlace();
       return;
     }
+    if (e.key === "Escape") { openMenu(); return; }
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "w", "a", "s", "d"].includes(k)) e.preventDefault();
     keys[k] = true;
@@ -2137,17 +2142,58 @@
   }
 
   // ---------- Start ----------
+  // ---------- Main menu ----------
   const welcomeEl = document.getElementById("welcome");
-  document.getElementById("welcome-who").textContent = nick
-    ? `Hi ${nick}! ${save.stars ? `Welcome back. You have ${save.stars} Town Stars.` : "Explore the town, find every building and make friends."}`
-    : "Explore the town, find every building and make friends. Tip: save a nickname on the home page to keep your progress.";
-  document.getElementById("start").addEventListener("click", () => {
+  let started = false;
+  function menuView(name) { welcomeEl.querySelectorAll(".menu-view").forEach(v => v.classList.toggle("hidden", v.dataset.view !== name)); }
+  function refreshMenu() {
+    const played = save.stars > 0 || save.coins > 0 || Object.keys(save.visited || {}).length > 0;
+    document.getElementById("welcome-who").textContent = nick
+      ? (played ? `Welcome back, ${nick}!` : `Hi ${nick}! Your town is waiting.`)
+      : "Tip: save a nickname on the BrainArcade home page to keep your progress.";
+    document.getElementById("start-label").textContent = started ? "Continue" : played ? "Continue" : "Play";
+    document.getElementById("menu-new").classList.toggle("hidden", !played);
+    const st = document.getElementById("menu-stats");
+    st.innerHTML = "";
+    if (played) for (const t of [`⭐ ${save.stars} Town Stars`, `🪙 ${save.coins} coins`, `📅 Day ${save.day || 1}`]) { const sp = document.createElement("span"); sp.textContent = t; st.appendChild(sp); }
+    const vb = document.getElementById("view-btn");
+    document.getElementById("menu-view").textContent = vb && !vb.classList.contains("hidden") ? (vb.textContent.includes("2D") ? "🗺️ Switch to 2D" : "🎥 Switch to 3D") : "🗺️ 2D only";
+  }
+  function openMenu() {
+    if (!placeEl.classList.contains("hidden")) closePlace();
+    for (const k in keys) keys[k] = false;
+    target = null; storeSave();
+    refreshMenu(); menuView("main");
+    welcomeEl.classList.remove("hidden");
+    document.getElementById("start").focus();
+  }
+  function closeMenu() {
     welcomeEl.classList.add("hidden");
-    TownAudio.init(); TownAudio.play("bell");
-    window.BrainSound && window.BrainSound.begin();
-    say("Welcome to Sunny Town! Walk around, go into buildings and say hello to people.");
+    TownAudio.init();
+    if (!started) {
+      started = true;
+      TownAudio.play("bell");
+      window.BrainSound && window.BrainSound.begin();
+      say("Welcome to Sunny Town! Walk around, go into buildings and say hello to people.");
+    }
     canvas.focus();
+  }
+  document.getElementById("start").addEventListener("click", closeMenu);
+  document.getElementById("pause-btn").addEventListener("click", openMenu);
+  document.getElementById("menu-how").addEventListener("click", () => menuView("how"));
+  document.getElementById("menu-new").addEventListener("click", () => menuView("new"));
+  welcomeEl.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => menuView("main")));
+  document.getElementById("menu-new-yes").addEventListener("click", () => {
+    try { localStorage.removeItem(SAVE_KEY); } catch {}
+    removeEventListener("pagehide", storeSave);
+    location.reload();
   });
+  document.getElementById("menu-quests").addEventListener("click", () => { closeMenu(); openQuests(); });
+  document.getElementById("menu-settings").addEventListener("click", () => { if (window.BrainPanel) window.BrainPanel.open(); });
+  { const vb0 = document.getElementById("view-btn"); if (vb0) new MutationObserver(() => refreshMenu()).observe(vb0, { childList: true, characterData: true, subtree: true, attributes: true }); }
+  document.getElementById("menu-view").addEventListener("click", () => { const vb = document.getElementById("view-btn"); if (vb && !vb.classList.contains("hidden")) vb.click(); refreshMenu(); });
+  refreshMenu();
+  window.SunnyTownMenu = { open: openMenu, close: closeMenu };
   if (window.BrainPanel) window.BrainPanel.mount(document.getElementById("hud-tools"));
   addEventListener("pagehide", storeSave);
   canvas.tabIndex = 0;

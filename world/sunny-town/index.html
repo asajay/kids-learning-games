@@ -37,17 +37,48 @@
   <button id="run-btn" class="move-btn run-btn" type="button" aria-pressed="false" aria-label="Run">🏃</button>
   <button id="jump-btn" class="move-btn jump-btn" type="button" aria-label="Jump">⤴️</button>
 
-  <div id="welcome" class="town-panel">
-    <h2>☀️ Welcome to Sunny Town!</h2>
-    <p id="welcome-who"></p>
-    <ul class="how-list">
-      <li><b>Laptop:</b> arrow keys or WASD to walk. <b>E</b> to go into a building, talk, sit on a bench or feed the ducks. Hold <b>Shift</b> to run, <b>Space</b> to jump.</li>
-      <li><b>Phone or tablet:</b> drag the joystick, or tap where you want to go. Tap ✋ to go inside, talk, sit on a bench or feed the ducks. 🏃 runs and ⤴️ jumps.</li>
-      <li>Walk up to a door to go inside. Do jobs to earn coins, then buy clothes, a bike or even a car (<b>C</b> to drive).</li>
-      <li>🚸 Cross roads at the zebra stripes. 🚦 Cars stop at red lights, and so should you!</li>
-    </ul>
-    <button class="btn-town" id="start">Let's go!</button>
+  <!-- Main menu: shown when the game opens, and from the pause button (or Esc). -->
+  <div id="welcome" class="town-menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="menu-card">
+      <div class="menu-sun" aria-hidden="true">☀️</div>
+      <h1 id="menu-title">Sunny Town</h1>
+      <p class="menu-tag">Explore, work, shop, swim and make friends.</p>
+      <p id="welcome-who" class="menu-who"></p>
+      <div id="menu-stats" class="menu-stats"></div>
+
+      <div class="menu-view" data-view="main">
+        <button class="menu-btn primary" id="start" type="button">▶️ <span id="start-label">Play</span></button>
+        <button class="menu-btn" id="menu-new" type="button">🆕 New game</button>
+        <button class="menu-btn" id="menu-how" type="button">📖 How to play</button>
+        <div class="menu-row">
+          <button class="menu-btn small" id="menu-quests" type="button">📜 Quests</button>
+          <button class="menu-btn small" id="menu-settings" type="button">⚙️ Settings</button>
+          <button class="menu-btn small" id="menu-view" type="button">🎥 Switch view</button>
+        </div>
+        <a class="menu-btn ghost" href="../../index.html">🏠 Back to BrainArcade</a>
+      </div>
+
+      <div class="menu-view hidden" data-view="how">
+        <h2>📖 How to play</h2>
+        <ul class="how-list">
+          <li><b>Laptop:</b> arrow keys or WASD to walk. <b>E</b> to go into a building, talk, sit on a bench or feed the ducks. Hold <b>Shift</b> to run, <b>Space</b> to jump, <b>C</b> to drive, <b>Esc</b> for this menu.</li>
+          <li><b>Phone or tablet:</b> drag the joystick, or tap where you want to go. Tap ✋ to go inside, talk, sit or feed the ducks. 🏃 runs, ⤴️ jumps, ⏸️ opens this menu.</li>
+          <li>💼 Do jobs in shops to earn coins, then buy clothes, a bike or even a car. 🏦 Save coins in the bank.</li>
+          <li>🏊 Swim in the sea inside the buoys, or in the pond through the fence gaps.</li>
+          <li>🚸 Cross roads at the zebra stripes. 🚦 Cars stop at red lights, and so should you!</li>
+        </ul>
+        <button class="menu-btn" data-back type="button">← Back</button>
+      </div>
+
+      <div class="menu-view hidden" data-view="new">
+        <h2>🆕 Start a new game?</h2>
+        <p>Your coins, Town Stars, pets, home and quests in Sunny Town will be cleared. Your best score on the leaderboard stays.</p>
+        <button class="menu-btn danger" id="menu-new-yes" type="button">Yes, start again</button>
+        <button class="menu-btn" data-back type="button">No, keep my town</button>
+      </div>
+    </div>
   </div>
+  <button id="pause-btn" class="pause-btn" type="button" aria-label="Menu">⏸️</button>
 
   <div id="place" class="town-panel hidden" role="dialog" aria-modal="true" aria-labelledby="place-title">
     <h2 id="place-title"></h2>
