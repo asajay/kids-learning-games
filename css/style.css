@@ -1,0 +1,88 @@
+:root {
+  --bg: #0f1630;
+  --bg2: #1b2550;
+  --card: #ffffff;
+  --text: #1a1f36;
+  --light: #f4f6ff;
+  --muted: #6b7290;
+  --maths: #ff6b6b;
+  --words: #4dabf7;
+  --logic: #9775fa;
+  --science: #20c997;
+  --accent: #ffd43b;
+  --radius: 18px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  background: radial-gradient(circle at top, var(--bg2), var(--bg) 70%) fixed;
+  color: var(--light);
+  min-height: 100vh;
+}
+.hero { text-align: center; padding: 48px 20px 24px; }
+.logo { font-size: 3rem; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.5rem); letter-spacing: 1px; }
+h1::after {
+  content: ""; display: block; width: 80px; height: 6px; margin: 10px auto 0;
+  border-radius: 3px; background: var(--accent);
+}
+.tagline { margin-top: 12px; font-size: 1.15rem; opacity: .9; }
+
+.nickname {
+  margin: 28px auto 0; max-width: 360px; background: rgba(255,255,255,.08);
+  padding: 16px; border-radius: var(--radius);
+}
+.nickname label { font-weight: bold; display: block; margin-bottom: 8px; }
+.nickname-row { display: flex; gap: 8px; }
+.nickname input {
+  flex: 1; padding: 10px 14px; border-radius: 12px; border: none; font-size: 1rem;
+}
+.nickname button, .play {
+  background: var(--accent); color: var(--text); border: none; font-weight: bold;
+  padding: 10px 18px; border-radius: 12px; cursor: pointer; font-size: 1rem;
+  transition: transform .15s;
+}
+.nickname button:hover, .play:hover { transform: scale(1.05); }
+.hint { font-size: .85rem; opacity: .75; margin-top: 8px; }
+.msg { font-size: .9rem; margin-top: 6px; min-height: 1.2em; color: var(--accent); }
+
+main { max-width: 1100px; margin: 0 auto; padding: 16px 20px 40px; }
+.filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 28px; }
+.chip {
+  background: rgba(255,255,255,.1); color: var(--light); border: 2px solid transparent;
+  padding: 8px 18px; border-radius: 999px; cursor: pointer; font-size: 1rem;
+}
+.chip.active, .chip:hover { border-color: var(--accent); background: rgba(255,212,59,.15); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 22px; }
+.card {
+  background: var(--card); color: var(--text); border-radius: var(--radius); overflow: hidden;
+  display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.3);
+  transition: transform .2s, box-shadow .2s;
+}
+.card:hover { transform: translateY(-6px); box-shadow: 0 16px 40px rgba(0,0,0,.4); }
+.card-top { padding: 26px; text-align: center; font-size: 3.2rem; }
+.card-body { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.card h2 { font-size: 1.3rem; }
+.tag {
+  align-self: flex-start; font-size: .75rem; font-weight: bold; text-transform: uppercase;
+  padding: 3px 10px; border-radius: 999px; color: #fff;
+}
+.card p { color: var(--muted); font-size: .95rem; flex: 1; }
+.best { font-size: .85rem; color: var(--text); }
+.play { text-align: center; text-decoration: none; margin-top: 6px; }
+.play.soon { background: #e9ecef; color: var(--muted); cursor: default; }
+.play.soon:hover { transform: none; }
+
+.maths .card-top, .maths .tag { background: var(--maths); }
+.words .card-top, .words .tag { background: var(--words); }
+.logic .card-top, .logic .tag { background: var(--logic); }
+.science .card-top, .science .tag { background: var(--science); }
+
+footer { text-align: center; padding: 24px; opacity: .7; font-size: .9rem; }
+
+/* Shared styles for "coming soon" game pages */
+.game-page { max-width: 600px; margin: 0 auto; padding: 60px 20px; text-align: center; }
+.game-page .big { font-size: 4rem; }
+.game-page h1 { margin: 10px 0; }
+.game-page p { margin: 16px 0 28px; opacity: .9; }
