@@ -116,3 +116,8 @@ footer { text-align: center; padding: 24px; opacity: .7; font-size: .9rem; }
 .settings h2 { font-size: 1.05rem; margin: 6px 0 10px; }
 .pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 10px; }
 .age-badge { font-size: .85rem; opacity: .85; margin-top: 6px; }
+
+/* Read-aloud controls */
+.voice-toggle, .voice-again { background: rgba(255,255,255,.12); color: inherit; border: none; padding: 8px 12px; border-radius: 999px; cursor: pointer; font-size: .9rem; }
+.voice-again { background: #f1f3f5; color: var(--text); margin: 0 auto 12px; display: block; }
+.panel .voice-again { font-size: 1rem; padding: 10px 16px; }

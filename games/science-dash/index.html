@@ -6,6 +6,7 @@
   <title>Science Quiz Dash · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
   <script src="../../js/settings.js"></script>
+  <script src="../../js/speech.js"></script>
   <style>
     .sd { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .sd .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -48,6 +49,7 @@
   <div class="sd">
     <div class="top">
       <a class="back" href="../../index.html">← All games</a>
+      <span id="voice"></span>
       <span id="player"></span>
     </div>
     <h1>🔬 Science Quiz Dash</h1>
@@ -79,6 +81,7 @@
         <div class="stat"><b id="streak">0</b><span>streak</span></div>
       </div>
       <div class="bar"><div id="bar"></div></div>
+      <div id="again-slot"></div>
       <span class="topic" id="topic"></span>
       <div class="q" id="q"></div>
       <div class="opts" id="opts"></div>
@@ -141,6 +144,7 @@
       });
       $("fact").textContent = "";
       $("fact").className = "fact";
+      BrainSpeak.say(`${item.q} ${BrainSpeak.choices(order.map(i => item.options[i]))}`);
       $("next").classList.add("hidden");
       tLeft = TIME * 4;
       $("bar").style.width = "100%";
@@ -175,6 +179,7 @@
       }
       $("score").textContent = score;
       $("streak").textContent = streak;
+      BrainSpeak.say(f.textContent.replace(/\+\d+\./, "!"));
       const n = $("next");
       n.textContent = idx + 1 >= round.length ? "See my score →" : "Next →";
       n.classList.remove("hidden");
@@ -204,6 +209,7 @@
       $("end").classList.remove("hidden");
       $("final").textContent = score;
       $("summary").textContent = `You got ${correct} out of ${round.length} right.`;
+      BrainSpeak.say(`Quiz complete! ${$("summary").textContent}`);
       const best = Number(store.get(`best:${GAME_ID}`) || 0);
       if (score > best) {
         store.set(`best:${GAME_ID}`, score);
@@ -239,6 +245,7 @@
     $("next").addEventListener("click", next);
 
     window.BrainSettings.badge($("age-line"));
+    BrainSpeak.mount($("voice"), $("again-slot"));
     $("h-t").textContent = TIME;
     const nick = store.get("nickname");
     if (nick) $("player").textContent = `👤 ${nick}`;

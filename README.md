@@ -24,3 +24,7 @@ Until then, scores are kept on each device. Security rules live in `firestore.ru
 ## Age groups and levels
 Players pick an age group (3-5, 5-7, 7-9, 9-11, 11-14) and a level (Beginner, Intermediate, Advanced) on the home page.
 Settings live in `js/settings.js`; each game adjusts its questions, word sizes and timers. Each age group and level has its own leaderboard.
+
+## Read aloud
+`js/speech.js` reads questions, answer choices and feedback aloud with the browser's built-in voice.
+It is on by default for ages 3 to 5, and any player can switch it on or off with the Voice button.

@@ -6,6 +6,7 @@
   <title>Maths Sprint · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
   <script src="../../js/settings.js"></script>
+  <script src="../../js/speech.js"></script>
   <style>
     .ms { max-width: 520px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .ms .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -49,6 +50,7 @@
   <div class="ms">
     <div class="top">
       <a class="back" href="../../index.html">← All games</a>
+      <span id="voice"></span>
       <span id="player"></span>
     </div>
     <h1>⚡ Maths Sprint</h1>
@@ -74,6 +76,7 @@
         <div class="stat"><b id="streak">0</b><span>streak</span></div>
       </div>
       <div class="bar"><div id="bar"></div></div>
+      <div id="again-slot"></div>
       <div class="question" id="q"></div>
       <form id="form" autocomplete="off">
         <input class="answer" id="a" inputmode="numeric" aria-label="Your answer">
@@ -114,13 +117,15 @@
 
     // Question makers for each age group, with three levels each (Beginner, Intermediate, Advanced).
     const FRUIT = ["🍎", "🍌", "⭐", "🐟", "🚗", "🎈"];
+    const NAME = { "🍎": "apple", "🍌": "banana", "⭐": "star", "🐟": "fish", "🚗": "car", "🎈": "balloon" };
+    const say = (n, e) => `${n} ${n === 1 || e === "🐟" ? NAME[e] : NAME[e] + "s"}`;
     const pics = (n, e) => e.repeat(n);
     const add = (lo, hi) => () => { const a = rand(lo, hi), b = rand(lo, hi); return [`${a} + ${b}`, a + b]; };
     const sub = (lo, hi) => () => { const a = rand(lo, hi), b = rand(0, a); return [`${a} − ${b}`, a - b]; };
     const times = tables => () => { const a = pick(tables), b = rand(1, 12); return [`${a} × ${b}`, a * b]; };
     const divide = tables => () => { const a = pick(tables), ans = rand(1, 12); return [`${a * ans} ÷ ${a}`, ans]; };
-    const count = max => () => { const n = rand(1, max), e = pick(FRUIT); return [`How many? ${pics(n, e)}`, n, true]; };
-    const picAdd = max => () => { const a = rand(1, max - 1), b = rand(1, max - a), e = pick(FRUIT); return [`${pics(a, e)} + ${pics(b, e)}`, a + b, true]; };
+    const count = max => () => { const n = rand(1, max), e = pick(FRUIT); return [`How many? ${pics(n, e)}`, n, true, `How many ${e === "🐟" ? "fish" : NAME[e] + "s"} can you count?`]; };
+    const picAdd = max => () => { const a = rand(1, max - 1), b = rand(1, max - a), e = pick(FRUIT); return [`${pics(a, e)} + ${pics(b, e)}`, a + b, true, `${say(a, e)} plus ${say(b, e)}. How many altogether?`]; };
     const next1 = max => () => { const n = rand(1, max - 1); return [`What comes after ${n}?`, n + 1]; };
 
     const teen = [
@@ -134,7 +139,7 @@
        () => { const a = rand(-12, -2), b = rand(2, 9); return [`${a} × ${b}`, a * b]; }],
     ];
     const MAKERS = {
-      "3-5": [[count(5), next1(5)], [count(10), next1(10), picAdd(5)], [picAdd(10), count(10), () => { const a = rand(2, 5), b = rand(1, a - 1), e = pick(FRUIT); return [`${pics(a, e)} take away ${b}`, a - b, true]; }]],
+      "3-5": [[count(5), next1(5)], [count(10), next1(10), picAdd(5)], [picAdd(10), count(10), () => { const a = rand(2, 5), b = rand(1, a - 1), e = pick(FRUIT); return [`${pics(a, e)} take away ${b}`, a - b, true, `${say(a, e)}. Take away ${b}. How many are left?`]; }]],
       "5-7": [[add(0, 5), sub(0, 10)], [add(0, 10), sub(0, 20)], [add(5, 15), sub(10, 20), () => { const n = rand(1, 10); return [`Double ${n}`, n * 2]; }]],
       "7-9": [[add(10, 50), sub(10, 50), times([2, 5, 10])], [add(20, 99), sub(20, 99), times([2, 3, 4, 5, 10])], [times([2,3,4,5,6,7,8,9,10]), divide([2, 5, 10]), add(50, 150)]],
       "9-11": [[times([2,3,4,5,6,7,8,9,10]), add(50, 200)], [times([3,4,6,7,8,9,11,12]), divide([2,3,4,5,6,7,8,9]), sub(100, 500)],
@@ -143,7 +148,7 @@
     };
     const DURATIONS = { "3-5": 90, "5-7": 90, "7-9": 75, "9-11": 60, "11-14": 60 };
 
-    function nextQuestion() {
+    function nextQuestion(prefix) {
       // A streak of 5 or more pushes questions one level harder.
       const sets = MAKERS[settings.age];
       const lvl = Math.min(3, settings.level + (streak >= 5 ? 1 : 0));
@@ -154,6 +159,7 @@
       current = q;
       $("q").textContent = q[0];
       $("q").classList.toggle("pics", !!q[2]);
+      BrainSpeak.say(`${prefix ? prefix + " " : ""}${q[3] || q[0]}`);
       $("a").value = "";
       if (matchMedia("(hover: hover)").matches) $("a").focus();
     }
@@ -182,7 +188,7 @@
         $("fb").textContent = `Not quite: ${current[0]} = ${current[1]}`;
       }
       updateStats();
-      nextQuestion();
+      nextQuestion($("fb").className.includes("good") ? "Correct!" : `Oops, the answer was ${current[1]}.`);
     }
 
     function skip() {
@@ -191,7 +197,7 @@
       $("fb").className = "feedback";
       $("fb").textContent = `${current[0]} = ${current[1]}`;
       updateStats();
-      nextQuestion();
+      nextQuestion(`The answer was ${current[1]}.`);
     }
 
     function start() {
@@ -212,6 +218,7 @@
 
     function finish() {
       clearInterval(timer);
+      BrainSpeak.say(`Time's up! You scored ${score} points.`);
       $("game").classList.add("hidden");
       $("end").classList.remove("hidden");
       $("final").textContent = score;
@@ -258,6 +265,7 @@
     ok.addEventListener("click", submit);
     $("pad").appendChild(ok);
 
+    BrainSpeak.mount($("voice"), $("again-slot"));
     DURATION = DURATIONS[settings.age];
     $("secs").textContent = `${DURATION} seconds`;
     window.BrainSettings.badge($("age-line"));
