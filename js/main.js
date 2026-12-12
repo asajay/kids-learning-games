@@ -5,7 +5,7 @@ const GAMES = [
   { id: "word-builder", title: "Word Builder", subject: "words", icon: "🔤",
     desc: "Make words from scrambled letters. Longer words score bonus points.", ready: true },
   { id: "logic-grid", title: "Logic Grid", subject: "logic", icon: "🧩",
-    desc: "Crack pattern and sequence puzzles that get harder every level.", ready: false },
+    desc: "Crack pattern and sequence puzzles that get harder every level.", ready: true },
   { id: "science-dash", title: "Science Quiz Dash", subject: "science", icon: "🔬",
     desc: "Race through questions on space, the human body and nature.", ready: false },
 ];

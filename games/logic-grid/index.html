@@ -5,13 +5,281 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Logic Grid · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
+  <style>
+    .lg { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
+    .lg .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .lg .back { color: var(--light); text-decoration: none; opacity: .8; }
+    .lg h1 { font-size: 2rem; }
+    .lg h1::after { background: var(--logic); }
+    .panel { background: #fff; color: var(--text); border-radius: var(--radius); padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,.3); margin-top: 24px; }
+    .stats { display: flex; justify-content: space-around; margin-bottom: 14px; }
+    .stat b { display: block; font-size: 1.5rem; }
+    .stat span { font-size: .8rem; color: var(--muted); }
+    .bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; margin-bottom: 18px; }
+    .bar div { height: 100%; background: var(--logic); width: 100%; transition: width .25s linear; }
+    .prompt { color: var(--muted); margin-bottom: 14px; }
+    .seq { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 20px; }
+    .cell { min-width: 52px; height: 52px; padding: 0 8px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: bold; background: #f3f0ff; border-radius: 12px; }
+    .cell.q { background: var(--logic); color: #fff; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; justify-content: center; margin-bottom: 20px; }
+    .grid3 .cell { height: 64px; }
+    .opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .opt { font-size: 1.4rem; font-weight: bold; padding: 14px; border-radius: 14px; border: 3px solid #e5dbff; background: #fff; cursor: pointer; }
+    .opt:hover { border-color: var(--logic); }
+    .opt.right { background: #d3f9d8; border-color: #2b8a3e; }
+    .opt.wrong { background: #ffe3e3; border-color: #c92a2a; }
+    .explain { min-height: 3em; margin: 16px 0 6px; line-height: 1.5; }
+    .good { color: #2b8a3e; } .bad { color: #c92a2a; }
+    .btn { background: var(--logic); color: #fff; border: none; font-weight: bold; padding: 12px 22px; border-radius: 12px; cursor: pointer; font-size: 1.05rem; }
+    .btn.alt { background: #e9ecef; color: var(--text); }
+    .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+    .how { text-align: left; color: var(--muted); line-height: 1.6; margin-bottom: 18px; }
+    .big-score { font-size: 3.5rem; font-weight: bold; color: var(--logic); }
+    .new-best { color: #e67700; font-weight: bold; }
+    .hidden { display: none; }
+  </style>
 </head>
 <body>
-  <div class="game-page">
-    <div class="big">🧩</div>
-    <h1>Logic Grid</h1>
-    <p>This game is being built right now. Check back soon!</p>
-    <a class="play" href="../../index.html">Back to all games</a>
+  <div class="lg">
+    <div class="top">
+      <a class="back" href="../../index.html">← All games</a>
+      <span id="player"></span>
+    </div>
+    <h1>🧩 Logic Grid</h1>
+
+    <div id="start" class="panel">
+      <div class="how">
+        <b>How to play</b><br>
+        Spot the rule and pick what goes in the <b>?</b> box.<br>
+        Puzzles get harder each level: number sequences, patterns and 3 × 3 grids.<br>
+        You have <b>3 lives</b> and <b>20 seconds</b> per puzzle. Faster answers earn more points.<br>
+        After every puzzle you'll see the rule, so you learn the trick for next time.
+      </div>
+      <p id="best-start" style="margin-bottom:14px"></p>
+      <button class="btn" id="go">Start</button>
+    </div>
+
+    <div id="game" class="panel hidden">
+      <div class="stats">
+        <div class="stat"><b id="level">1</b><span>level</span></div>
+        <div class="stat"><b id="score">0</b><span>score</span></div>
+        <div class="stat"><b id="lives">❤️❤️❤️</b><span>lives</span></div>
+      </div>
+      <div class="bar"><div id="bar"></div></div>
+      <p class="prompt" id="prompt"></p>
+      <div id="board"></div>
+      <div class="opts" id="opts"></div>
+      <div class="explain" id="explain" role="status"></div>
+      <div class="row"><button class="btn hidden" id="next">Next puzzle →</button></div>
+    </div>
+
+    <div id="end" class="panel hidden">
+      <p id="end-title">Game over!</p>
+      <div class="big-score" id="final"></div>
+      <p id="summary"></p>
+      <p id="best-end"></p>
+      <div class="row" style="margin-top:18px">
+        <button class="btn" id="again">Play again</button>
+        <a class="btn alt" href="../../index.html" style="text-decoration:none">All games</a>
+      </div>
+    </div>
   </div>
+
+  <script>
+  {
+    const GAME_ID = "logic-grid";
+    const MAX_LEVEL = 15;
+    const TIME = 20;
+    const $ = id => document.getElementById(id);
+    const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+    const pick = a => a[rand(0, a.length - 1)];
+    const store = {
+      get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+      set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+    };
+
+    // Make 3 wrong options close to the answer.
+    function numberOptions(ans) {
+      const set = new Set([ans]);
+      const spread = Math.max(3, Math.round(Math.abs(ans) * 0.2));
+      while (set.size < 4) {
+        const d = rand(1, spread) * (Math.random() < .5 ? -1 : 1);
+        set.add(ans + d);
+      }
+      return [...set].sort(() => Math.random() - .5);
+    }
+
+    // Each generator returns { type, prompt, items, answer, options, explain }.
+    const easy = [
+      () => { const a = rand(1, 20), d = rand(2, 9); const s = [0,1,2,3,4].map(i => a + i * d);
+        return seq(s, `Add ${d} each time.`); },
+      () => { const a = rand(60, 100), d = rand(3, 9); const s = [0,1,2,3,4].map(i => a - i * d);
+        return seq(s, `Take away ${d} each time.`); },
+      () => { const shapes = pick([["🔴","🔵"],["⭐","🌙","☀️"],["🔺","🟦","🟢","🟦"]]);
+        const s = Array.from({ length: 6 }, (_, i) => shapes[i % shapes.length]);
+        return { type: "seq", prompt: "What comes next in the pattern?", items: s.slice(0, 5), answer: s[5],
+          options: [...new Set(["🔴","🔵","⭐","🌙","☀️","🔺","🟦","🟢"])].filter(x => x !== s[5]).sort(() => Math.random() - .5).slice(0, 3).concat(s[5]).sort(() => Math.random() - .5),
+          explain: `The pattern repeats every ${shapes.length}: ${shapes.join(" ")}.` }; },
+    ];
+    const medium = [
+      () => { const a = rand(1, 5), r = pick([2, 3]); const s = [0,1,2,3,4].map(i => a * r ** i);
+        return seq(s, `Multiply by ${r} each time.`); },
+      () => { const o = rand(1, 6); const s = [0,1,2,3,4].map(i => (i + o) ** 2);
+        return seq(s, `These are square numbers: ${o}², ${o + 1}², ${o + 2}²…`); },
+      () => { const a = rand(1, 5), b = rand(1, 5); const s = [a, b]; while (s.length < 6) s.push(s.at(-1) + s.at(-2));
+        return seq(s.slice(0, 6), "Each number is the sum of the two before it (like the Fibonacci sequence)."); },
+      () => { const a = rand(1, 10), d = rand(1, 4); const s = [0,1,2,3,4].map(i => a + d * i * (i + 1) / 2);
+        return seq(s, `The gap grows by ${d} each time: +${d}, +${2 * d}, +${3 * d}…`); },
+      () => gridRule("sum"),
+    ];
+    const hard = [
+      () => { const a = rand(2, 20), x = rand(2, 6), y = rand(1, 4); const s = [a];
+        for (let i = 1; i < 6; i++) s.push(i % 2 ? s.at(-1) + x : s.at(-1) - y);
+        return seq(s, `Two steps take turns: +${x}, then −${y}.`); },
+      () => { const a = rand(1, 4); const s = [a]; while (s.length < 5) s.push(s.at(-1) * 2 + 1);
+        return seq(s, "Double the number, then add 1."); },
+      () => { const pr = [2,3,5,7,11,13,17,19,23,29,31,37]; const o = rand(0, 6);
+        return seq(pr.slice(o, o + 5), "These are prime numbers: they can only be divided by 1 and themselves."); },
+      () => { const o = rand(1, 4); const s = [0,1,2,3,4].map(i => (i + o) ** 3);
+        return seq(s, `These are cube numbers: ${o}³, ${o + 1}³, ${o + 2}³…`); },
+      () => gridRule("product"),
+      () => gridRule("diff"),
+    ];
+
+    function seq(s, explain) {
+      const answer = s.at(-1);
+      return { type: "seq", prompt: "What number comes next?", items: s.slice(0, -1), answer, options: numberOptions(answer), explain };
+    }
+
+    // 3x3 grid where the third number in each row follows a rule.
+    function gridRule(kind) {
+      const rows = [];
+      for (let r = 0; r < 3; r++) {
+        let a = rand(2, 9), b = rand(2, 9);
+        if (kind === "diff") { a = rand(6, 15); b = rand(1, a - 1); }
+        const c = kind === "sum" ? a + b : kind === "product" ? a * b : a - b;
+        rows.push([a, b, c]);
+      }
+      const answer = rows[2][2];
+      const names = { sum: "first + second = third", product: "first × second = third", diff: "first − second = third" };
+      return { type: "grid", prompt: "Find the rule in each row, then fill the ?", items: rows.flat().slice(0, 8), answer,
+        options: numberOptions(answer), explain: `In every row: ${names[kind]}.` };
+    }
+
+    function makePuzzle(level) {
+      if (level <= 4) return pick(level <= 2 ? easy : easy.concat(medium.slice(0, 2)))();
+      if (level <= 9) return pick(medium)();
+      return pick(hard.concat(medium.slice(2)))();
+    }
+
+    let level, score, lives, puzzle, tLeft, timer, solved;
+
+    function render() {
+      $("level").textContent = level;
+      $("score").textContent = score;
+      $("lives").textContent = "❤️".repeat(lives) + "🤍".repeat(3 - lives);
+      $("prompt").textContent = puzzle.prompt;
+      const board = $("board");
+      board.className = puzzle.type === "grid" ? "grid3" : "seq";
+      board.innerHTML = "";
+      puzzle.items.concat("?").forEach(v => {
+        const d = document.createElement("div");
+        d.className = "cell" + (v === "?" ? " q" : "");
+        d.textContent = v;
+        board.appendChild(d);
+      });
+      const opts = $("opts");
+      opts.innerHTML = "";
+      puzzle.options.forEach(o => {
+        const b = document.createElement("button");
+        b.className = "opt"; b.type = "button"; b.textContent = o;
+        b.addEventListener("click", () => answer(o, b));
+        opts.appendChild(b);
+      });
+      $("explain").textContent = "";
+      $("explain").className = "explain";
+      $("next").classList.add("hidden");
+    }
+
+    function startTimer() {
+      tLeft = TIME * 4;
+      $("bar").style.width = "100%";
+      clearInterval(timer);
+      timer = setInterval(() => {
+        tLeft--;
+        $("bar").style.width = (tLeft / (TIME * 4) * 100) + "%";
+        if (tLeft <= 0) answer(null, null);
+      }, 250);
+    }
+
+    function answer(choice, btn) {
+      if (!timer) return;
+      clearInterval(timer); timer = null;
+      const buttons = [...document.querySelectorAll(".opt")];
+      buttons.forEach(b => { b.disabled = true; if (String(b.textContent) === String(puzzle.answer)) b.classList.add("right"); });
+      const ex = $("explain");
+      if (choice !== null && String(choice) === String(puzzle.answer)) {
+        const speed = Math.ceil(tLeft / 4);
+        const pts = 10 * level + speed;
+        score += pts; solved++;
+        ex.className = "explain good";
+        ex.textContent = `Correct! +${pts}. ${puzzle.explain}`;
+      } else {
+        if (btn) btn.classList.add("wrong");
+        lives--;
+        ex.className = "explain bad";
+        ex.textContent = `${choice === null ? "Time's up!" : "Not this time."} The answer is ${puzzle.answer}. ${puzzle.explain}`;
+      }
+      $("score").textContent = score;
+      $("lives").textContent = "❤️".repeat(lives) + "🤍".repeat(3 - lives);
+      const n = $("next");
+      n.textContent = lives <= 0 || level >= MAX_LEVEL ? "See my score →" : "Next puzzle →";
+      n.classList.remove("hidden");
+      n.focus();
+    }
+
+    function next() {
+      if (lives <= 0 || level >= MAX_LEVEL) return finish();
+      level++;
+      puzzle = makePuzzle(level);
+      render();
+      startTimer();
+    }
+
+    function start() {
+      level = 1; score = 0; lives = 3; solved = 0;
+      puzzle = makePuzzle(level);
+      ["start", "end"].forEach(id => $(id).classList.add("hidden"));
+      $("game").classList.remove("hidden");
+      render();
+      startTimer();
+    }
+
+    function finish() {
+      $("game").classList.add("hidden");
+      $("end").classList.remove("hidden");
+      $("end-title").textContent = lives > 0 ? "🏁 You beat all 15 levels!" : "Game over!";
+      $("final").textContent = score;
+      $("summary").textContent = `You solved ${solved} puzzles and reached level ${level}.`;
+      const best = Number(store.get(`best:${GAME_ID}`) || 0);
+      if (score > best) {
+        store.set(`best:${GAME_ID}`, score);
+        $("best-end").innerHTML = '<span class="new-best">🏆 New personal best!</span>';
+      } else {
+        $("best-end").textContent = `Your best: ${best}`;
+      }
+      window.dispatchEvent(new CustomEvent("game-over", { detail: { game: GAME_ID, score } }));
+    }
+
+    $("go").addEventListener("click", start);
+    $("again").addEventListener("click", start);
+    $("next").addEventListener("click", next);
+
+    const nick = store.get("nickname");
+    if (nick) $("player").textContent = `👤 ${nick}`;
+    const best = store.get(`best:${GAME_ID}`);
+    if (best) $("best-start").textContent = `🏆 Your best: ${best}`;
+  }
+  </script>
 </body>
 </html>
