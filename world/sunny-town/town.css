@@ -67,3 +67,28 @@
   .hud-tools .voice-toggle::first-letter { font-size: 1.1rem; }
   .hud { padding: 6px 8px; gap: 4px; }
 }
+
+/* Jobs and shops */
+.job-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.job-btn small { font-weight: normal; font-size: .8rem; opacity: .8; }
+.closed-note { background: #e7f5ff; color: #1864ab !important; padding: 10px; border-radius: 12px; }
+.shop { text-align: left; margin-top: 6px; }
+.wallet { font-weight: bold; color: var(--text) !important; text-align: center; margin-bottom: 8px !important; }
+.shop-item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #eee; }
+.shop-icon { font-size: 1.8rem; width: 40px; text-align: center; }
+.shop-info { flex: 1; display: flex; flex-direction: column; }
+.shop-info small { color: var(--muted); }
+.buy { min-width: 76px; border: none; border-radius: 10px; padding: 9px 10px; font-weight: bold; background: #ffd43b; cursor: pointer; font-size: .95rem; }
+.buy.owned { background: #d3f9d8; }
+.buy:disabled { opacity: .55; cursor: default; }
+.tip { font-size: .9rem; text-align: center; margin-top: 8px; }
+.job-show { font-size: clamp(1.8rem, 8vw, 2.6rem); line-height: 1.3; word-break: break-all; }
+.job-q { font-size: 1.15rem; color: var(--text) !important; font-weight: bold; margin: 4px 0 6px !important; }
+.job-choices { display: grid; gap: 8px; }
+.choice { border: 3px solid #dee2e6; background: #fff; border-radius: 14px; padding: 12px; font-size: 1.15rem; font-weight: bold; cursor: pointer; color: var(--text); }
+.choice:hover:not(:disabled) { border-color: #fab005; }
+.choice.right { border-color: #2f9e44; background: #d3f9d8; }
+.choice.wrong { border-color: #e03131; background: #ffe3e3; }
+.job-fb { min-height: 1.4em; font-weight: bold; margin: 6px 0 0 !important; }
+.job-fb.good { color: #2b8a3e !important; } .job-fb.bad { color: #c92a2a !important; }
+.job-pay { font-size: 2.6rem; font-weight: bold; color: #e67700; }

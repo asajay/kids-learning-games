@@ -551,27 +551,14 @@
   const placeEl = document.getElementById("place");
   const panelOpen = () => !placeEl.classList.contains("hidden") || !welcomeEl.classList.contains("hidden");
   let currentPlace = null;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const hourNow = () => Math.floor((save.minutes % 1440) / 60);
+  const isOpen = () => hourNow() >= 7 && hourNow() < 20;
+  const pay = () => 2 + (settings.level || 2);
+
   function openPlace(p) {
     currentPlace = p; target = null;
     for (const k in keys) keys[k] = false;
-    document.getElementById("place-title").textContent = `${p.icon} ${p.name}`;
-    document.getElementById("place-text").textContent = p.text;
-    const box = document.getElementById("place-actions");
-    box.innerHTML = "";
-    if (p.id === "home") {
-      const b = document.createElement("button");
-      b.className = "btn-town"; b.textContent = "😴 Sleep till morning";
-      b.addEventListener("click", () => {
-        save.day++; save.minutes = 7 * 60; storeSave(); updateHud(); TownAudio.play("sleep");
-        document.getElementById("place-text").textContent = `Good morning! It is day ${save.day}. Sleeping well helps your brain learn and your body grow.`;
-        say(document.getElementById("place-text").textContent);
-      });
-      box.appendChild(b);
-    } else {
-      const s = document.createElement("p");
-      s.innerHTML = "<b>🚧 Opening soon!</b> Jobs and shopping arrive in the next update.";
-      box.appendChild(s);
-    }
     if (!save.visited) save.visited = {};
     if (!save.visited[p.id]) {
       save.visited[p.id] = true; save.stars++; updateHud();
@@ -580,11 +567,193 @@
     }
     placeEl.classList.remove("hidden");
     TownAudio.play("door");
-    say(`${p.name}. ${p.text}`);
-    document.getElementById("place-close").focus();
+    showPlaceMenu(p, true);
     storeSave();
   }
+
+  function showPlaceMenu(p, speak) {
+    document.getElementById("place-title").textContent = `${p.icon} ${p.name}`;
+    const textEl = document.getElementById("place-text");
+    textEl.textContent = p.text;
+    const box = document.getElementById("place-actions");
+    box.innerHTML = "";
+    document.getElementById("place-close").classList.remove("hidden");
+    const job = window.TownJobs.JOBS[p.id], shop = window.TownJobs.SHOPS[p.id];
+    let spoken = `${p.name}. ${p.text}`;
+
+    if (p.id === "home") {
+      const b = el("button", "btn-town", "😴 Sleep till morning");
+      b.addEventListener("click", () => {
+        save.day++; save.minutes = 7 * 60; storeSave(); updateHud(); TownAudio.play("sleep");
+        textEl.textContent = `Good morning! It is day ${save.day}. Sleeping well helps your brain learn and your body grow.`;
+        say(textEl.textContent);
+      });
+      box.appendChild(b);
+    } else if ((job || shop) && !isOpen()) {
+      const s = el("p", "closed-note");
+      s.innerHTML = `<b>🌙 Closed for the night.</b> Shops and jobs open from 7 am to 8 pm. Go home and sleep, then come back in the morning!`;
+      box.appendChild(s);
+      spoken = `${p.name} is closed for the night. Come back in the morning.`;
+    } else {
+      if (job) {
+        const b = el("button", "btn-town job-btn");
+        b.innerHTML = `${job.icon} Work as ${job.title}<small>Earn up to ${pay() * window.TownJobs.ROUNDS + 5} coins · ${job.teach}</small>`;
+        b.addEventListener("click", () => startJob(p, job));
+        box.appendChild(b);
+      }
+      if (shop) box.appendChild(shopList(p, shop));
+      if (!job && !shop) box.appendChild(el("p", "", "🚧 More to do here is coming soon!"));
+    }
+    if (speak) say(spoken);
+    (box.querySelector("button:not([disabled])") || document.getElementById("place-close")).focus();
+  }
+
+  // ---------- Shops ----------
+  function shopList(p, items) {
+    const wrap = el("div", "shop");
+    wrap.appendChild(el("p", "wallet", `You have 🪙 ${save.coins} coins`));
+    if (!save.owned) save.owned = {};
+    for (const it of items) {
+      const row = el("div", "shop-item");
+      const owned = save.owned[it.id];
+      const using = (it.kind === "shirt" && save.shirt === it.value) || (it.kind === "hat" && save.hat === it.value) || (it.kind === "ride" && save.ride === it.id);
+      row.appendChild(el("span", "shop-icon", it.icon));
+      const info = el("span", "shop-info");
+      info.appendChild(el("b", "", it.name));
+      if (it.note) info.appendChild(el("small", "", it.note));
+      row.appendChild(info);
+      let b;
+      if (it.soon) { b = el("button", "buy", "Soon"); b.disabled = true; }
+      else if (owned && it.kind !== "treat") {
+        b = el("button", "buy owned", using ? "✓ Using" : "Use");
+        b.disabled = using;
+        b.addEventListener("click", () => { equip(it); showPlaceMenu(p); });
+      } else {
+        b = el("button", "buy", `🪙 ${it.price}`);
+        if (save.coins < it.price) { b.disabled = true; b.title = `You need ${it.price - save.coins} more coins`; }
+        b.addEventListener("click", () => buy(p, it));
+      }
+      row.appendChild(b);
+      wrap.appendChild(row);
+    }
+    const cheapest = Math.min(...items.filter(i => !i.soon && !(save.owned[i.id] && i.kind !== "treat")).map(i => i.price));
+    if (isFinite(cheapest) && save.coins < cheapest) wrap.appendChild(el("p", "tip", `💡 You need ${cheapest - save.coins} more coins. Do a job to earn some!`));
+    return wrap;
+  }
+
+  function buy(p, it) {
+    if (save.coins < it.price) return;
+    save.coins -= it.price;
+    TownAudio.play("coin");
+    let msg;
+    if (it.kind === "treat") {
+      msg = `Yum! You bought a ${it.name.toLowerCase()} for ${it.price} coins. You have ${save.coins} left.`;
+      puff(player.x, player.y - 30, "spark", 10);
+    } else {
+      save.owned[it.id] = true; equip(it);
+      msg = `You bought the ${it.name.toLowerCase()} for ${it.price} coins. You have ${save.coins} coins left.`;
+      if (settings.ageIndex >= 2) msg += saveTip();
+      starBurst(player.x, player.y - 30);
+    }
+    updateHud(); storeSave();
+    showPlaceMenu(p);
+    document.getElementById("place-text").textContent = msg;
+    say(msg);
+  }
+  function saveTip() { return pick([" Tip: saving some coins each day helps you buy bigger things later.", " Is it a need or a want? A want is fine, as long as you plan for it!", ""]); }
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+
+  function equip(it) {
+    if (it.kind === "shirt") save.shirt = it.value;
+    if (it.kind === "hat") save.hat = it.value;
+    if (it.kind === "ride") save.ride = it.id;
+    applyLook(); storeSave();
+  }
+  function applyLook() {
+    player.shirt = save.shirt || "#4dabf7";
+    player.hat = save.hat || null;
+    const ride = save.ride && window.TownJobs.SHOPS.garage.find(r => r.id === save.ride);
+    player.ride = ride ? ride.id : null;
+    player.speedBoost = ride ? ride.value : 1;
+  }
+
+  // ---------- Jobs ----------
+  let shift = null;
+  function startJob(p, job) {
+    shift = { p, job, round: 0, right: 0, earned: 0 };
+    window.BrainSound && window.BrainSound.play("start");
+    nextQuestion();
+  }
+  function nextQuestion() {
+    const { p, job } = shift;
+    const box = document.getElementById("place-actions");
+    const textEl = document.getElementById("place-text");
+    document.getElementById("place-close").classList.add("hidden");
+    if (shift.round >= window.TownJobs.ROUNDS) return endJob();
+    const q = job.q(settings.skill || 0);
+    shift.round++;
+    document.getElementById("place-title").textContent = `${job.icon} ${job.title}`;
+    textEl.textContent = `Job ${shift.round} of ${window.TownJobs.ROUNDS} · earned 🪙 ${shift.earned}`;
+    box.innerHTML = "";
+    if (q.show) box.appendChild(el("div", "job-show", q.show));
+    box.appendChild(el("p", "job-q", q.prompt));
+    const grid = el("div", "job-choices");
+    const fb = el("p", "job-fb");
+    q.choices.forEach(c => {
+      const b = el("button", "choice", c.label);
+      b.addEventListener("click", () => {
+        grid.querySelectorAll("button").forEach(x => { x.disabled = true; if (x.textContent === q.answerText) x.classList.add("right"); });
+        if (c.ok) {
+          shift.right++; shift.earned += pay();
+          fb.textContent = pick(["Great job!", "Brilliant!", "You got it!", "Super!"]) + ` +${pay()} coins`;
+          fb.className = "job-fb good";
+          TownAudio.play("coin"); window.BrainSound && window.BrainSound.play("correct");
+        } else {
+          b.classList.add("wrong");
+          fb.textContent = `Not quite. The answer is ${q.answerText}.`;
+          fb.className = "job-fb bad";
+          window.BrainSound && window.BrainSound.play("wrong");
+        }
+        say(fb.textContent);
+        setTimeout(nextQuestion, c.ok ? 1100 : 2200);
+      });
+      grid.appendChild(b);
+    });
+    box.appendChild(grid); box.appendChild(fb);
+    say(q.prompt + (settings.age === "3-5" ? " " + window.BrainSpeak.choices(q.choices.map(c => c.label)) : ""));
+    grid.querySelector("button").focus();
+  }
+  function endJob() {
+    const { p, job, right, earned } = shift;
+    const perfect = right === window.TownJobs.ROUNDS;
+    const total = earned + (perfect ? 5 : 0);
+    save.coins += total;
+    save.minutes += 60; // work takes an hour of town time
+    if (!save.jobs) save.jobs = {};
+    const first = !save.jobs[p.id];
+    save.jobs[p.id] = (save.jobs[p.id] || 0) + 1;
+    if (first) save.stars++;
+    updateHud(); storeSave();
+    const box = document.getElementById("place-actions");
+    box.innerHTML = "";
+    document.getElementById("place-close").classList.remove("hidden");
+    document.getElementById("place-title").textContent = `${job.icon} Shift done!`;
+    const msg = `You got ${right} out of ${window.TownJobs.ROUNDS} right and earned ${total} coins${perfect ? ", with a 5 coin bonus for a perfect shift" : ""}.${first ? " You also earned a Town Star for your first shift here!" : ""}`;
+    document.getElementById("place-text").textContent = msg;
+    box.appendChild(el("div", "job-pay", `🪙 +${total}`));
+    const again = el("button", "btn-town", "Work again");
+    again.addEventListener("click", () => isOpen() ? startJob(p, job) : showPlaceMenu(p, true));
+    const menu = el("button", "btn-town alt", "Back to " + p.name);
+    menu.addEventListener("click", () => showPlaceMenu(p));
+    box.appendChild(again); box.appendChild(menu);
+    if (perfect || first) { starBurst(player.x, player.y - 30); window.BrainConfetti && window.BrainConfetti.small(); }
+    else TownAudio.play("coin");
+    say(msg);
+    shift = null;
+    again.focus();
+  }
   function closePlace() {
+    if (shift) return;
     placeEl.classList.add("hidden");
     if (currentPlace) { player.x = (currentPlace.dx + 0.5) * T; player.y = (currentPlace.dy + 1) * T + 16; player.dir = 2; }
     if (currentPlace) TownAudio.play("doorOut");
@@ -644,7 +813,8 @@
       ctx.fillStyle = "#e03131"; ctx.fillRect(hx - 5 * s - 3, y - 1 + bob, 6, 2.5); // collar
       return;
     }
-    const leg = o.moving ? Math.sin(o.step) * 4 : 0, arm = o.moving ? Math.sin(o.step) * 3 : 0;
+    if (o.ride) drawRide(o);
+    const leg = o.moving && !o.ride ? Math.sin(o.step) * 4 : 0, arm = o.moving && !o.ride ? Math.sin(o.step) * 3 : 0;
     // Legs and shoes.
     ctx.fillStyle = o.pants || "#364fc7";
     ctx.fillRect(x - 6, y + 1, 5, 9 + leg); ctx.fillRect(x + 1, y + 1, 5, 9 - leg);
@@ -661,6 +831,7 @@
     if (o.dir === 0) ctx.arc(x, y - 20 + bob, 9.8, 0, Math.PI * 2);
     else { ctx.arc(x, y - 22 + bob, 9.6, Math.PI * 1.02, Math.PI * 1.98); ctx.lineTo(x + 9, y - 19 + bob); ctx.lineTo(x - 9, y - 19 + bob); }
     ctx.fill();
+    if (o.ride === "ride-bike" && !o.hat) { ctx.fillStyle = "#fa5252"; ctx.beginPath(); ctx.arc(x, y - 23 + bob, 10.5, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     if (o.hat) { ctx.fillStyle = o.hat; ctx.beginPath(); ctx.ellipse(x, y - 27 + bob, 12, 4, 0, 0, Math.PI * 2); ctx.fill(); roundRect(ctx, x - 7, y - 35 + bob, 14, 9, 3); ctx.fill(); }
     if (o.dir !== 0) {
       const ex = o.dir === 1 ? 3 : o.dir === 3 ? -3 : 0;
@@ -674,6 +845,32 @@
       ctx.fillStyle = "#ffd43b"; ctx.strokeStyle = "#e67700"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 7, ay); ctx.lineTo(x + 7, ay); ctx.lineTo(x, ay + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
+  }
+
+  function drawRide(o) {
+    const x = o.x, y = o.y + 8, side = o.dir === 1 || o.dir === 3, s = o.dir === 3 ? -1 : 1;
+    ctx.save();
+    if (o.ride === "ride-bike") {
+      ctx.strokeStyle = "#212529"; ctx.lineWidth = 3;
+      if (side) {
+        ctx.beginPath(); ctx.arc(x - 12, y + 4, 7, 0, Math.PI * 2); ctx.arc(x + 12, y + 4, 7, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "#e03131"; ctx.beginPath(); ctx.moveTo(x - 12, y + 4); ctx.lineTo(x, y - 4); ctx.lineTo(x + 12, y + 4); ctx.moveTo(x, y - 4); ctx.lineTo(x + 9 * s, y - 8); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 14); ctx.stroke();
+        ctx.strokeStyle = "#e03131"; ctx.beginPath(); ctx.moveTo(x - 9, y - 6); ctx.lineTo(x + 9, y - 6); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "#15aabf"; ctx.strokeStyle = "#212529"; ctx.lineWidth = 2;
+      if (side) {
+        roundRect(ctx, x - 13, y + 2, 26, 4, 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x + 11 * s, y + 3); ctx.lineTo(x + 9 * s, y - 14); ctx.stroke();
+        ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(x - 11, y + 8, 3.5, 0, Math.PI * 2); ctx.arc(x + 11, y + 8, 3.5, 0, Math.PI * 2); ctx.fill();
+      } else {
+        roundRect(ctx, x - 3, y - 4, 6, 18, 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x - 8, y - 6); ctx.lineTo(x + 8, y - 6); ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   function drawBubble(n, text) {
@@ -709,7 +906,7 @@
   }
 
   function update(dt) {
-    const speed = (little ? 150 : 170) * dt;
+    const speed = (little ? 150 : 170) * (player.speedBoost || 1) * dt;
     let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0) + stick.x;
     let dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0) + stick.y;
     if (!dx && !dy && target) {
@@ -977,6 +1174,7 @@
   addEventListener("pagehide", storeSave);
   canvas.tabIndex = 0;
 
+  applyLook();
   buildMap();
   renderMap();
   makeFlies();
