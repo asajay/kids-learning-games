@@ -370,10 +370,11 @@
     };
     sign(17 * T, 11 * T + 4, 8 * T, "🌸 Rainbow Park", "#2b8a3e");
     sign(28 * T, 41 * T, 8 * T, "🏖️ Sunny Beach", "#1864ab");
-    for (const [bx, by] of [[17, 20], [23, 20], [13.5, 15], [27.5, 15]]) {
-      g.fillStyle = "rgba(0,0,0,.2)"; g.fillRect(bx * T + 4, by * T + 22, 34, 6);
-      g.fillStyle = "#a0673a"; for (let i = 0; i < 3; i++) g.fillRect(bx * T, by * T + 6 + i * 6, 34, 4);
-      g.fillStyle = "#495057"; g.fillRect(bx * T + 2, by * T + 22, 3, 6); g.fillRect(bx * T + 29, by * T + 22, 3, 6);
+    for (const b of BENCHES) {
+      const bx = b.x - 23, by = b.y - 14;
+      g.fillStyle = "rgba(0,0,0,.2)"; g.fillRect(bx + 4, by + 22, 46, 6);
+      g.fillStyle = "#a0673a"; for (let i = 0; i < 3; i++) g.fillRect(bx, by + 6 + i * 6, 46, 4);
+      g.fillStyle = "#495057"; g.fillRect(bx + 2, by + 22, 3, 6); g.fillRect(bx + 41, by + 22, 3, 6);
     }
     // Beach towels and umbrellas.
     for (const [ux, uy, c] of [[8, 41, "#ff6b6b"], [20, 41.5, "#4dabf7"], [44, 41, "#fcc419"], [56, 41.4, "#9775fa"]]) {
@@ -536,15 +537,48 @@
   }
   const JUMP_T = 0.6;
   // Park benches (tile positions), shared with the 3D view.
-  const BENCHES = [[17, 20], [23, 20], [13.5, 15], [27.5, 15]].map(([bx, by]) => ({ x: (bx + 0.45) * T, y: (by + 0.5) * T }));
+  // Two-seat benches in the park, on pavements and along the beach (tile positions, kept only where they fit).
+  const BENCH_SPOTS = [[17, 20], [23, 20], [13.5, 15], [27.5, 15], [19, 11], [23.5, 11], [13.3, 18], [27.6, 18],
+    [2, 7], [25, 7], [41, 7], [48.5, 7], [13, 24], [31.5, 24], [44.5, 24], [52.5, 24], [3, 38], [15, 38], [24.5, 38], [33, 38], [45, 38], [57, 38],
+    [6, 40.2], [17, 40.2], [30, 40.2], [42, 40.2], [53, 40.2]];
+  const BENCHES = [];
+  function setupBenches() {
+    const ok = v => v === G || v === SAND;
+    for (const [bx, by] of BENCH_SPOTS) {
+      const cx = (bx + 0.45) * T, cy = (by + 0.5) * T, row = Math.floor(by + 0.5);
+      const cols = [Math.floor(cx / T - 0.6), Math.floor(cx / T), Math.floor(cx / T + 0.6)];
+      if (!cols.every(c => ok(at(c, row)))) continue;
+      if (!ok(at(Math.floor(cx / T), row + 1)) && at(Math.floor(cx / T), row + 1) !== PATH) continue;
+      BENCHES.push({ x: cx, y: cy, seats: [-1, 1].map(sd => ({ x: cx + sd * 0.28 * T, y: cy, by: null })) });
+    }
+  }
+  const freeSeat = b => b.seats.findIndex(st => !st.by);
   function sitDown(i) {
-    const b = BENCHES[i];
-    player.sit = i; player.x = b.x; player.y = b.y + 2; player.dir = 2; player.moving = false; target = null;
+    const b = BENCHES[i], k = freeSeat(b);
+    if (k < 0) { showHint("🪑 This bench is full. Try another one!"); return; }
+    const st = b.seats[k]; st.by = player;
+    player.sit = i; player.seat = k; player.x = st.x; player.y = st.y; player.dir = 2; player.moving = false; target = null;
     TownAudio.play("sit");
     showHint("🪑 Ahh, a nice rest on the bench. Walk to get up.");
     if (!save.sat) { save.sat = true; save.stars++; updateHud(); starBurst(player.x, player.y - 30); storeSave(); }
   }
-  function standUp() { if (player.sit == null) return; player.sit = null; player.y += T * 0.55; }
+  function standUp() { if (player.sit == null) return; const st = BENCHES[player.sit].seats[player.seat]; if (st) st.by = null; player.sit = null; player.y += T * 0.55; }
+  // Townsfolk sit down on a free seat for a while, then carry on.
+  function npcSit(n) {
+    const g = n.benchGoal; n.benchGoal = null;
+    const st = BENCHES[g.b].seats[g.k];
+    if (st.by && st.by !== n) return;
+    st.by = n; n.sit = g.b; n.seat = g.k; n.x = st.x; n.y = st.y; n.dir = 2; n.sitT = 10 + Math.random() * 14; n.moving = false;
+  }
+  function npcStand(n) { const st = BENCHES[n.sit].seats[n.seat]; if (st && st.by === n) st.by = null; n.sit = null; n.y += T * 0.55; n.tx = n.x; n.ty = n.y; n.wait = 1; }
+  function npcPickBench(n) {
+    let best = null, bd = T * 9;
+    BENCHES.forEach((b, i) => { const k = freeSeat(b), d = Math.hypot(b.x - n.hx, b.y - n.hy); if (k >= 0 && d < bd && !NPCS.some(m => m.benchGoal && m.benchGoal.b === i && m.benchGoal.k === k)) { bd = d; best = { b: i, k }; } });
+    if (!best) return false;
+    const st = BENCHES[best.b].seats[best.k];
+    n.benchGoal = best; n.goalT = 25; n.tx = st.x; n.ty = st.y + T * 0.55;
+    return true;
+  }
   // Ducks on the pond: they paddle around, and swim over when you throw them crumbs.
   const ducks = [0, 1, 2].map(i => ({ i, a: i * 2.1, x: 0, y: 0, ang: 0, quackT: 0 }));
   const feed = { t: 0, x: 0, y: 0 };
@@ -607,7 +641,7 @@
     for (const n of NPCS) { const d = Math.hypot(n.x - player.x, n.y - player.y); if (d < bd) { bd = d; best = n; } }
     // A bench right beside you wins over someone further away.
     if (player.sit == null) {
-      const bi = BENCHES.findIndex(b => Math.hypot(b.x - player.x, b.y - player.y) < T * 1.0);
+      const bi = BENCHES.findIndex(b => Math.hypot(b.x - player.x, b.y - player.y) < T * 1.1 && freeSeat(b) >= 0);
       if (bi >= 0 && (!best || Math.hypot(BENCHES[bi].x - player.x, BENCHES[bi].y - player.y) < bd)) return { bench: bi };
     }
     if (best && !(nearPond() && bd > T * 0.9)) return { npc: best };
@@ -922,6 +956,7 @@
       ctx.fillStyle = "#e03131"; ctx.fillRect(hx - 5 * s - 3, y - 1 + bob, 6, 2.5); // collar
       return;
     }
+    ctx.save(); ctx.translate(x, o.y + 12); ctx.scale(o.small ? 0.92 : 1.12, o.small ? 0.9 : 1.1); ctx.translate(-x, -(o.y + 12));
     if (o.ride) drawRide(o);
     const sw = o.running ? 6 : 4;
     const leg = o.moving && !o.ride ? Math.sin(o.step) * sw : 0, arm = o.moving && !o.ride ? Math.sin(o.step) * (o.running ? 5 : 3) : (o.throwT > 0 ? -6 : 0);
@@ -960,6 +995,7 @@
       ctx.fillStyle = "#ffd43b"; ctx.strokeStyle = "#e67700"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 7, ay); ctx.lineTo(x + 7, ay); ctx.lineTo(x, ay + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
+    ctx.restore();
   }
 
   function drawRide(o) {
@@ -1595,16 +1631,19 @@
     // Townsfolk wander gently near home.
     for (const n of NPCS) {
       if (bubble && bubble.npc === n) { n.moving = false; continue; }
+      if (n.sit != null) { n.moving = false; n.sitT -= dt; if (n.sitT <= 0) npcStand(n); continue; }
+      if (n.benchGoal) { n.goalT -= dt; if (n.goalT <= 0) n.benchGoal = null; else if (Math.hypot(n.tx - n.x, n.ty - n.y) <= 3) { npcSit(n); continue; } }
       n.wait -= dt;
       const ddx = n.tx - n.x, ddy = n.ty - n.y, d = Math.hypot(ddx, ddy);
       if (d > 3 && n.wait <= 0) {
         const s = (n.dog ? 70 : 45) * dt;
         const moved = moveBy(n, ddx / d * s, ddy / d * s);
         n.moving = moved; n.step += dt * 10;
-        if (!moved) { n.tx = n.x; n.ty = n.y; }
+        if (!moved) { n.tx = n.x; n.ty = n.y; n.benchGoal = null; }
       } else {
         n.moving = false;
-        if (n.wait <= 0) {
+        if (n.wait <= 0 && !n.dog && !n.benchGoal && Math.random() < 0.3 && npcPickBench(n)) n.wait = 0;
+        else if (n.wait <= 0) {
           n.tx = n.hx + (Math.random() - 0.5) * T * 5 * (n.range || 1); n.ty = n.hy + (Math.random() - 0.5) * T * 3 * (n.range || 1);
           n.wait = 1.5 + Math.random() * 3;
         }
@@ -1865,6 +1904,7 @@
 
   applyLook();
   buildMap();
+  setupBenches();
   renderMap();
   spawnCars();
   fixQuestSpots();

@@ -29,10 +29,10 @@ function setup() {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Film-like colour: highlights roll off softly like a real camera instead of clipping.
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.25;
 
   const scene = new THREE.Scene();
-  const SKY_DAY = new THREE.Color("#a9cbe6"), SKY_DUSK = new THREE.Color("#e8a27a"), SKY_NIGHT = new THREE.Color("#0b1022");
+  const SKY_DAY = new THREE.Color("#bcd8ef"), SKY_DUSK = new THREE.Color("#e8a27a"), SKY_NIGHT = new THREE.Color("#0b1022");
   scene.background = SKY_DAY.clone();
   // Haze that thickens with distance, like real air.
   scene.fog = new THREE.FogExp2(SKY_DAY.clone(), 0.018);
@@ -712,17 +712,18 @@ function setup() {
   // Park benches: wooden slats, iron frames and armrests.
   const woodTex = (() => { const [c, g] = mk(128, 16); g.fillStyle = "#7a5636"; g.fillRect(0, 0, 128, 16); for (let i = 0; i < 40; i++) { g.fillStyle = ["#5e4026", "#8c6844", "#6b4a2e"][i % 3]; g.fillRect(0, Math.random() * 16, 128, 0.8); } return canvasTex(c); })();
   const slatMat = lambert(0xffffff, { map: woodTex, roughness: 0.8 }), ironMat = lambert(0x24272a, { metalness: 0.5, roughness: 0.5 });
-  for (const [bx, by] of [[17, 20], [23, 20], [13.5, 15], [27.5, 15]]) {
+  // Two-seat benches wherever the town placed them (park, pavements and beach). Seat top is 0.25 units high.
+  for (const bn of S.BENCHES) {
     const b = new THREE.Group();
-    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.035, 0.08), slatMat); s.position.set(0, 0.34, -0.1 + i * 0.1); b.add(s); }
-    for (let i = 0; i < 2; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.03), slatMat); s.position.set(0, 0.48 + i * 0.12, -0.17); s.rotation.x = -0.15; b.add(s); }
-    [-0.4, 0.4].forEach(x => {
+    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.035, 0.08), slatMat); s.position.set(0, 0.34, -0.1 + i * 0.1); b.add(s); }
+    for (let i = 0; i < 2; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.03), slatMat); s.position.set(0, 0.48 + i * 0.12, -0.17); s.rotation.x = -0.15; b.add(s); }
+    [-0.76, 0, 0.76].forEach(x => {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.3), ironMat); leg.position.set(x, 0.17, 0); b.add(leg);
       const backLeg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.04), ironMat); backLeg.position.set(x, 0.52, -0.18); b.add(backLeg);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.3), ironMat); arm.position.set(x, 0.46, -0.02); b.add(arm);
+      if (x) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.3), ironMat); arm.position.set(x * 1.02, 0.46, -0.02); b.add(arm); }
     });
     b.children.forEach(m => { m.castShadow = true; });
-    b.scale.setScalar(0.62); b.position.set(bx + 0.45, 0, by + 0.5); scene.add(b);
+    b.scale.setScalar(0.7); b.position.set(bn.x / T, 0, bn.y / T); scene.add(b);
   }
   // Beach umbrellas with stripes, and towels.
   for (const [ux, uy, c] of [[8, 41, "#ff6b6b"], [20, 41.5, "#4dabf7"], [44, 41, "#fcc419"], [56, 41.4, "#9775fa"]]) {
@@ -878,7 +879,7 @@ function setup() {
   // ---------- People, pets and cars ----------
   // ---------- People: real human proportions (about seven and a half heads tall) with jointed limbs ----------
   // Built 1 unit tall, then scaled to 0.74 units (about 1.7 m) for adults and less for children.
-  const ADULT = 0.74;
+  const ADULT = 0.86;
   const clothTex = (() => { const [c, g] = mk(64, 64); g.fillStyle = "#fff"; g.fillRect(0, 0, 64, 64); for (let y = 0; y < 64; y += 2) { g.fillStyle = `rgba(0,0,0,${0.03 + Math.random() * 0.04})`; g.fillRect(0, y, 64, 1); } grain(g, 0, 0, 64, 64, ["rgba(0,0,0,.06)", "rgba(255,255,255,.08)"], 900, 1); const t = canvasTex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t; })();
   const realSkin = c => "#" + new THREE.Color(c).lerp(new THREE.Color("#b88a6a"), 0.18).getHexString();
   const cloth = c => lambert(muted(c, 0.22), { map: clothTex, roughness: 0.92 });
@@ -912,24 +913,24 @@ function setup() {
     const skin = lambert(skinC, { roughness: 0.55 });
     const shirt = cloth(o.shirt), pants = cloth(o.pants || "#2f3b52"), shoe = lambert(0x1e1f22, { roughness: 0.4 });
     // Legs: thigh -> knee -> shin -> shoe.
-    const legs = [-0.052, 0.052].map(x => {
+    const legs = [-0.06, 0.06].map(x => {
       const hip = new THREE.Group(); hip.position.set(x, 0.5, 0);
-      const thigh = new THREE.Mesh(thighGeo, pants); thigh.castShadow = true; hip.add(thigh);
+      const thigh = new THREE.Mesh(thighGeo, pants); thigh.scale.set(1.2, 1, 1.2); thigh.castShadow = true; hip.add(thigh);
       const knee = new THREE.Group(); knee.position.y = -0.235; hip.add(knee);
-      const shin = new THREE.Mesh(shinGeo, pants); shin.castShadow = true; knee.add(shin);
-      const foot = new THREE.Mesh(shoeGeo, shoe); foot.position.y = -0.235; knee.add(foot);
+      const shin = new THREE.Mesh(shinGeo, pants); shin.scale.set(1.2, 1, 1.2); shin.castShadow = true; knee.add(shin);
+      const foot = new THREE.Mesh(shoeGeo, shoe); foot.scale.set(1.15, 1.1, 1.1); foot.position.y = -0.235; knee.add(foot);
       body.add(hip); return { hip, knee };
     });
-    const pelvis = new THREE.Mesh(pelvisGeo, pants); body.add(pelvis);
-    const torso = new THREE.Mesh(female ? torsoGeoF : torsoGeoM, shirt); torso.scale.z = 0.62; torso.castShadow = true; body.add(torso);
-    const neck = new THREE.Mesh(neckGeo, skin); body.add(neck);
+    const pelvis = new THREE.Mesh(pelvisGeo, pants); pelvis.scale.set(1.18, 1, 1.12); body.add(pelvis);
+    const torso = new THREE.Mesh(female ? torsoGeoF : torsoGeoM, shirt); torso.scale.set(1.18, 1, 0.74); torso.castShadow = true; body.add(torso);
+    const neck = new THREE.Mesh(neckGeo, skin); neck.scale.set(1.2, 1, 1.2); body.add(neck);
     // Arms: shoulder -> elbow -> forearm -> hand. Long sleeves for some people.
     const longSleeve = (o.name || "you").length % 2 === 0;
     const arms = [-1, 1].map(sd => {
-      const sh = new THREE.Group(); sh.position.set(sd * (female ? 0.1 : 0.115), 0.8, 0); sh.rotation.z = sd * 0.08;
-      const ua = new THREE.Mesh(upperArmGeo, shirt); ua.castShadow = true; sh.add(ua);
+      const sh = new THREE.Group(); sh.position.set(sd * (female ? 0.118 : 0.138), 0.8, 0); sh.rotation.z = sd * 0.08;
+      const ua = new THREE.Mesh(upperArmGeo, shirt); ua.scale.set(1.25, 1, 1.25); ua.castShadow = true; sh.add(ua);
       const elbow = new THREE.Group(); elbow.position.y = -0.16; sh.add(elbow);
-      const fa = new THREE.Mesh(foreArmGeo, longSleeve ? shirt : skin); elbow.add(fa);
+      const fa = new THREE.Mesh(foreArmGeo, longSleeve ? shirt : skin); fa.scale.set(1.2, 1, 1.2); elbow.add(fa);
       const hand = new THREE.Mesh(handGeo, skin); hand.position.y = -0.15; elbow.add(hand);
       body.add(sh); return { sh, elbow };
     });
@@ -960,7 +961,7 @@ function setup() {
       const crown = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 10, 0, TAU, 0, Math.PI / 2), hm); crown.scale.set(0.95, 0.75, 1.05); crown.position.y = 0.035; head.add(crown);
       const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.006, 16, 1, false, -Math.PI / 2, Math.PI), hm); peak.scale.z = 1.3; peak.position.set(0, 0.038, 0.05); head.add(peak);
     }
-    g.add(contactShadow(0.2));
+    g.add(contactShadow(0.26));
     g.userData = { legs, arms, body, head, sig: personSig(o), human: true };
     return g;
   }
@@ -1093,7 +1094,7 @@ function setup() {
       [-0.24, 0.24].forEach(z => { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 8), lambert(0x212529)); w.rotation.z = Math.PI / 2; w.position.set(0, 0.05, z); g.add(w); });
     }
     g.children.forEach(m => { m.castShadow = true; });
-    g.scale.setScalar(0.75);
+    g.scale.setScalar(0.85);
     return g;
   }
 
@@ -1144,7 +1145,7 @@ function setup() {
       for (let i = 0; i < 2; i++) {
         const ph = t + i * Math.PI, sw = Math.sin(ph);
         let hip = 0, knee = 0, sh = 0, el = -0.15;
-        if (sit) { hip = -1.5; knee = 1.45; sh = -0.25; el = -0.6; }
+        if (sit) { hip = -1.45; knee = 1.55; sh = -0.5; el = -0.8; }
         else if (ride === "ride-bike") { hip = -1.1 + Math.sin(t * 0.8 + i * Math.PI) * 0.35; knee = 1.2 + Math.cos(t * 0.8 + i * Math.PI) * 0.35; sh = -0.9; el = -0.3; }
         else if (ride) { hip = i ? -0.15 : 0.05; knee = 0.15; sh = -0.75; el = -0.4; }
         else if (jumpZ > 0) { hip = -0.6 * jumpZ; knee = 1.1 * jumpZ; sh = -2.6 * jumpZ; el = -0.2; }
@@ -1158,14 +1159,14 @@ function setup() {
         L[i].hip.rotation.x = hip; L[i].knee.rotation.x = knee;
         A[i].sh.rotation.x = sh; A[i].elbow.rotation.x = el;
       }
-      u.body.rotation.x = lean;
+      u.body.rotation.x = sit ? -0.06 : lean;
       const s = u.body.scale.y;
       let y = 0;
-      if (sit) y = 0.205 - 0.5 * s * 0.98;               // hips rest on the bench seat
+      if (sit) y = 0.25 + 0.05 * s - 0.5 * s;            // hips rest on the bench seat top, thighs flat
       else if (mv) y = Math.abs(Math.cos(t)) * (run ? 0.035 : 0.015) - (run ? 0.03 : 0);
       if (jumpZ > 0) y += jumpZ * 0.42;
       u.body.position.y = y;
-      if (sit) u.body.position.z = -0.03; else u.body.position.z = 0;
+      u.body.position.z = sit ? -0.06 : 0;
       u.head.rotation.y = sit ? Math.sin(performance.now() / 2500) * 0.4 : 0;
     } else if (u.legs) {
       u.legs.forEach((l, i) => { l.rotation.x = o.moving ? Math.sin(o.step + (i % 2) * Math.PI) * 0.7 : 0; });
@@ -1186,7 +1187,7 @@ function setup() {
     playerMesh.visible = !p.inCar;
     if (!p.inCar) {
       placeWalker(playerMesh, p, dt, p.ride);
-      if (rideMesh) { rideMesh.visible = true; rideMesh.position.copy(playerMesh.position); rideMesh.rotation.y = playerMesh.rotation.y; playerMesh.position.y = p.ride === "ride-bike" ? -0.1 : 0.05; }
+      if (rideMesh) { rideMesh.visible = true; rideMesh.position.copy(playerMesh.position); rideMesh.rotation.y = playerMesh.rotation.y; playerMesh.position.y = p.ride === "ride-bike" ? -0.15 : 0.05; }
     } else if (rideMesh) rideMesh.visible = false;
     if (p.inCar) {
       if (!playerCar) { playerCar = makeCar("#ff6b6b", { driver: true }); scene.add(playerCar); }
@@ -1195,10 +1196,10 @@ function setup() {
       playerCar.userData.wheels.forEach(w => { w.rotation.z -= (p.carV || 0) / T * dt / 0.14; });
     } else if (playerCar) playerCar.visible = false;
     arrow.visible = !p.inCar;
-    arrow.position.set(p.x / T, 1.1 + Math.sin(now / 250) * 0.05 + (p.jumpZ || 0) * 0.42 - (p.sit != null ? 0.2 : 0), p.y / T);
+    arrow.position.set(p.x / T, 1.25 + Math.sin(now / 250) * 0.05 + (p.jumpZ || 0) * 0.42 - (p.sit != null ? 0.2 : 0), p.y / T);
     arrow.rotation.y += dt * 2;
     bread.visible = save.bread === 1 && !p.inCar;
-    bread.position.set(p.x / T + 0.22, 0.55, p.y / T);
+    bread.position.set(p.x / T + 0.26, 0.62, p.y / T);
 
     // Townsfolk.
     S.NPCS.forEach((n, i) => placeWalker(npcMeshes[i], n, dt));
@@ -1263,19 +1264,19 @@ function setup() {
     const sky = SKY_DAY.clone().lerp(SKY_DUSK, dusk * 0.7).lerp(SKY_NIGHT, night);
     scene.background.copy(sky); scene.fog.color.copy(sky);
     skyU.horizon.value.copy(sky);
-    skyU.top.value.set("#3a6fa8").lerp(new THREE.Color("#4a5a8a"), dusk * 0.5).lerp(new THREE.Color("#03060f"), night);
+    skyU.top.value.set("#4a86c5").lerp(new THREE.Color("#4a5a8a"), dusk * 0.5).lerp(new THREE.Color("#03060f"), night);
     // The sun travels across the sky from east (morning) to west (evening); a cool moon lights the night.
     const dayK = Math.min(1, Math.max(0, (h - 6) / 14));
     const elev = Math.max(0.28, Math.sin(Math.PI * dayK)) , az = Math.PI * (0.15 + dayK * 0.7);
     sunDir.set(Math.cos(az), elev * 1.6, 0.45).normalize();
     if (night > 0.6) sunDir.set(-0.3, 1, 0.5).normalize();
     skyU.sunDir.value.copy(sunDir); skyU.sunGlow.value = Math.max(0, 1 - night * 1.4);
-    hemi.intensity = 0.55 - night * 0.38;
+    hemi.intensity = 1.0 - night * 0.8;
     hemi.color.set(0xcfe3f5).lerp(new THREE.Color("#ffd2b0"), dusk * 0.5);
-    sun.intensity = 3.2 * (1 - night * 0.93);
+    sun.intensity = 4.3 * (1 - night * 0.95);
     sun.color.setRGB(1, 0.95 - dusk * 0.28, 0.86 - dusk * 0.45).lerp(new THREE.Color("#9fb4ff"), night > 0.6 ? 0.8 : 0);
-    scene.environmentIntensity = 0.8 - night * 0.65;
-    renderer.toneMappingExposure = 1.05 + night * 0.25;
+    scene.environmentIntensity = 1.05 - night * 0.9;
+    renderer.toneMappingExposure = 1.3 - night * 0.05;
     starMat.opacity = Math.max(0, night - 0.3) * 1.2;
     windowMats.forEach(m => { m.emissiveIntensity = night * 1.1; });
     bulbMat.emissiveIntensity = 0.1 + night * 3;
@@ -1284,7 +1285,7 @@ function setup() {
     // Camera follows you from above and behind, a bit further on tall phone screens.
     const fx = p.x / T, fz = p.y / T;
     const aspect = innerWidth / innerHeight;
-    const dist = (aspect < 0.8 ? 11.5 : aspect < 1.2 ? 10.5 : 9.5) * zoom;
+    const dist = (aspect < 0.8 ? 12 : aspect < 1.2 ? 11 : 10) * zoom;
     camLook.set(fx, 0.4, fz);
     const want = new THREE.Vector3(fx, dist * 0.86, fz + dist * 0.55);
     if (!camReady) { camPos.copy(want); camReady = true; } else camPos.lerp(want, Math.min(1, dt * 6));
@@ -1312,7 +1313,7 @@ function setup() {
     // Speech bubble.
     const bub = S.bubble;
     if (bub) {
-      const v = new THREE.Vector3(bub.npc.x / T, bub.npc.dog ? 0.5 : bub.npc.small ? 0.75 : 1.0, bub.npc.y / T).project(camera);
+      const v = new THREE.Vector3(bub.npc.x / T, bub.npc.dog ? 0.5 : bub.npc.small ? 0.8 : 1.15, bub.npc.y / T).project(camera);
       bubbleEl.classList.remove("hidden");
       bubbleEl.innerHTML = "";
       const b = document.createElement("b"); b.textContent = bub.npc.dog ? "🐕" : bub.npc.name; bubbleEl.appendChild(b);
