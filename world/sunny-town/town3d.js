@@ -1351,9 +1351,10 @@ function setup() {
     glowMat.opacity = night * 0.75;
 
     // Camera follows you from above and behind, a bit further on tall phone screens.
-    const fx = p.x / T, fz = p.y / T;
+    const cv = S.camView && S.camView.ready ? S.camView : { x: p.x, y: p.y, zoom: 1 };
+    const fx = cv.x / T, fz = cv.y / T;
     const aspect = innerWidth / innerHeight;
-    const dist = (aspect < 0.8 ? 12 : aspect < 1.2 ? 11 : 10) * zoom;
+    const dist = (aspect < 0.8 ? 12 : aspect < 1.2 ? 11 : 10) * zoom * cv.zoom;
     camLook.set(fx, 0.4, fz);
     const want = new THREE.Vector3(fx, dist * 0.86, fz + dist * 0.55);
     if (!camReady) { camPos.copy(want); camReady = true; } else camPos.lerp(want, Math.min(1, dt * 6));
@@ -1439,6 +1440,8 @@ function setup() {
   }
   btn?.addEventListener("click", () => setActive(!api.active));
   api.frame = frame; api.pick = pick;
+  // Screen position of a map point (used by the tour's pin).
+  api.project = (x, y) => { const v = new THREE.Vector3(x / T, 0.6, y / T).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, behind: v.z > 1 }; };
   let pref = "3d"; try { pref = localStorage.getItem(VIEW_KEY) || "3d"; } catch {}
   setActive(pref !== "2d");
 }

@@ -74,6 +74,13 @@
       bassline: ["C3","C4","G3","C4","F3","C4","G3","B3","C3","C4","E3","G3","F3","A3","G3","B3"] },
   };
 
+  // Tracks used by one game for a moment (not listed in Settings).
+  const SPECIAL = {
+    tour: { name: "Town Tour", bpm: 104, lead: "triangle", bass: "sine",
+      melody: ["G4",0,"C5","E5","G5",0,"E5",0,"F5","E5","D5",0,"C5",0,"D5",0,"E5",0,"G5","A5","G5",0,"E5","C5","D5",0,"G4",0,"C5",0,0,0],
+      bassline: ["C3","G3","E3","G3","F3","C4","A3","C4","G3","D4","B3","D4","C3","G3","C3",0] },
+  };
+
   function schedule() {
     const beat = 60 / track.bpm / 2;
     while (nextTime < ctx.currentTime + 0.25) {
@@ -133,6 +140,13 @@
       return old;
     },
     stopPreview() { clearTimeout(previewTimer); stopMusic(); if (api.playing && P().get("music")) startMusic(); },
+    // Play a special track (e.g. the Sunny Town tour) while music is on; normal() goes back to the chosen track.
+    special(id) {
+      if (!SPECIAL[id] || !P().get("music") || !init()) return;
+      clearTimeout(previewTimer); stopMusic(); track = SPECIAL[id]; applyVolumes();
+      musicStep = 0; nextTime = ctx.currentTime + 0.05; musicTimer = setInterval(schedule, 50);
+    },
+    normal() { stopMusic(); if (api.playing && P().get("music")) startMusic(); },
     // Back-compat: older pages call mount(); the Settings panel replaces the toggles.
     mount() {},
   };
