@@ -498,7 +498,8 @@
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "w", "a", "s", "d"].includes(k)) e.preventDefault();
     keys[k] = true;
-    if ((k === "e" || k === " " || k === "enter") && !e.repeat) act();
+    if ((k === "e" || k === "enter") && !e.repeat) act();
+    if (k === " " && !e.repeat) jump();
     if (k === "c" && !e.repeat) toggleCar();
     target = null;
   });
@@ -522,6 +523,60 @@
   stickEl.addEventListener("pointercancel", stickEnd);
 
   document.getElementById("act").addEventListener("click", () => act());
+  // Run (a toggle on phones, hold Shift on a keyboard) and jump.
+  let runToggle = false;
+  const runBtn = document.getElementById("run-btn");
+  runBtn.addEventListener("click", () => { runToggle = !runToggle; runBtn.setAttribute("aria-pressed", runToggle); });
+  document.getElementById("jump-btn").addEventListener("click", () => jump());
+  function jump() {
+    if (player.inCar || player.ride || player.jump > 0 || panelOpen()) return;
+    if (player.sit != null) { standUp(); return; }
+    player.jump = JUMP_T; TownAudio.play("jump");
+    if (!save.jumped) { save.jumped = true; showHint("⤴️ Boing! Press Space or tap ⤴️ to jump."); }
+  }
+  const JUMP_T = 0.6;
+  // Park benches (tile positions), shared with the 3D view.
+  const BENCHES = [[17, 20], [23, 20], [13.5, 15], [27.5, 15]].map(([bx, by]) => ({ x: (bx + 0.45) * T, y: (by + 0.5) * T }));
+  function sitDown(i) {
+    const b = BENCHES[i];
+    player.sit = i; player.x = b.x; player.y = b.y + 2; player.dir = 2; player.moving = false; target = null;
+    TownAudio.play("sit");
+    showHint("🪑 Ahh, a nice rest on the bench. Walk to get up.");
+    if (!save.sat) { save.sat = true; save.stars++; updateHud(); starBurst(player.x, player.y - 30); storeSave(); }
+  }
+  function standUp() { if (player.sit == null) return; player.sit = null; player.y += T * 0.55; }
+  // Ducks on the pond: they paddle around, and swim over when you throw them crumbs.
+  const ducks = [0, 1, 2].map(i => ({ i, a: i * 2.1, x: 0, y: 0, ang: 0, quackT: 0 }));
+  const feed = { t: 0, x: 0, y: 0 };
+  function nearPond() {
+    if (!pond) return false;
+    const d = Math.hypot((player.x - pond.x) / pond.rx, (player.y - pond.y) / pond.ry);
+    return d < 1.0 + T * 1.2 / Math.min(pond.rx, pond.ry);
+  }
+  function feedDucks() {
+    const a = Math.atan2((player.y - pond.y) / pond.ry, (player.x - pond.x) / pond.rx);
+    feed.t = 6; feed.x = pond.x + Math.cos(a) * pond.rx * 0.75; feed.y = pond.y + Math.sin(a) * pond.ry * 0.75;
+    player.dir = Math.abs(feed.x - player.x) > Math.abs(feed.y - player.y) ? (feed.x > player.x ? 1 : 3) : (feed.y > player.y ? 2 : 0);
+    player.throwT = 0.5;
+    TownAudio.play("splash"); setTimeout(() => TownAudio.play("quack"), 700);
+    puff(feed.x, feed.y, "ripple", 3);
+    showHint("🦆 Quack quack! The ducks love your crumbs.");
+    say("Quack quack! The ducks love your crumbs.");
+    if (!save.fedDucks) { save.fedDucks = true; save.stars++; updateHud(); starBurst(player.x, player.y - 30); storeSave(); }
+  }
+  function updateDucks(dt, now) {
+    if (!pond) return;
+    feed.t = Math.max(0, feed.t - dt);
+    for (const d of ducks) {
+      let tx, ty;
+      if (feed.t > 0) { tx = feed.x + Math.cos(d.i * 2.1) * T * 0.35; ty = feed.y + Math.sin(d.i * 2.1) * T * 0.25; }
+      else { d.a += dt * 0.2 * (d.i % 2 ? 1 : -1); tx = pond.x + Math.cos(d.a) * pond.rx * 0.6; ty = pond.y + Math.sin(d.a) * pond.ry * 0.6; }
+      if (!d.x) { d.x = tx; d.y = ty; }
+      const dx = tx - d.x, dy = ty - d.y, dd = Math.hypot(dx, dy);
+      if (dd > 2) { const sp = Math.min(dd, (feed.t > 0 ? 55 : 20) * dt); d.x += dx / dd * sp; d.y += dy / dd * sp; d.ang = Math.atan2(dy, dx); d.moving = true; } else d.moving = false;
+      if (feed.t > 0 && dd < 4) { d.peck = Math.sin(now / 120 + d.i) > 0.6; d.quackT -= dt; if (d.quackT <= 0) { d.quackT = 1.5 + Math.random() * 2; if (Math.random() < 0.4) TownAudio.play("quack"); } } else d.peck = false;
+    }
+  }
 
   const canvas = document.getElementById("world"), ctx = canvas.getContext("2d");
   let scale = 1, camX = 0, camY = 0, dpr = 1;
@@ -550,15 +605,25 @@
     }
     let best = null, bd = T * 1.6;
     for (const n of NPCS) { const d = Math.hypot(n.x - player.x, n.y - player.y); if (d < bd) { bd = d; best = n; } }
-    return best ? { npc: best } : null;
+    // A bench right beside you wins over someone further away.
+    if (player.sit == null) {
+      const bi = BENCHES.findIndex(b => Math.hypot(b.x - player.x, b.y - player.y) < T * 1.0);
+      if (bi >= 0 && (!best || Math.hypot(BENCHES[bi].x - player.x, BENCHES[bi].y - player.y) < bd)) return { bench: bi };
+    }
+    if (best && !(nearPond() && bd > T * 0.9)) return { npc: best };
+    if (nearPond()) return { pond: true };
+    return null;
   }
 
   function act(thing) {
     if (player.inCar && !thing) { showHint("🚗 Get out of the car first (press C or tap Get out)."); return; }
     thing = thing || nearest();
     if (!thing) { if (save.pet && Math.hypot(pet.x - player.x, pet.y - player.y) < T * 2) petTalk(); return; }
+    if (player.sit != null && !thing.npc) { standUp(); return; }
     if (thing.place) openPlace(thing.place);
     else if (thing.npc) talk(thing.npc);
+    else if (thing.bench != null) sitDown(thing.bench);
+    else if (thing.pond) feedDucks();
   }
 
   let bubble = null; // {npc, text, until}
@@ -839,8 +904,9 @@
 
   // ---------- People drawing ----------
   function drawPerson(o) {
-    const x = o.x, y = o.y, bob = o.moving ? Math.abs(Math.sin(o.step)) * -2.5 : Math.sin(performance.now() / 600 + x) * 0.6;
-    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x + 2, y + 12, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+    const x = o.x, lift = (o.jumpZ || 0) * 24, sitting = o.sit != null;
+    const y = o.y - lift + (sitting ? 3 : 0), bob = o.moving ? Math.abs(Math.sin(o.step)) * (o.running ? -4 : -2.5) : Math.sin(performance.now() / 600 + x) * 0.6;
+    ctx.fillStyle = `rgba(0,0,0,${0.25 - lift / 200})`; ctx.beginPath(); ctx.ellipse(x + 2, o.y + 12, 12 - lift / 5, 5 - lift / 12, 0, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = "rgba(30,30,40,.55)";
     if (o.dog) {
       const left = o.dir === 3, s = left ? -1 : 1, wag = Math.sin(performance.now() / 90) * 4;
@@ -857,11 +923,16 @@
       return;
     }
     if (o.ride) drawRide(o);
-    const leg = o.moving && !o.ride ? Math.sin(o.step) * 4 : 0, arm = o.moving && !o.ride ? Math.sin(o.step) * 3 : 0;
-    // Legs and shoes.
+    const sw = o.running ? 6 : 4;
+    const leg = o.moving && !o.ride ? Math.sin(o.step) * sw : 0, arm = o.moving && !o.ride ? Math.sin(o.step) * (o.running ? 5 : 3) : (o.throwT > 0 ? -6 : 0);
+    // Legs and shoes (tucked up mid-jump, bent when sitting).
     ctx.fillStyle = o.pants || "#364fc7";
-    ctx.fillRect(x - 6, y + 1, 5, 9 + leg); ctx.fillRect(x + 1, y + 1, 5, 9 - leg);
-    ctx.fillStyle = "#212529"; ctx.fillRect(x - 7, y + 9 + leg, 7, 3); ctx.fillRect(x, y + 9 - leg, 7, 3);
+    if (sitting) { ctx.fillRect(x - 6, y + 1, 5, 5); ctx.fillRect(x + 1, y + 1, 5, 5); ctx.fillStyle = "#212529"; ctx.fillRect(x - 7, y + 5, 7, 3); ctx.fillRect(x, y + 5, 7, 3); }
+    else {
+      const tuck = lift > 4 ? 3 : 0;
+      ctx.fillRect(x - 6, y + 1, 5, 9 + leg - tuck); ctx.fillRect(x + 1, y + 1, 5, 9 - leg - tuck);
+      ctx.fillStyle = "#212529"; ctx.fillRect(x - 7, y + 9 + leg - tuck, 7, 3); ctx.fillRect(x, y + 9 - leg - tuck, 7, 3);
+    }
     // Arms.
     ctx.fillStyle = o.skin;
     ctx.beginPath(); ctx.arc(x - 11, y - 2 + bob + arm, 3, 0, Math.PI * 2); ctx.arc(x + 11, y - 2 + bob - arm, 3, 0, Math.PI * 2); ctx.fill();
@@ -1480,7 +1551,12 @@
   }
 
   function update(dt) {
-    const speed = (little ? 150 : 170) * (player.speedBoost || 1) * dt;
+    const wantRun = (keys.shift || runToggle) && !player.ride && !player.inCar;
+    const speed = (little ? 150 : 170) * (player.speedBoost || 1) * (wantRun ? 1.75 : 1) * dt;
+    // Jumping: a short hop up and back down.
+    if (player.jump > 0) { player.jump = Math.max(0, player.jump - dt); player.jumpZ = Math.sin(Math.PI * (1 - player.jump / JUMP_T)); if (player.jump === 0) { player.jumpZ = 0; TownAudio.play("land"); puff(player.x, player.y + 11, "dust", 3); } }
+    player.throwT = Math.max(0, (player.throwT || 0) - dt);
+    updateDucks(dt, performance.now());
     let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0) + stick.x;
     let dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0) + stick.y;
     if (!dx && !dy && target) {
@@ -1494,16 +1570,18 @@
     if (player.inCar) { drive(dt, dx, dy); if (target && Math.hypot(target.x - player.x, target.y - player.y) < 20) target = null; }
     else if (len > 0.1) {
       engineHum(-1);
+      if (player.sit != null) standUp();
       const k = Math.min(1, len) / len;
       const moved = moveBy(player, dx * k * speed, dy * k * speed);
       player.moving = moved;
+      player.running = moved && wantRun;
       if (moved) {
         const before = Math.floor(player.step / Math.PI);
-        player.step += dt * 14;
+        player.step += dt * (wantRun ? 20 : 14);
         if (Math.floor(player.step / Math.PI) !== before) {
           const v = at(Math.floor(player.x / T), Math.floor((player.y + 8) / T));
           TownAudio.step(isRoad(v) ? "road" : v === SAND ? "sand" : v === PATH ? "path" : v === FIELD ? "field" : "grass");
-          if (v === SAND || v === PATH || v === FIELD) puff(player.x, player.y + 11, "dust");
+          if (v === SAND || v === PATH || v === FIELD || wantRun) puff(player.x, player.y + 11, "dust");
         }
       } else if (!target && len > 0.5) {
         bumpT -= dt; if (bumpT <= 0) { bumpT = 0.6; TownAudio.play("bump"); }
@@ -1512,7 +1590,7 @@
       // Walk into a door to go inside.
       const tx = Math.floor(player.x / T), ty = Math.floor((player.y - 6) / T);
       if (at(tx, ty) === DOOR && dy < 0) { const p = PLACES.find(q => q.dx === tx && q.dy === ty); if (p) openPlace(p); }
-    } else player.moving = false;
+    } else { player.moving = false; player.running = false; }
 
     // Townsfolk wander gently near home.
     for (const n of NPCS) {
@@ -1552,7 +1630,8 @@
     const actBtn = document.getElementById("act");
     actBtn.classList.toggle("ready", !!near);
     const press = touchMode ? "Tap ✋" : "Press E";
-    const text = near ? (near.place ? `${press} to go into ${near.place.name}` : `${press} to talk to ${near.npc.dog ? "the puppy" : near.npc.name}`) : "";
+    const text = near ? (near.place ? `${press} to go into ${near.place.name}` : near.npc ? `${press} to talk to ${near.npc.dog ? "the puppy" : near.npc.name}`
+      : near.bench != null ? `${press} to sit on the bench 🪑` : `${press} to feed the ducks 🦆`) : player.sit != null ? "Walk or jump to get up" : "";
     if (text !== hintSticky) {
       hintSticky = text;
       if (text && !hintTimer) { hintEl.textContent = text; hintEl.classList.add("show"); }
@@ -1681,13 +1760,18 @@
     }
 
     // Ducks paddling round the pond.
-    if (pond) for (let i = 0; i < 3; i++) {
-      const a = now / 4000 + i * 2.1, dx = pond.x + Math.cos(a) * pond.rx * 0.6, dy = pond.y + Math.sin(a) * pond.ry * 0.5;
+    if (pond && feed.t > 0) { // crumbs floating where you threw them
+      ctx.fillStyle = "#e9c46a";
+      for (let i = 0; i < 9; i++) { const cx = feed.x + Math.cos(i * 2.4) * (6 + i * 1.5), cy = feed.y + Math.sin(i * 2.4) * (4 + i); if (i < feed.t * 1.6) ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3); }
+    }
+    if (pond) for (const d of ducks) {
+      const dx = d.x, dy = d.y - (d.peck ? -2 : 0);
       if (dx < camX - 30 || dx > camX + vw + 30 || dy < camY - 30 || dy > camY + vh + 30) continue;
-      if (Math.random() < 0.02) puff(dx, dy + 4, "ripple");
-      const s = -Math.sin(a) > 0 ? 1 : -1;
+      if (Math.random() < (d.moving ? 0.05 : 0.02)) puff(dx, dy + 4, "ripple");
+      const s = Math.cos(d.ang) >= 0 ? 1 : -1;
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(dx, dy, 9, 6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(dx + 7 * s, dy - 6, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = d.i === 0 ? "#2b8a3e" : "#fff";
+      ctx.beginPath(); ctx.arc(dx + 7 * s, dy - 6 + (d.peck ? 5 : 0), 4.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#fd7e14"; ctx.beginPath(); ctx.moveTo(dx + 11 * s, dy - 7); ctx.lineTo(dx + 16 * s, dy - 5); ctx.lineTo(dx + 11 * s, dy - 4); ctx.fill();
       ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(dx + 8 * s, dy - 7, 1.2, 0, Math.PI * 2); ctx.fill();
     }
@@ -1802,7 +1886,7 @@
   requestAnimationFrame(frame);
   // Shared with the 3D view (town3d.js) and handy for testing.
   window.SunnyTown = {
-    player, save, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
+    player, save, BENCHES, ducks, feed, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, get target() { return target; }, settings,
     canvas2d: canvas, shade,

@@ -38,6 +38,15 @@
 .act-btn.ready { animation: pulse 0.9s infinite alternate; }
 @keyframes pulse { to { transform: scale(1.12); } }
 .touch .stick, .touch .act-btn { display: block; }
+.move-btn {
+  position: fixed; z-index: 6; width: 62px; height: 62px; border-radius: 50%; border: none; font-size: 1.7rem; display: none; cursor: pointer;
+  background: rgba(255,255,255,.88); box-shadow: 0 5px 14px rgba(0,0,0,.3);
+}
+.run-btn { right: 124px; bottom: 30px; }
+.jump-btn { right: 30px; bottom: 132px; }
+.run-btn[aria-pressed="true"] { background: #ffd43b; transform: scale(1.06); }
+.touch .move-btn { display: block; }
+.touch .drive-btn { bottom: 206px; }
 .touch .hint-bubble { bottom: 170px; }
 
 .town-panel {
