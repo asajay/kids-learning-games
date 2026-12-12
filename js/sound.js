@@ -42,9 +42,22 @@
     levelup: t => [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => tone(f, t + i * 0.08, 0.18, "square", 0.12)),
     gameover: t => [N.G5, N.E5, N.C5, N.G4].forEach((f, i) => tone(f, t + i * 0.16, 0.3, "triangle", 0.25)),
     best: t => [N.C5, N.E5, N.G5, N.C6, N.G5, N.C6].forEach((f, i) => tone(f, t + i * 0.11, 0.25, "square", 0.12)),
+    // A short party tune (about 3 seconds) with melody, chords and a drum-like pulse.
+    celebrate: t => {
+      const B = 0.14;
+      const mel = [["G4",1],["C5",1],["E5",1],["G5",2],["E5",1],["G5",3],[0,1],["A5",1],["G5",1],["F5",1],["E5",1],["D5",1],["E5",1],["C6",4]];
+      let x = t;
+      mel.forEach(([n, len]) => { if (n) tone(N[n], x, B * len * 1.1, "square", 0.12); x += B * len; });
+      [[N.C4, N.E4, N.G4], [N.F4, N.A4, N.C5], [N.G4, N.B4, N.D5], [N.C5, N.E5, N.G5]].forEach((ch, i) =>
+        ch.forEach(f => tone(f, t + i * B * 5, B * 5, "triangle", 0.08)));
+      for (let i = 0; i < 20; i++) tone(i % 4 === 0 ? 90 : 160, t + i * B, 0.08, "sine", i % 4 === 0 ? 0.35 : 0.12);
+    },
   };
 
   function play(name) {
+    // Confetti for level ups, and for every right answer for the youngest players.
+    const little = window.BrainSettings && window.BrainSettings.get().age === "3-5";
+    if (window.BrainConfetti && (name === "levelup" || (name === "correct" && little))) window.BrainConfetti.small();
     if (!soundsOn() || !init() || !EFFECTS[name]) return;
     try { EFFECTS[name](ctx.currentTime + 0.01); } catch {}
   }
@@ -101,7 +114,12 @@
     playing: false,
     play, mount,
     begin() { api.playing = true; play("start"); startMusic(); },
-    end(newBest) { api.playing = false; stopMusic(); play(newBest ? "best" : "gameover"); },
+    end(newBest) {
+      api.playing = false;
+      stopMusic();
+      if (newBest) { if (window.BrainConfetti) window.BrainConfetti.big(); play("celebrate"); }
+      else play("gameover");
+    },
   };
   window.BrainSound = api;
 })();
