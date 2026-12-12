@@ -1,7 +1,7 @@
 // Game list: add a new game by adding one entry here.
 const GAMES = [
   { id: "maths-sprint", title: "Maths Sprint", subject: "maths", icon: "⚡",
-    desc: "Answer as many mental maths questions as you can in 60 seconds.", ready: false },
+    desc: "Answer as many mental maths questions as you can in 60 seconds.", ready: true },
   { id: "word-builder", title: "Word Builder", subject: "words", icon: "🔤",
     desc: "Make words from scrambled letters. Longer words score bonus points.", ready: false },
   { id: "logic-grid", title: "Logic Grid", subject: "logic", icon: "🧩",
