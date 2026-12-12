@@ -9,6 +9,7 @@ export const GAMES = {
   "word-builder": "Word Builder",
   "logic-grid": "Logic Grid",
   "science-dash": "Science Quiz Dash",
+  "sunny-town": "Sunny Town ⭐",
 };
 
 let backendPromise;
