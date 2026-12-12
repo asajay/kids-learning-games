@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Word Builder · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
+  <script src="../../js/settings.js"></script>
   <style>
     .wb { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .wb .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -34,6 +35,8 @@
     .how { text-align: left; color: var(--muted); line-height: 1.6; margin-bottom: 18px; }
     .big-score { font-size: 3.5rem; font-weight: bold; color: var(--words); }
     .new-best { color: #e67700; font-weight: bold; }
+    .age-line { color: var(--muted); margin-bottom: 10px; }
+    .age-line a { color: var(--words); }
     .hidden { display: none; }
     @media (max-width: 460px) { .tiles { gap: 5px; } .tile { width: 42px; height: 48px; font-size: 1.4rem; } }
   </style>
@@ -49,19 +52,20 @@
     <div id="start" class="panel">
       <div class="how">
         <b>How to play</b><br>
-        You get <b>7 letters</b> and <b>90 seconds</b>. Make as many real words as you can.<br>
-        Words need <b>4 or more letters</b>, and each tile can be used once per word.<br>
-        Longer words score more: 4 letters = 4, 5 = 6, 6 = 9.<br>
-        Find the <b>7-letter word</b> that uses every tile for a <b>+25 bonus</b>!<br>
-        Type on your keyboard or tap the tiles.
+        You get <b id="h-n">7</b> letters and <b id="h-t">90</b> seconds. Make as many real words as you can.<br>
+        Words need <b id="h-min">4</b> or more letters, and each tile can be used once per word.<br>
+        Longer words score more points.<br>
+        Find the word that uses <b>every tile</b> for a big bonus!<br>
+        Stuck? Tap <b>Hint</b> (3 per round). Type on your keyboard or tap the tiles.
       </div>
+      <p class="age-line" id="age-line"></p>
       <p id="best-start" style="margin-bottom:14px"></p>
       <button class="btn" id="go" disabled>Loading words…</button>
     </div>
 
     <div id="game" class="panel hidden">
       <div class="stats">
-        <div class="stat"><b id="time">90</b><span>seconds</span></div>
+        <div class="stat"><b id="time"></b><span>seconds</span></div>
         <div class="stat"><b id="score">0</b><span>score</span></div>
         <div class="stat"><b id="count">0/0</b><span>words found</span></div>
       </div>
@@ -72,6 +76,7 @@
       <div class="row">
         <button class="btn alt" id="shuffle" type="button">🔀 Shuffle</button>
         <button class="btn alt" id="clear" type="button">Clear</button>
+        <button class="btn alt" id="hint" type="button">💡 Hint (3)</button>
         <button class="btn" id="enter" type="button">Enter ✓</button>
       </div>
       <div class="found" id="found"></div>
@@ -95,9 +100,15 @@
   <script>
   {
     const GAME_ID = "word-builder";
-    const DURATION = 90;
-    const POINTS = { 4: 4, 5: 6, 6: 9, 7: 15, 8: 20 };
-    const FULL_BONUS = 25;
+    const settings = window.BrainSettings.get();
+    // Which puzzle size each age group and level gets: [Beginner, Intermediate, Advanced].
+    const SIZE = {
+      "3-5": ["small", "small", "small"], "5-7": ["small", "small", "medium"], "7-9": ["small", "medium", "medium"],
+      "9-11": ["medium", "medium", "large"], "11-14": ["medium", "large", "large"],
+    }[settings.age][settings.level - 1];
+    const DURATION = { "3-5": 180, "5-7": 150, "7-9": 120, "9-11": 90, "11-14": 90 }[settings.age];
+    const POINTS = { 3: 2, 4: 4, 5: 6, 6: 9, 7: 15, 8: 20 };
+    let MIN = 4, FULL_BONUS = 25, hints = 3;
     const $ = id => document.getElementById(id);
     const store = {
       get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -145,14 +156,14 @@
       [...found].reverse().forEach(w => {
         const s = document.createElement("span");
         s.textContent = w;
-        if (w.length === 7) s.className = "full";
+        if (w === puzzle.base) s.className = "full";
         box.appendChild(s);
       });
     }
 
     function submit() {
       const word = picked.map(i => letters[i]).join("");
-      if (word.length < 4) { say("Words need at least 4 letters.", "bad"); return; }
+      if (word.length < MIN) { say(`Words need at least ${MIN} letters.`, "bad"); return; }
       if (found.includes(word)) { say(`You already found "${word}".`, "bad"); clearGuess(); return; }
       if (!puzzle.words.includes(word)) { say(`"${word}" isn't in our word list.`, "bad"); clearGuess(); return; }
       found.push(word);
@@ -179,7 +190,8 @@
       lastIndex = idx;
       puzzle = puzzles[idx];
       letters = shuffleArr(puzzle.base.split(""));
-      picked = []; found = []; score = 0; timeLeft = DURATION;
+      picked = []; found = []; score = 0; timeLeft = DURATION; hints = 3;
+      $("hint").textContent = "💡 Hint (3)"; $("hint").disabled = false;
       $("score").textContent = 0;
       $("time").textContent = DURATION;
       $("bar").style.width = "100%";
@@ -236,11 +248,21 @@
       renderTiles();
     });
     $("clear").addEventListener("click", clearGuess);
+    $("hint").addEventListener("click", () => {
+      const left = puzzle.words.filter(w => !found.includes(w));
+      if (!hints || !left.length) return;
+      hints--;
+      const w = left[Math.floor(Math.random() * left.length)];
+      say(`💡 Try a ${w.length}-letter word starting with "${w.slice(0, w.length > 4 ? 2 : 1).toUpperCase()}"`, "");
+      $("hint").textContent = `💡 Hint (${hints})`;
+      $("hint").disabled = !hints;
+    });
     $("enter").addEventListener("click", submit);
     $("stop").addEventListener("click", finish);
     $("go").addEventListener("click", start);
     $("again").addEventListener("click", start);
 
+    window.BrainSettings.badge($("age-line"));
     const nick = store.get("nickname");
     if (nick) $("player").textContent = `👤 ${nick}`;
     const best = store.get(`best:${GAME_ID}`);
@@ -249,7 +271,12 @@
     fetch("puzzles.json")
       .then(r => r.json())
       .then(d => {
-        puzzles = d.puzzles;
+        puzzles = d[SIZE].puzzles;
+        MIN = d[SIZE].min;
+        FULL_BONUS = { small: 10, medium: 15, large: 25 }[SIZE];
+        const n = puzzles[0].base.length;
+        $("h-n").textContent = n; $("h-t").textContent = DURATION; $("h-min").textContent = MIN;
+        $("time").textContent = DURATION;
         $("go").disabled = false;
         $("go").textContent = "Start";
       })

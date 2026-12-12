@@ -110,3 +110,9 @@ footer { text-align: center; padding: 24px; opacity: .7; font-size: .9rem; }
 .lb-page .tabs { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 20px 0; }
 .lb-page .back { color: var(--light); text-decoration: none; opacity: .8; }
 .lb-page .lb { border-top: none; margin-top: 0; padding-top: 0; }
+
+/* Age and level pickers */
+.settings { margin: 20px auto 0; max-width: 620px; background: rgba(255,255,255,.08); padding: 16px; border-radius: var(--radius); }
+.settings h2 { font-size: 1.05rem; margin: 6px 0 10px; }
+.pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 10px; }
+.age-badge { font-size: .85rem; opacity: .85; margin-top: 6px; }

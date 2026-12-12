@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BrainArcade · Learning Games</title>
-  <meta name="claude:search" content="BrainArcade is a game hub of learning games for ages 12 to 14. Players save a nickname, filter games by subject such as maths, words, logic and science, and pick a game card to play. Bright colourful cards on a deep blue background, like a kids arcade menu.">
-  <meta name="description" content="Free learning games for ages 12 to 14: maths, words, logic and science.">
+  <meta name="claude:search" content="BrainArcade is a game hub of learning games for ages 3 to 14. Players save a nickname, choose their age group and level, filter games by subject such as maths, words, logic and science, and pick a game card to play. Bright colourful cards on a deep blue background, like a kids arcade menu.">
+  <meta name="description" content="Free learning games for ages 3 to 14: maths, words, logic and science.">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -23,6 +23,14 @@
       <p class="hint">Use a fun nickname, never your real name.</p>
       <p id="nickname-msg" class="msg" role="status"></p>
     </form>
+
+    <section id="settings" class="settings" aria-label="Choose your age and level">
+      <h2>How old are you?</h2>
+      <div class="pick" id="age-pick"></div>
+      <h2>Pick your level</h2>
+      <div class="pick" id="level-pick"></div>
+      <p class="hint" id="settings-msg"></p>
+    </section>
   </header>
 
   <main>
@@ -40,10 +48,11 @@
   </main>
 
   <footer>
-    <p>Made for curious minds aged 12 to 14. No sign up, no ads, no personal data.</p>
+    <p>Made for curious minds aged 3 to 14. No sign up, no ads, no personal data.</p>
   </footer>
 
   <script src="js/nickname.js"></script>
+  <script src="js/settings.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

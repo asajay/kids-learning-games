@@ -14,6 +14,8 @@
       <p class="tagline">The top 10 players in every game.</p>
     </header>
     <div class="tabs" id="tabs"></div>
+    <div class="tabs" id="ages"></div>
+    <div class="tabs" id="levels"></div>
     <div class="panel">
       <div class="lb">
         <h3 id="title"></h3>
@@ -23,24 +25,36 @@
     </div>
   </div>
   <script src="js/nickname.js"></script>
+  <script src="js/settings.js"></script>
   <script type="module">
-    import { GAMES, renderList, backend } from "./js/leaderboard.js";
-    const tabs = document.getElementById("tabs");
-    function show(game) {
-      document.querySelectorAll("#tabs .chip").forEach(c => c.classList.toggle("active", c.dataset.game === game));
-      document.getElementById("title").textContent = GAMES[game];
-      renderList(document.getElementById("list"), game);
+    import { GAMES, renderList, backend, boardId } from "./js/leaderboard.js";
+    const S = window.BrainSettings;
+    const me = S.get();
+    const state = { game: location.hash.slice(1) in GAMES ? location.hash.slice(1) : "maths-sprint", age: me.age, level: me.level };
+
+    function chips(boxId, items, key) {
+      const box = document.getElementById(boxId);
+      box.innerHTML = "";
+      items.forEach(([id, label]) => {
+        const b = document.createElement("button");
+        b.className = "chip" + (state[key] === id ? " active" : "");
+        b.textContent = label;
+        b.addEventListener("click", () => { state[key] = id; show(); });
+        box.appendChild(b);
+      });
     }
-    Object.entries(GAMES).forEach(([id, name], i) => {
-      const b = document.createElement("button");
-      b.className = "chip"; b.dataset.game = id; b.textContent = name;
-      b.addEventListener("click", () => show(id));
-      tabs.appendChild(b);
-    });
+    function show() {
+      chips("tabs", Object.entries(GAMES), "game");
+      chips("ages", S.AGES.map(a => [a.id, a.label]), "age");
+      chips("levels", S.LEVELS.map(l => [l.id, l.label]), "level");
+      const ageLabel = S.AGES.find(a => a.id === state.age).label;
+      document.getElementById("title").textContent = `${GAMES[state.game]} · ${ageLabel} · ${S.LEVELS[state.level - 1].label}`;
+      renderList(document.getElementById("list"), boardId(state.game, state.age, state.level));
+    }
     backend().then(be => {
-      document.getElementById("note").textContent = be.online ? "" : "Showing scores saved on this device only.";
+      document.getElementById("note").textContent = be.online ? "" : "Showing scores saved on this device.";
     });
-    show(location.hash.slice(1) in GAMES ? location.hash.slice(1) : "maths-sprint");
+    show();
   </script>
 </body>
 </html>

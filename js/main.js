@@ -1,13 +1,13 @@
 // Game list: add a new game by adding one entry here.
 const GAMES = [
   { id: "maths-sprint", title: "Maths Sprint", subject: "maths", icon: "⚡",
-    desc: "Answer as many mental maths questions as you can in 60 seconds.", ready: true },
+    desc: "Race the clock to answer as many maths questions as you can.", ready: true },
   { id: "word-builder", title: "Word Builder", subject: "words", icon: "🔤",
     desc: "Make words from scrambled letters. Longer words score bonus points.", ready: true },
   { id: "logic-grid", title: "Logic Grid", subject: "logic", icon: "🧩",
     desc: "Crack pattern and sequence puzzles that get harder every level.", ready: true },
   { id: "science-dash", title: "Science Quiz Dash", subject: "science", icon: "🔬",
-    desc: "Race through questions on space, the human body and nature.", ready: true },
+    desc: "Quick questions on animals, space, the human body and more.", ready: true },
 ];
 
 const cleanNickname = window.BrainNick.clean;
@@ -60,4 +60,26 @@ document.getElementById("nickname-form").addEventListener("submit", e => {
   msg.textContent = `Nice one, ${result.name}! Pick a game below.`;
 });
 
+// Age group and level pickers.
+function renderSettings() {
+  const s = window.BrainSettings.get();
+  const make = (boxId, items, current, onPick) => {
+    const box = document.getElementById(boxId);
+    box.innerHTML = "";
+    items.forEach(it => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (it.id === current ? " active" : "");
+      b.textContent = it.label;
+      b.setAttribute("aria-pressed", it.id === current);
+      b.addEventListener("click", () => { onPick(it.id); renderSettings(); });
+      box.appendChild(b);
+    });
+  };
+  make("age-pick", window.BrainSettings.AGES, s.age, id => window.BrainSettings.set(id, null));
+  make("level-pick", window.BrainSettings.LEVELS, s.level, id => window.BrainSettings.set(null, id));
+  document.getElementById("settings-msg").textContent = `Games are set for ${s.ageLabel}, ${s.levelLabel} level.`;
+}
+
+renderSettings();
 renderGames();

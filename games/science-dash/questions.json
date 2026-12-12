@@ -1,58 +1,1022 @@
-{"questions":[
-{"topic":"space","q":"Which planet is closest to the Sun?","options":["Mercury","Venus","Mars","Earth"],"answer":0,"fact":"Mercury is the closest planet to the Sun and takes only 88 Earth days to orbit it."},
-{"topic":"space","q":"Which planet is the largest in our Solar System?","options":["Saturn","Jupiter","Neptune","Earth"],"answer":1,"fact":"Jupiter is so big that more than 1,300 Earths could fit inside it."},
-{"topic":"space","q":"True or false: The Sun is a star.","options":["True","False"],"answer":0,"fact":"The Sun is a medium-sized star, made mostly of hydrogen and helium."},
-{"topic":"space","q":"Which planet is known as the Red Planet?","options":["Jupiter","Venus","Mars","Mercury"],"answer":2,"fact":"Mars looks red because its soil contains iron oxide, which is rust."},
-{"topic":"space","q":"Roughly how long does light from the Sun take to reach Earth?","options":["8 seconds","8 minutes","8 hours","8 days"],"answer":1,"fact":"Sunlight takes about 8 minutes 20 seconds to travel roughly 150 million km to Earth."},
-{"topic":"space","q":"What is the hottest planet in our Solar System?","options":["Mercury","Venus","Mars","Jupiter"],"answer":1,"fact":"Venus is hotter than Mercury because its thick carbon dioxide atmosphere traps heat."},
-{"topic":"space","q":"True or false: The Moon makes its own light.","options":["True","False"],"answer":1,"fact":"The Moon shines because it reflects light from the Sun."},
-{"topic":"space","q":"What causes day and night on Earth?","options":["Earth orbiting the Sun","Earth spinning on its axis","The Moon blocking the Sun","Clouds"],"answer":1,"fact":"Earth spins once on its axis about every 24 hours, so each side faces the Sun, then faces away."},
-{"topic":"space","q":"What is the name of our galaxy?","options":["Andromeda","The Milky Way","Orion","The Big Dipper"],"answer":1,"fact":"The Milky Way is a spiral galaxy containing hundreds of billions of stars."},
-{"topic":"space","q":"Which planet has the most famous ring system?","options":["Saturn","Mars","Mercury","Venus"],"answer":0,"fact":"Saturn's rings are made of billions of pieces of ice and rock."},
-{"topic":"space","q":"What causes the seasons on Earth?","options":["Distance from the Sun","The tilt of Earth's axis","The Moon's phases","Solar flares"],"answer":1,"fact":"Earth's axis is tilted about 23.5°, so each hemisphere gets more direct sunlight for part of the year."},
-{"topic":"space","q":"True or false: There is no air to carry sound in space.","options":["True","False"],"answer":0,"fact":"Sound needs a medium like air to travel, and space is almost a vacuum, so it is silent."},
-{"topic":"body","q":"How many bones does an adult human have?","options":["106","206","306","406"],"answer":1,"fact":"Adults have 206 bones. Babies are born with around 300, and some fuse together as they grow."},
-{"topic":"body","q":"Which organ pumps blood around your body?","options":["Lungs","Liver","Heart","Brain"],"answer":2,"fact":"Your heart beats around 100,000 times a day."},
-{"topic":"body","q":"What is the largest organ of the human body?","options":["Liver","Skin","Brain","Lungs"],"answer":1,"fact":"Your skin is your largest organ. It protects you and helps control your temperature."},
-{"topic":"body","q":"Which blood cells help fight infection?","options":["Red blood cells","White blood cells","Platelets","Plasma"],"answer":1,"fact":"White blood cells are part of your immune system and attack germs."},
-{"topic":"body","q":"Where in the body is the smallest bone?","options":["Finger","Toe","Ear","Nose"],"answer":2,"fact":"The stapes, in your middle ear, is the smallest bone. It is about 3 mm long."},
-{"topic":"body","q":"True or false: Your lungs take oxygen into your blood.","options":["True","False"],"answer":0,"fact":"Tiny air sacs in your lungs, called alveoli, pass oxygen into the blood and remove carbon dioxide."},
-{"topic":"body","q":"Which nutrient is the body's main source of quick energy?","options":["Carbohydrates","Vitamins","Minerals","Water"],"answer":0,"fact":"Carbohydrates in foods like rice, bread and fruit are broken down into glucose for energy."},
-{"topic":"body","q":"Which organ controls the whole body?","options":["Heart","Stomach","Brain","Kidney"],"answer":2,"fact":"Your brain sends and receives signals through nerves to control everything you do."},
-{"topic":"body","q":"What do red blood cells carry?","options":["Oxygen","Food","Germs","Hormones only"],"answer":0,"fact":"Red blood cells contain haemoglobin, which carries oxygen from the lungs to the body."},
-{"topic":"body","q":"Which vitamin does your skin make when exposed to sunlight?","options":["Vitamin A","Vitamin C","Vitamin D","Vitamin K"],"answer":2,"fact":"Vitamin D helps your body absorb calcium for strong bones."},
-{"topic":"body","q":"True or false: Muscles can only pull, not push.","options":["True","False"],"answer":0,"fact":"Muscles work in pairs. One pulls to bend a joint, and the other pulls to straighten it."},
-{"topic":"body","q":"Which organs filter waste from your blood to make urine?","options":["Lungs","Kidneys","Liver","Heart"],"answer":1,"fact":"Your two kidneys filter all your blood many times every day."},
-{"topic":"nature","q":"What gas do plants take in to make their food?","options":["Oxygen","Nitrogen","Carbon dioxide","Helium"],"answer":2,"fact":"In photosynthesis, plants use sunlight, water and carbon dioxide to make sugar and release oxygen."},
-{"topic":"nature","q":"What is the green pigment in leaves called?","options":["Chlorophyll","Melanin","Keratin","Carotene"],"answer":0,"fact":"Chlorophyll absorbs red and blue light and reflects green, which is why leaves look green."},
-{"topic":"nature","q":"True or false: A whale is a fish.","options":["True","False"],"answer":1,"fact":"Whales are mammals. They breathe air, are warm-blooded and feed their babies milk."},
-{"topic":"nature","q":"What is the largest animal that has ever lived?","options":["African elephant","Blue whale","T. rex","Giraffe"],"answer":1,"fact":"Blue whales can be about 30 metres long, bigger than any known dinosaur."},
-{"topic":"nature","q":"What do we call an animal that eats only plants?","options":["Carnivore","Omnivore","Herbivore","Predator"],"answer":2,"fact":"Herbivores like cows, deer and elephants eat only plants."},
-{"topic":"nature","q":"How do bees help flowering plants?","options":["They water them","They pollinate them","They eat pests","They make soil"],"answer":1,"fact":"Bees carry pollen from flower to flower, which helps plants make seeds and fruit."},
-{"topic":"nature","q":"Which group of animals are frogs part of?","options":["Reptiles","Amphibians","Mammals","Fish"],"answer":1,"fact":"Amphibians usually start life in water with gills, then develop lungs and live on land too."},
-{"topic":"nature","q":"True or false: Bats are blind.","options":["True","False"],"answer":1,"fact":"Bats can see, and many also use echolocation, bouncing sounds off objects to find their way."},
-{"topic":"nature","q":"What is the process of a caterpillar turning into a butterfly called?","options":["Evolution","Metamorphosis","Migration","Hibernation"],"answer":1,"fact":"Metamorphosis means a big change in body form. Frogs go through it too."},
-{"topic":"nature","q":"Which part of a plant takes up water from the soil?","options":["Leaves","Flowers","Roots","Stem"],"answer":2,"fact":"Roots absorb water and minerals, which then travel up the stem to the leaves."},
-{"topic":"nature","q":"What is the fastest land animal?","options":["Lion","Cheetah","Horse","Ostrich"],"answer":1,"fact":"Cheetahs can reach roughly 100 to 110 km/h in short bursts."},
-{"topic":"nature","q":"In a food chain, what do we call organisms that make their own food?","options":["Consumers","Decomposers","Producers","Predators"],"answer":2,"fact":"Producers, like plants and algae, make food from sunlight. Every food chain starts with them."},
-{"topic":"matter","q":"What is H₂O better known as?","options":["Salt","Water","Oxygen","Hydrogen peroxide"],"answer":1,"fact":"Each water molecule has two hydrogen atoms and one oxygen atom."},
-{"topic":"matter","q":"At what temperature does pure water boil at sea level?","options":["50 °C","90 °C","100 °C","120 °C"],"answer":2,"fact":"Water boils at 100 °C at sea level, but at a lower temperature high up a mountain."},
-{"topic":"matter","q":"What are the three common states of matter?","options":["Solid, liquid, gas","Hot, warm, cold","Heavy, light, empty","Metal, wood, plastic"],"answer":0,"fact":"Heating or cooling can change matter from one state to another, like ice melting into water."},
-{"topic":"matter","q":"Which gas makes up most of the air we breathe?","options":["Oxygen","Carbon dioxide","Nitrogen","Hydrogen"],"answer":2,"fact":"Air is about 78% nitrogen and about 21% oxygen."},
-{"topic":"matter","q":"True or false: Sound travels faster than light.","options":["True","False"],"answer":1,"fact":"Light is about a million times faster than sound. That's why you see lightning before you hear thunder."},
-{"topic":"matter","q":"What force pulls objects towards the Earth?","options":["Magnetism","Friction","Gravity","Electricity"],"answer":2,"fact":"Gravity is the force of attraction between objects with mass. It keeps the Moon orbiting Earth."},
-{"topic":"matter","q":"What is the chemical symbol for gold?","options":["Go","Gd","Au","Ag"],"answer":2,"fact":"Au comes from 'aurum', the Latin word for gold. Ag (argentum) is silver."},
-{"topic":"matter","q":"Which of these materials is a good conductor of electricity?","options":["Rubber","Copper","Wood","Glass"],"answer":1,"fact":"Copper lets electricity flow easily, which is why it is used in electrical wires."},
-{"topic":"matter","q":"What is the change from liquid to gas called?","options":["Freezing","Melting","Evaporation","Condensation"],"answer":2,"fact":"Evaporation is how puddles dry up. Condensation is the opposite, gas turning back into liquid."},
-{"topic":"matter","q":"True or false: Like magnetic poles attract each other.","options":["True","False"],"answer":1,"fact":"Like poles (north and north) push apart. Opposite poles (north and south) attract."},
-{"topic":"matter","q":"What is the pH of pure water?","options":["1","7","10","14"],"answer":1,"fact":"pH 7 is neutral. Below 7 is acidic, like lemon juice, and above 7 is alkaline, like soap."},
-{"topic":"matter","q":"Which force slows down a ball rolling on the ground?","options":["Gravity","Friction","Magnetism","Upthrust"],"answer":1,"fact":"Friction acts between surfaces that rub together and turns movement energy into heat."},
-{"topic":"earth","q":"What is the hot, liquid rock under Earth's surface called?","options":["Lava","Magma","Granite","Coal"],"answer":1,"fact":"It's called magma underground and lava once it erupts onto the surface."},
-{"topic":"earth","q":"What is the outermost layer of the Earth called?","options":["Core","Mantle","Crust","Outer core"],"answer":2,"fact":"The crust is thinnest under the oceans, only about 5 to 10 km thick."},
-{"topic":"earth","q":"About how much of Earth's surface is covered by water?","options":["About 30%","About 50%","About 70%","About 90%"],"answer":2,"fact":"About 71% of Earth's surface is water, and most of it is salty ocean."},
-{"topic":"earth","q":"What do we call scientists who study earthquakes?","options":["Botanists","Seismologists","Astronomers","Zoologists"],"answer":1,"fact":"Seismologists measure earthquakes with instruments called seismometers."},
-{"topic":"earth","q":"True or false: Fossils are usually found in sedimentary rock.","options":["True","False"],"answer":0,"fact":"Sedimentary rock forms from layers of mud and sand that can bury and preserve living things."},
-{"topic":"earth","q":"Which layer of the atmosphere protects us from harmful UV rays?","options":["The ozone layer","The cloud layer","The ionosphere","The crust"],"answer":0,"fact":"The ozone layer absorbs most of the Sun's harmful ultraviolet radiation."},
-{"topic":"earth","q":"Which gas is the main cause of human-made global warming?","options":["Oxygen","Carbon dioxide","Nitrogen","Argon"],"answer":1,"fact":"Burning coal, oil and gas releases carbon dioxide, which traps heat in the atmosphere."},
-{"topic":"earth","q":"What is the water cycle powered by?","options":["The Moon","The Sun","Wind turbines","Volcanoes"],"answer":1,"fact":"The Sun heats water so it evaporates, forms clouds, and falls back as rain."}
-]}
+{
+"questions": [
+{
+"topic": "space",
+"q": "Which planet is closest to the Sun?",
+"options": [
+"Mercury",
+"Venus",
+"Mars",
+"Earth"
+],
+"answer": 0,
+"fact": "Mercury is the closest planet to the Sun and takes only 88 Earth days to orbit it.",
+"band": 1
+},
+{
+"topic": "space",
+"q": "Which planet is the largest in our Solar System?",
+"options": [
+"Saturn",
+"Jupiter",
+"Neptune",
+"Earth"
+],
+"answer": 1,
+"fact": "Jupiter is so big that more than 1,300 Earths could fit inside it.",
+"band": 1
+},
+{
+"topic": "space",
+"q": "True or false: The Sun is a star.",
+"options": [
+"True",
+"False"
+],
+"answer": 0,
+"fact": "The Sun is a medium-sized star, made mostly of hydrogen and helium.",
+"band": 1
+},
+{
+"topic": "space",
+"q": "Which planet is known as the Red Planet?",
+"options": [
+"Jupiter",
+"Venus",
+"Mars",
+"Mercury"
+],
+"answer": 2,
+"fact": "Mars looks red because its soil contains iron oxide, which is rust.",
+"band": 1
+},
+{
+"topic": "space",
+"q": "Roughly how long does light from the Sun take to reach Earth?",
+"options": [
+"8 seconds",
+"8 minutes",
+"8 hours",
+"8 days"
+],
+"answer": 1,
+"fact": "Sunlight takes about 8 minutes 20 seconds to travel roughly 150 million km to Earth.",
+"band": 2
+},
+{
+"topic": "space",
+"q": "What is the hottest planet in our Solar System?",
+"options": [
+"Mercury",
+"Venus",
+"Mars",
+"Jupiter"
+],
+"answer": 1,
+"fact": "Venus is hotter than Mercury because its thick carbon dioxide atmosphere traps heat.",
+"band": 2
+},
+{
+"topic": "space",
+"q": "True or false: The Moon makes its own light.",
+"options": [
+"True",
+"False"
+],
+"answer": 1,
+"fact": "The Moon shines because it reflects light from the Sun.",
+"band": 1
+},
+{
+"topic": "space",
+"q": "What causes day and night on Earth?",
+"options": [
+"Earth orbiting the Sun",
+"Earth spinning on its axis",
+"The Moon blocking the Sun",
+"Clouds"
+],
+"answer": 1,
+"fact": "Earth spins once on its axis about every 24 hours, so each side faces the Sun, then faces away.",
+"band": 1
+},
+{
+"topic": "space",
+"q": "What is the name of our galaxy?",
+"options": [
+"Andromeda",
+"The Milky Way",
+"Orion",
+"The Big Dipper"
+],
+"answer": 1,
+"fact": "The Milky Way is a spiral galaxy containing hundreds of billions of stars.",
+"band": 2
+},
+{
+"topic": "space",
+"q": "Which planet has the most famous ring system?",
+"options": [
+"Saturn",
+"Mars",
+"Mercury",
+"Venus"
+],
+"answer": 0,
+"fact": "Saturn's rings are made of billions of pieces of ice and rock.",
+"band": 1
+},
+{
+"topic": "space",
+"q": "What causes the seasons on Earth?",
+"options": [
+"Distance from the Sun",
+"The tilt of Earth's axis",
+"The Moon's phases",
+"Solar flares"
+],
+"answer": 1,
+"fact": "Earth's axis is tilted about 23.5°, so each hemisphere gets more direct sunlight for part of the year.",
+"band": 2
+},
+{
+"topic": "space",
+"q": "True or false: There is no air to carry sound in space.",
+"options": [
+"True",
+"False"
+],
+"answer": 0,
+"fact": "Sound needs a medium like air to travel, and space is almost a vacuum, so it is silent.",
+"band": 2
+},
+{
+"topic": "body",
+"q": "How many bones does an adult human have?",
+"options": [
+"106",
+"206",
+"306",
+"406"
+],
+"answer": 1,
+"fact": "Adults have 206 bones. Babies are born with around 300, and some fuse together as they grow.",
+"band": 1
+},
+{
+"topic": "body",
+"q": "Which organ pumps blood around your body?",
+"options": [
+"Lungs",
+"Liver",
+"Heart",
+"Brain"
+],
+"answer": 2,
+"fact": "Your heart beats around 100,000 times a day.",
+"band": 1
+},
+{
+"topic": "body",
+"q": "What is the largest organ of the human body?",
+"options": [
+"Liver",
+"Skin",
+"Brain",
+"Lungs"
+],
+"answer": 1,
+"fact": "Your skin is your largest organ. It protects you and helps control your temperature.",
+"band": 1
+},
+{
+"topic": "body",
+"q": "Which blood cells help fight infection?",
+"options": [
+"Red blood cells",
+"White blood cells",
+"Platelets",
+"Plasma"
+],
+"answer": 1,
+"fact": "White blood cells are part of your immune system and attack germs.",
+"band": 2
+},
+{
+"topic": "body",
+"q": "Where in the body is the smallest bone?",
+"options": [
+"Finger",
+"Toe",
+"Ear",
+"Nose"
+],
+"answer": 2,
+"fact": "The stapes, in your middle ear, is the smallest bone. It is about 3 mm long.",
+"band": 2
+},
+{
+"topic": "body",
+"q": "True or false: Your lungs take oxygen into your blood.",
+"options": [
+"True",
+"False"
+],
+"answer": 0,
+"fact": "Tiny air sacs in your lungs, called alveoli, pass oxygen into the blood and remove carbon dioxide.",
+"band": 1
+},
+{
+"topic": "body",
+"q": "Which nutrient is the body's main source of quick energy?",
+"options": [
+"Carbohydrates",
+"Vitamins",
+"Minerals",
+"Water"
+],
+"answer": 0,
+"fact": "Carbohydrates in foods like rice, bread and fruit are broken down into glucose for energy.",
+"band": 2
+},
+{
+"topic": "body",
+"q": "Which organ controls the whole body?",
+"options": [
+"Heart",
+"Stomach",
+"Brain",
+"Kidney"
+],
+"answer": 2,
+"fact": "Your brain sends and receives signals through nerves to control everything you do.",
+"band": 1
+},
+{
+"topic": "body",
+"q": "What do red blood cells carry?",
+"options": [
+"Oxygen",
+"Food",
+"Germs",
+"Hormones only"
+],
+"answer": 0,
+"fact": "Red blood cells contain haemoglobin, which carries oxygen from the lungs to the body.",
+"band": 2
+},
+{
+"topic": "body",
+"q": "Which vitamin does your skin make when exposed to sunlight?",
+"options": [
+"Vitamin A",
+"Vitamin C",
+"Vitamin D",
+"Vitamin K"
+],
+"answer": 2,
+"fact": "Vitamin D helps your body absorb calcium for strong bones.",
+"band": 2
+},
+{
+"topic": "body",
+"q": "True or false: Muscles can only pull, not push.",
+"options": [
+"True",
+"False"
+],
+"answer": 0,
+"fact": "Muscles work in pairs. One pulls to bend a joint, and the other pulls to straighten it.",
+"band": 2
+},
+{
+"topic": "body",
+"q": "Which organs filter waste from your blood to make urine?",
+"options": [
+"Lungs",
+"Kidneys",
+"Liver",
+"Heart"
+],
+"answer": 1,
+"fact": "Your two kidneys filter all your blood many times every day.",
+"band": 2
+},
+{
+"topic": "nature",
+"q": "What gas do plants take in to make their food?",
+"options": [
+"Oxygen",
+"Nitrogen",
+"Carbon dioxide",
+"Helium"
+],
+"answer": 2,
+"fact": "In photosynthesis, plants use sunlight, water and carbon dioxide to make sugar and release oxygen.",
+"band": 2
+},
+{
+"topic": "nature",
+"q": "What is the green pigment in leaves called?",
+"options": [
+"Chlorophyll",
+"Melanin",
+"Keratin",
+"Carotene"
+],
+"answer": 0,
+"fact": "Chlorophyll absorbs red and blue light and reflects green, which is why leaves look green.",
+"band": 2
+},
+{
+"topic": "nature",
+"q": "True or false: A whale is a fish.",
+"options": [
+"True",
+"False"
+],
+"answer": 1,
+"fact": "Whales are mammals. They breathe air, are warm-blooded and feed their babies milk.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "What is the largest animal that has ever lived?",
+"options": [
+"African elephant",
+"Blue whale",
+"T. rex",
+"Giraffe"
+],
+"answer": 1,
+"fact": "Blue whales can be about 30 metres long, bigger than any known dinosaur.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "What do we call an animal that eats only plants?",
+"options": [
+"Carnivore",
+"Omnivore",
+"Herbivore",
+"Predator"
+],
+"answer": 2,
+"fact": "Herbivores like cows, deer and elephants eat only plants.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "How do bees help flowering plants?",
+"options": [
+"They water them",
+"They pollinate them",
+"They eat pests",
+"They make soil"
+],
+"answer": 1,
+"fact": "Bees carry pollen from flower to flower, which helps plants make seeds and fruit.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "Which group of animals are frogs part of?",
+"options": [
+"Reptiles",
+"Amphibians",
+"Mammals",
+"Fish"
+],
+"answer": 1,
+"fact": "Amphibians usually start life in water with gills, then develop lungs and live on land too.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "True or false: Bats are blind.",
+"options": [
+"True",
+"False"
+],
+"answer": 1,
+"fact": "Bats can see, and many also use echolocation, bouncing sounds off objects to find their way.",
+"band": 2
+},
+{
+"topic": "nature",
+"q": "What is the process of a caterpillar turning into a butterfly called?",
+"options": [
+"Evolution",
+"Metamorphosis",
+"Migration",
+"Hibernation"
+],
+"answer": 1,
+"fact": "Metamorphosis means a big change in body form. Frogs go through it too.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "Which part of a plant takes up water from the soil?",
+"options": [
+"Leaves",
+"Flowers",
+"Roots",
+"Stem"
+],
+"answer": 2,
+"fact": "Roots absorb water and minerals, which then travel up the stem to the leaves.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "What is the fastest land animal?",
+"options": [
+"Lion",
+"Cheetah",
+"Horse",
+"Ostrich"
+],
+"answer": 1,
+"fact": "Cheetahs can reach roughly 100 to 110 km/h in short bursts.",
+"band": 1
+},
+{
+"topic": "nature",
+"q": "In a food chain, what do we call organisms that make their own food?",
+"options": [
+"Consumers",
+"Decomposers",
+"Producers",
+"Predators"
+],
+"answer": 2,
+"fact": "Producers, like plants and algae, make food from sunlight. Every food chain starts with them.",
+"band": 2
+},
+{
+"topic": "matter",
+"q": "What is H₂O better known as?",
+"options": [
+"Salt",
+"Water",
+"Oxygen",
+"Hydrogen peroxide"
+],
+"answer": 1,
+"fact": "Each water molecule has two hydrogen atoms and one oxygen atom.",
+"band": 1
+},
+{
+"topic": "matter",
+"q": "At what temperature does pure water boil at sea level?",
+"options": [
+"50 °C",
+"90 °C",
+"100 °C",
+"120 °C"
+],
+"answer": 2,
+"fact": "Water boils at 100 °C at sea level, but at a lower temperature high up a mountain.",
+"band": 1
+},
+{
+"topic": "matter",
+"q": "What are the three common states of matter?",
+"options": [
+"Solid, liquid, gas",
+"Hot, warm, cold",
+"Heavy, light, empty",
+"Metal, wood, plastic"
+],
+"answer": 0,
+"fact": "Heating or cooling can change matter from one state to another, like ice melting into water.",
+"band": 1
+},
+{
+"topic": "matter",
+"q": "Which gas makes up most of the air we breathe?",
+"options": [
+"Oxygen",
+"Carbon dioxide",
+"Nitrogen",
+"Hydrogen"
+],
+"answer": 2,
+"fact": "Air is about 78% nitrogen and about 21% oxygen.",
+"band": 2
+},
+{
+"topic": "matter",
+"q": "True or false: Sound travels faster than light.",
+"options": [
+"True",
+"False"
+],
+"answer": 1,
+"fact": "Light is about a million times faster than sound. That's why you see lightning before you hear thunder.",
+"band": 2
+},
+{
+"topic": "matter",
+"q": "What force pulls objects towards the Earth?",
+"options": [
+"Magnetism",
+"Friction",
+"Gravity",
+"Electricity"
+],
+"answer": 2,
+"fact": "Gravity is the force of attraction between objects with mass. It keeps the Moon orbiting Earth.",
+"band": 1
+},
+{
+"topic": "matter",
+"q": "What is the chemical symbol for gold?",
+"options": [
+"Go",
+"Gd",
+"Au",
+"Ag"
+],
+"answer": 2,
+"fact": "Au comes from 'aurum', the Latin word for gold. Ag (argentum) is silver.",
+"band": 2
+},
+{
+"topic": "matter",
+"q": "Which of these materials is a good conductor of electricity?",
+"options": [
+"Rubber",
+"Copper",
+"Wood",
+"Glass"
+],
+"answer": 1,
+"fact": "Copper lets electricity flow easily, which is why it is used in electrical wires.",
+"band": 1
+},
+{
+"topic": "matter",
+"q": "What is the change from liquid to gas called?",
+"options": [
+"Freezing",
+"Melting",
+"Evaporation",
+"Condensation"
+],
+"answer": 2,
+"fact": "Evaporation is how puddles dry up. Condensation is the opposite, gas turning back into liquid.",
+"band": 2
+},
+{
+"topic": "matter",
+"q": "True or false: Like magnetic poles attract each other.",
+"options": [
+"True",
+"False"
+],
+"answer": 1,
+"fact": "Like poles (north and north) push apart. Opposite poles (north and south) attract.",
+"band": 2
+},
+{
+"topic": "matter",
+"q": "What is the pH of pure water?",
+"options": [
+"1",
+"7",
+"10",
+"14"
+],
+"answer": 1,
+"fact": "pH 7 is neutral. Below 7 is acidic, like lemon juice, and above 7 is alkaline, like soap.",
+"band": 2
+},
+{
+"topic": "matter",
+"q": "Which force slows down a ball rolling on the ground?",
+"options": [
+"Gravity",
+"Friction",
+"Magnetism",
+"Upthrust"
+],
+"answer": 1,
+"fact": "Friction acts between surfaces that rub together and turns movement energy into heat.",
+"band": 2
+},
+{
+"topic": "earth",
+"q": "What is the hot, liquid rock under Earth's surface called?",
+"options": [
+"Lava",
+"Magma",
+"Granite",
+"Coal"
+],
+"answer": 1,
+"fact": "It's called magma underground and lava once it erupts onto the surface.",
+"band": 2
+},
+{
+"topic": "earth",
+"q": "What is the outermost layer of the Earth called?",
+"options": [
+"Core",
+"Mantle",
+"Crust",
+"Outer core"
+],
+"answer": 2,
+"fact": "The crust is thinnest under the oceans, only about 5 to 10 km thick.",
+"band": 2
+},
+{
+"topic": "earth",
+"q": "About how much of Earth's surface is covered by water?",
+"options": [
+"About 30%",
+"About 50%",
+"About 70%",
+"About 90%"
+],
+"answer": 2,
+"fact": "About 71% of Earth's surface is water, and most of it is salty ocean.",
+"band": 1
+},
+{
+"topic": "earth",
+"q": "What do we call scientists who study earthquakes?",
+"options": [
+"Botanists",
+"Seismologists",
+"Astronomers",
+"Zoologists"
+],
+"answer": 1,
+"fact": "Seismologists measure earthquakes with instruments called seismometers.",
+"band": 2
+},
+{
+"topic": "earth",
+"q": "True or false: Fossils are usually found in sedimentary rock.",
+"options": [
+"True",
+"False"
+],
+"answer": 0,
+"fact": "Sedimentary rock forms from layers of mud and sand that can bury and preserve living things.",
+"band": 2
+},
+{
+"topic": "earth",
+"q": "Which layer of the atmosphere protects us from harmful UV rays?",
+"options": [
+"The ozone layer",
+"The cloud layer",
+"The ionosphere",
+"The crust"
+],
+"answer": 0,
+"fact": "The ozone layer absorbs most of the Sun's harmful ultraviolet radiation.",
+"band": 2
+},
+{
+"topic": "earth",
+"q": "Which gas is the main cause of human-made global warming?",
+"options": [
+"Oxygen",
+"Carbon dioxide",
+"Nitrogen",
+"Argon"
+],
+"answer": 1,
+"fact": "Burning coal, oil and gas releases carbon dioxide, which traps heat in the atmosphere.",
+"band": 2
+},
+{
+"topic": "earth",
+"q": "What is the water cycle powered by?",
+"options": [
+"The Moon",
+"The Sun",
+"Wind turbines",
+"Volcanoes"
+],
+"answer": 1,
+"fact": "The Sun heats water so it evaporates, forms clouds, and falls back as rain.",
+"band": 2
+},
+{
+"topic": "nature",
+"q": "Which animal says 'moo'? 🐄",
+"options": [
+"Cow",
+"Cat",
+"Duck",
+"Dog"
+],
+"answer": 0,
+"fact": "Cows say moo! Baby cows are called calves.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "Which animal can fly? 🪽",
+"options": [
+"Fish",
+"Bird",
+"Snake",
+"Cat"
+],
+"answer": 1,
+"fact": "Birds use their wings and feathers to fly.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "Where does a fish live? 🐟",
+"options": [
+"In a tree",
+"In water",
+"In the sand",
+"In the sky"
+],
+"answer": 1,
+"fact": "Fish live in water and breathe using gills.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "What do bees make? 🐝",
+"options": [
+"Milk",
+"Honey",
+"Bread",
+"Juice"
+],
+"answer": 1,
+"fact": "Bees make honey from the nectar inside flowers.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "What does a caterpillar grow into? 🐛",
+"options": [
+"A bird",
+"A frog",
+"A butterfly",
+"A snail"
+],
+"answer": 2,
+"fact": "A caterpillar makes a cocoon and comes out as a butterfly!",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "What colour are most leaves in summer? 🌳",
+"options": [
+"Blue",
+"Green",
+"Purple",
+"Black"
+],
+"answer": 1,
+"fact": "Leaves are green because of chlorophyll, which helps plants make food from sunlight.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "What do plants need to grow? 🌱",
+"options": [
+"Water and sunlight",
+"Sweets",
+"Toys",
+"Shoes"
+],
+"answer": 0,
+"fact": "Plants need water, sunlight and air to grow big and strong.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "Which baby animal is called a puppy? 🐶",
+"options": [
+"Baby cat",
+"Baby dog",
+"Baby cow",
+"Baby duck"
+],
+"answer": 1,
+"fact": "A baby dog is a puppy. A baby cat is a kitten.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "How many legs does a spider have? 🕷️",
+"options": [
+"4",
+"6",
+"8",
+"10"
+],
+"answer": 2,
+"fact": "Spiders have 8 legs. Insects like ants have 6.",
+"band": 0
+},
+{
+"topic": "nature",
+"q": "True or false: A frog can jump. 🐸",
+"options": [
+"True",
+"False"
+],
+"answer": 0,
+"fact": "Frogs have strong back legs that help them jump far.",
+"band": 0
+},
+{
+"topic": "space",
+"q": "What do we see in the sky during the day? ☀️",
+"options": [
+"The Sun",
+"The Moon only",
+"Stars only",
+"Nothing"
+],
+"answer": 0,
+"fact": "The Sun gives us light and warmth during the day.",
+"band": 0
+},
+{
+"topic": "space",
+"q": "What shines in the night sky? 🌙",
+"options": [
+"The Moon and stars",
+"The Sun",
+"Rainbows",
+"Clouds only"
+],
+"answer": 0,
+"fact": "At night we can see the Moon and lots of twinkling stars.",
+"band": 0
+},
+{
+"topic": "space",
+"q": "What planet do we live on? 🌍",
+"options": [
+"Mars",
+"Earth",
+"Jupiter",
+"The Moon"
+],
+"answer": 1,
+"fact": "We live on planet Earth, the only planet known to have life.",
+"band": 0
+},
+{
+"topic": "body",
+"q": "What do we use to see? 👀",
+"options": [
+"Ears",
+"Eyes",
+"Nose",
+"Hands"
+],
+"answer": 1,
+"fact": "We see with our eyes. We hear with our ears.",
+"band": 0
+},
+{
+"topic": "body",
+"q": "What do we use to smell? 👃",
+"options": [
+"Nose",
+"Feet",
+"Eyes",
+"Elbows"
+],
+"answer": 0,
+"fact": "Your nose can tell apart thousands of different smells.",
+"band": 0
+},
+{
+"topic": "body",
+"q": "How many fingers are on one hand? ✋",
+"options": [
+"3",
+"4",
+"5",
+"6"
+],
+"answer": 2,
+"fact": "Each hand has 5 fingers, counting the thumb.",
+"band": 0
+},
+{
+"topic": "body",
+"q": "What should we do before eating? 🧼",
+"options": [
+"Wash our hands",
+"Jump",
+"Sleep",
+"Sing loudly"
+],
+"answer": 0,
+"fact": "Washing hands with soap removes germs that can make us ill.",
+"band": 0
+},
+{
+"topic": "body",
+"q": "Which food is healthy to eat? 🥕",
+"options": [
+"Carrots",
+"Only sweets",
+"Only crisps",
+"Only cake"
+],
+"answer": 0,
+"fact": "Fruit and vegetables like carrots help keep your body healthy.",
+"band": 0
+},
+{
+"topic": "matter",
+"q": "What happens to ice when it gets warm? 🧊",
+"options": [
+"It melts into water",
+"It turns into stone",
+"It gets bigger",
+"Nothing"
+],
+"answer": 0,
+"fact": "Ice is frozen water. When it warms up, it melts back into liquid water.",
+"band": 0
+},
+{
+"topic": "matter",
+"q": "Which of these is hot? 🔥",
+"options": [
+"Ice cream",
+"Fire",
+"Snow",
+"Ice"
+],
+"answer": 1,
+"fact": "Fire is very hot. Never touch it!",
+"band": 0
+},
+{
+"topic": "earth",
+"q": "What falls from clouds when it rains? 🌧️",
+"options": [
+"Water",
+"Sand",
+"Leaves",
+"Milk"
+],
+"answer": 0,
+"fact": "Rain is water falling from clouds. It fills rivers and helps plants grow.",
+"band": 0
+},
+{
+"topic": "earth",
+"q": "What colour is a clear sky in the daytime? 🌤️",
+"options": [
+"Blue",
+"Green",
+"Red",
+"Black"
+],
+"answer": 0,
+"fact": "The sky looks blue because air scatters blue sunlight more than other colours.",
+"band": 0
+},
+{
+"topic": "earth",
+"q": "Which season is the coldest? ❄️",
+"options": [
+"Summer",
+"Winter",
+"Spring",
+"Autumn"
+],
+"answer": 1,
+"fact": "Winter is the coldest season. In some places it snows!",
+"band": 0
+},
+{
+"topic": "matter",
+"q": "Which will float on water? 🛁",
+"options": [
+"A rubber duck",
+"A rock",
+"A coin",
+"A key"
+],
+"answer": 0,
+"fact": "Light things full of air, like a rubber duck, float. Heavy, solid things sink.",
+"band": 0
+}
+]
+}

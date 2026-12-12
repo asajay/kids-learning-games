@@ -1,6 +1,6 @@
 # BrainArcade
 
-Free learning games for ages 12 to 14, built with plain HTML, CSS and JavaScript.
+Free learning games for ages 3 to 14, built with plain HTML, CSS and JavaScript.
 
 ## Games
 - Maths Sprint: 60-second mental maths
@@ -20,3 +20,7 @@ Players use a nickname only. No real names, emails or logins are collected.
 ## Leaderboard
 Top 10 per game, stored in Firebase Firestore. See `FIREBASE_SETUP.md` to connect it.
 Until then, scores are kept on each device. Security rules live in `firestore.rules`.
+
+## Age groups and levels
+Players pick an age group (3-5, 5-7, 7-9, 9-11, 11-14) and a level (Beginner, Intermediate, Advanced) on the home page.
+Settings live in `js/settings.js`; each game adjusts its questions, word sizes and timers. Each age group and level has its own leaderboard.

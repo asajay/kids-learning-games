@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Maths Sprint · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
+  <script src="../../js/settings.js"></script>
   <style>
     .ms { max-width: 520px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .ms .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -37,6 +38,9 @@
     .review li { list-style: none; padding: 6px 0; border-bottom: 1px solid #eee; font-size: .95rem; }
     .big-score { font-size: 3.5rem; font-weight: bold; color: var(--maths); }
     .new-best { color: #e67700; font-weight: bold; }
+    .age-line { color: var(--muted); margin-bottom: 14px; }
+    .age-line a { color: var(--maths); }
+    .question.pics { font-size: clamp(1.6rem, 7vw, 2.4rem); line-height: 1.4; }
     .hidden { display: none; }
     @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
   </style>
@@ -53,15 +57,11 @@
     <div id="start" class="panel" style="margin-top:24px">
       <div class="how">
         <b>How to play</b><br>
-        You have <b>60 seconds</b>. Type the answer and press Enter.<br>
+        You have <b id="secs">60 seconds</b>. Type the answer and press Enter.<br>
         Correct answers score <b>10 points</b>, plus a <b>streak bonus</b> for answers in a row.<br>
         Questions get harder as your streak grows. Stuck? Press <b>Skip</b>.
       </div>
-      <div class="levels" id="levels">
-        <button data-level="1">Warm up</button>
-        <button data-level="2" class="on">Normal</button>
-        <button data-level="3">Brain boss</button>
-      </div>
+      <p class="age-line" id="age-line"></p>
       <p id="best-start" style="margin-bottom:14px"></p>
       <button class="btn" id="go">Start sprint</button>
     </div>
@@ -100,46 +100,60 @@
   <script>
   {
     const GAME_ID = "maths-sprint";
-    const DURATION = 60;
+    const settings = window.BrainSettings.get();
     const $ = id => document.getElementById(id);
     const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
     const pick = arr => arr[rand(0, arr.length - 1)];
 
-    let level = 2, score, streak, correct, answered, timeLeft, timer, current, missed;
+    let DURATION = 60, score, streak, correct, answered, timeLeft, timer, current, missed;
 
     const store = {
       get(k) { try { return localStorage.getItem(k); } catch { return null; } },
       set(k, v) { try { localStorage.setItem(k, v); } catch {} }
     };
 
-    // Question makers, grouped by difficulty tier.
-    const makers = [
-      // tier 0
-      () => { const a = rand(12, 99), b = rand(11, 99); return [`${a} + ${b}`, a + b]; },
-      () => { const a = rand(30, 120), b = rand(5, a); return [`${a} − ${b}`, a - b]; },
-      () => { const a = rand(2, 12), b = rand(2, 12); return [`${a} × ${b}`, a * b]; },
-      // tier 1
-      () => { const b = rand(2, 12), ans = rand(2, 15); return [`${b * ans} ÷ ${b}`, ans]; },
-      () => { const a = rand(-20, 20), b = rand(-20, 20); return [`${a} + (${b})`, a + b]; },
-      () => { const a = rand(11, 25), b = rand(3, 9); return [`${a} × ${b}`, a * b]; },
-      () => { const n = rand(2, 15); return [`${n}²`, n * n]; },
-      // tier 2
-      () => { const p = pick([10, 20, 25, 50, 75]), n = pick([40, 60, 80, 120, 200, 360]); return [`${p}% of ${n}`, p * n / 100]; },
-      () => { const a = rand(2, 9), b = rand(2, 9), c = rand(2, 20); return [`${a} × ${b} + ${c}`, a * b + c]; },
-      () => { const x = rand(2, 15), m = rand(2, 9), c = rand(1, 20); return [`${m}x + ${c} = ${m * x + c}, x = ?`, x]; },
-      () => { const n = pick([4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144]); return [`√${n}`, Math.sqrt(n)]; },
-      () => { const a = rand(-12, -2), b = rand(2, 9); return [`${a} × ${b}`, a * b]; },
+    // Question makers for each age group, with three levels each (Beginner, Intermediate, Advanced).
+    const FRUIT = ["🍎", "🍌", "⭐", "🐟", "🚗", "🎈"];
+    const pics = (n, e) => e.repeat(n);
+    const add = (lo, hi) => () => { const a = rand(lo, hi), b = rand(lo, hi); return [`${a} + ${b}`, a + b]; };
+    const sub = (lo, hi) => () => { const a = rand(lo, hi), b = rand(0, a); return [`${a} − ${b}`, a - b]; };
+    const times = tables => () => { const a = pick(tables), b = rand(1, 12); return [`${a} × ${b}`, a * b]; };
+    const divide = tables => () => { const a = pick(tables), ans = rand(1, 12); return [`${a * ans} ÷ ${a}`, ans]; };
+    const count = max => () => { const n = rand(1, max), e = pick(FRUIT); return [`How many? ${pics(n, e)}`, n, true]; };
+    const picAdd = max => () => { const a = rand(1, max - 1), b = rand(1, max - a), e = pick(FRUIT); return [`${pics(a, e)} + ${pics(b, e)}`, a + b, true]; };
+    const next1 = max => () => { const n = rand(1, max - 1); return [`What comes after ${n}?`, n + 1]; };
+
+    const teen = [
+      [add(12, 99), sub(30, 120), times([2,3,4,5,6,7,8,9,10,11,12])],
+      [divide([2,3,4,5,6,7,8,9,12]), () => { const a = rand(-20, 20), b = rand(-20, 20); return [`${a} + (${b})`, a + b]; },
+       () => { const a = rand(11, 25), b = rand(3, 9); return [`${a} × ${b}`, a * b]; }, () => { const n = rand(2, 15); return [`${n}²`, n * n]; }],
+      [() => { const p = pick([10, 20, 25, 50, 75]), n = pick([40, 60, 80, 120, 200, 360]); return [`${p}% of ${n}`, p * n / 100]; },
+       () => { const a = rand(2, 9), b = rand(2, 9), c = rand(2, 20); return [`${a} × ${b} + ${c}`, a * b + c]; },
+       () => { const x = rand(2, 15), m = rand(2, 9), c = rand(1, 20); return [`${m}x + ${c} = ${m * x + c}, x = ?`, x]; },
+       () => { const n = pick([4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144]); return [`√${n}`, Math.sqrt(n)]; },
+       () => { const a = rand(-12, -2), b = rand(2, 9); return [`${a} × ${b}`, a * b]; }],
     ];
-    const tiers = [[0, 3], [0, 7], [3, 12]];
+    const MAKERS = {
+      "3-5": [[count(5), next1(5)], [count(10), next1(10), picAdd(5)], [picAdd(10), count(10), () => { const a = rand(2, 5), b = rand(1, a - 1), e = pick(FRUIT); return [`${pics(a, e)} take away ${b}`, a - b, true]; }]],
+      "5-7": [[add(0, 5), sub(0, 10)], [add(0, 10), sub(0, 20)], [add(5, 15), sub(10, 20), () => { const n = rand(1, 10); return [`Double ${n}`, n * 2]; }]],
+      "7-9": [[add(10, 50), sub(10, 50), times([2, 5, 10])], [add(20, 99), sub(20, 99), times([2, 3, 4, 5, 10])], [times([2,3,4,5,6,7,8,9,10]), divide([2, 5, 10]), add(50, 150)]],
+      "9-11": [[times([2,3,4,5,6,7,8,9,10]), add(50, 200)], [times([3,4,6,7,8,9,11,12]), divide([2,3,4,5,6,7,8,9]), sub(100, 500)],
+               [divide([6,7,8,9,11,12]), () => { const a = rand(12, 30), b = rand(3, 9); return [`${a} × ${b}`, a * b]; }, () => { const n = rand(11, 50) * 2; return [`Half of ${n}`, n / 2]; }]],
+      "11-14": teen,
+    };
+    const DURATIONS = { "3-5": 90, "5-7": 90, "7-9": 75, "9-11": 60, "11-14": 60 };
 
     function nextQuestion() {
-      // Level sets the base tier; a streak of 5+ pushes one tier harder.
-      const t = Math.min(2, level - 1 + (streak >= 5 ? 1 : 0));
-      const [lo, hi] = tiers[t];
+      // A streak of 5 or more pushes questions one level harder.
+      const sets = MAKERS[settings.age];
+      const lvl = Math.min(3, settings.level + (streak >= 5 ? 1 : 0));
+      // Advanced also mixes in some Intermediate questions so it isn't all hard.
+      const pool = sets[lvl - 1].concat(lvl === 3 ? sets[1] : []);
       let q;
-      do { q = makers[rand(lo, hi - 1)](); } while (current && q[0] === current[0]);
+      do { q = pick(pool)(); } while (current && q[0] === current[0]);
       current = q;
       $("q").textContent = q[0];
+      $("q").classList.toggle("pics", !!q[2]);
       $("a").value = "";
       if (matchMedia("(hover: hover)").matches) $("a").focus();
     }
@@ -244,11 +258,9 @@
     ok.addEventListener("click", submit);
     $("pad").appendChild(ok);
 
-    document.querySelectorAll("#levels button").forEach(b => b.addEventListener("click", () => {
-      document.querySelectorAll("#levels button").forEach(x => x.classList.remove("on"));
-      b.classList.add("on");
-      level = Number(b.dataset.level);
-    }));
+    DURATION = DURATIONS[settings.age];
+    $("secs").textContent = `${DURATION} seconds`;
+    window.BrainSettings.badge($("age-line"));
 
     $("form").addEventListener("submit", e => { e.preventDefault(); submit(); });
     $("skip").addEventListener("click", skip);

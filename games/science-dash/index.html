@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Science Quiz Dash · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
+  <script src="../../js/settings.js"></script>
   <style>
     .sd { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .sd .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -38,6 +39,8 @@
     .new-best { color: #e67700; font-weight: bold; }
     .review { text-align: left; margin-top: 14px; max-height: 260px; overflow-y: auto; }
     .review li { list-style: none; padding: 8px 0; border-bottom: 1px solid #eee; font-size: .92rem; line-height: 1.4; }
+    .age-line { color: var(--muted); margin-bottom: 10px; }
+    .age-line a { color: #087f5b; }
     .hidden { display: none; }
   </style>
 </head>
@@ -52,7 +55,7 @@
     <div id="start" class="panel">
       <div class="how">
         <b>How to play</b><br>
-        Answer <b>10 questions</b>, with <b>15 seconds</b> for each.<br>
+        Answer <b>10 questions</b>, with <b id="h-t">15</b> seconds for each.<br>
         Correct answers score <b>10 points</b>, plus up to <b>10 bonus points</b> for speed.<br>
         After each question you'll get a cool science fact.
       </div>
@@ -64,6 +67,7 @@
         <button data-topic="matter">Physics & chemistry</button>
         <button data-topic="earth">Planet Earth</button>
       </div>
+      <p class="age-line" id="age-line"></p>
       <p id="best-start" style="margin-bottom:14px"></p>
       <button class="btn" id="go" disabled>Loading questions…</button>
     </div>
@@ -98,7 +102,14 @@
   <script>
   {
     const GAME_ID = "science-dash";
-    const ROUND = 10, TIME = 15;
+    const ROUND = 10;
+    const settings = window.BrainSettings.get();
+    // Question bands: 0 = little kids, 1 = core, 2 = challenging. [Beginner, Intermediate, Advanced]
+    const BANDS = {
+      "3-5": [[0], [0], [0]], "5-7": [[0], [0], [0, 1]], "7-9": [[0, 1], [1], [1, 2]],
+      "9-11": [[1], [1, 2], [2]], "11-14": [[1, 2], [2], [2]],
+    }[settings.age][settings.level - 1];
+    const TIME = { "3-5": 30, "5-7": 25, "7-9": 20, "9-11": 15, "11-14": 15 }[settings.age];
     const LABELS = { space: "Space", body: "Human body", nature: "Nature", matter: "Physics & chemistry", earth: "Planet Earth" };
     const $ = id => document.getElementById(id);
     const store = {
@@ -177,7 +188,10 @@
     }
 
     function start() {
-      const pool = topic === "all" ? bank : bank.filter(q => q.topic === topic);
+      const forAge = bank.filter(q => BANDS.includes(q.band));
+      let pool = topic === "all" ? forAge : forAge.filter(q => q.topic === topic);
+      // Not enough questions on that topic for this age: mix all topics instead.
+      if (pool.length < 5) pool = forAge;
       round = shuffle(pool).slice(0, ROUND);
       idx = 0; score = 0; streak = 0; correct = 0; missed = [];
       ["start", "end"].forEach(id => $(id).classList.add("hidden"));
@@ -224,6 +238,8 @@
     $("again").addEventListener("click", start);
     $("next").addEventListener("click", next);
 
+    window.BrainSettings.badge($("age-line"));
+    $("h-t").textContent = TIME;
     const nick = store.get("nickname");
     if (nick) $("player").textContent = `👤 ${nick}`;
     const best = store.get(`best:${GAME_ID}`);

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Logic Grid · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
+  <script src="../../js/settings.js"></script>
   <style>
     .lg { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .lg .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -36,6 +37,8 @@
     .how { text-align: left; color: var(--muted); line-height: 1.6; margin-bottom: 18px; }
     .big-score { font-size: 3.5rem; font-weight: bold; color: var(--logic); }
     .new-best { color: #e67700; font-weight: bold; }
+    .age-line { color: var(--muted); margin-bottom: 10px; }
+    .age-line a { color: var(--logic); }
     .hidden { display: none; }
   </style>
 </head>
@@ -52,9 +55,10 @@
         <b>How to play</b><br>
         Spot the rule and pick what goes in the <b>?</b> box.<br>
         Puzzles get harder each level: number sequences, patterns and 3 × 3 grids.<br>
-        You have <b>3 lives</b> and <b>20 seconds</b> per puzzle. Faster answers earn more points.<br>
+        You have <b>3 lives</b> and <b id="h-t">20</b> seconds per puzzle. Faster answers earn more points.<br>
         After every puzzle you'll see the rule, so you learn the trick for next time.
       </div>
+      <p class="age-line" id="age-line"></p>
       <p id="best-start" style="margin-bottom:14px"></p>
       <button class="btn" id="go">Start</button>
     </div>
@@ -89,7 +93,8 @@
   {
     const GAME_ID = "logic-grid";
     const MAX_LEVEL = 15;
-    const TIME = 20;
+    const settings = window.BrainSettings.get();
+    const TIME = { "3-5": 40, "5-7": 30, "7-9": 25, "9-11": 20, "11-14": 20 }[settings.age];
     const $ = id => document.getElementById(id);
     const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
     const pick = a => a[rand(0, a.length - 1)];
@@ -104,12 +109,23 @@
       const spread = Math.max(3, Math.round(Math.abs(ans) * 0.2));
       while (set.size < 4) {
         const d = rand(1, spread) * (Math.random() < .5 ? -1 : 1);
-        set.add(ans + d);
+        if (ans + d >= 0 || ans < 0) set.add(ans + d);
       }
       return [...set].sort(() => Math.random() - .5);
     }
 
     // Each generator returns { type, prompt, items, answer, options, explain }.
+    // For the youngest players: counting and simple two-part patterns.
+    const tiny = [
+      () => { const a = rand(1, 5); return seq([a, a + 1, a + 2, a + 3, a + 4], "Count up by 1."); },
+      () => { const a = rand(6, 10); return seq([a, a - 1, a - 2, a - 3, a - 4], "Count down by 1."); },
+      () => { const a = pick([0, 2, 4]); return seq([a, a + 2, a + 4, a + 6, a + 8], "Count up in 2s."); },
+      () => { const pair = pick([["🔴","🔵"],["🐶","🐱"],["⭐","🌙"],["🍎","🍌"]]);
+        const s = Array.from({ length: 6 }, (_, i) => pair[i % 2]);
+        const others = ["🔴","🔵","🐶","🐱","⭐","🌙","🍎","🍌"].filter(x => x !== s[5]).sort(() => Math.random() - .5).slice(0, 3);
+        return { type: "seq", prompt: "What comes next?", items: s.slice(0, 5), answer: s[5],
+          options: others.concat(s[5]).sort(() => Math.random() - .5), explain: `The pattern goes ${pair[0]} ${pair[1]}, ${pair[0]} ${pair[1]}…` }; },
+    ];
     const easy = [
       () => { const a = rand(1, 20), d = rand(2, 9); const s = [0,1,2,3,4].map(i => a + i * d);
         return seq(s, `Add ${d} each time.`); },
@@ -166,7 +182,21 @@
         options: numberOptions(answer), explain: `In every row: ${names[kind]}.` };
     }
 
-    function makePuzzle(level) {
+    let lastKey = "";
+    function makePuzzle(lv) {
+      // Avoid showing the exact same puzzle twice in a row.
+      for (let i = 0; i < 10; i++) {
+        const pz = makeOne(lv), key = pz.items.join(",");
+        if (key !== lastKey) { lastKey = key; return pz; }
+      }
+      return makeOne(lv);
+    }
+
+    function makeOne(lv) {
+      const shift = (settings.level - 1) * 3;
+      if (settings.age === "3-5") return pick(lv + shift > 8 ? tiny.concat(easy[2]) : tiny)();
+      if (settings.age === "5-7") return pick(lv + shift <= 5 ? tiny : tiny.concat(easy))();
+      const level = lv + shift + (settings.age === "7-9" ? -3 : settings.age === "11-14" ? 3 : 0);
       if (level <= 4) return pick(level <= 2 ? easy : easy.concat(medium.slice(0, 2)))();
       if (level <= 9) return pick(medium)();
       return pick(hard.concat(medium.slice(2)))();
@@ -275,6 +305,8 @@
     $("again").addEventListener("click", start);
     $("next").addEventListener("click", next);
 
+    window.BrainSettings.badge($("age-line"));
+    $("h-t").textContent = TIME;
     const nick = store.get("nickname");
     if (nick) $("player").textContent = `👤 ${nick}`;
     const best = store.get(`best:${GAME_ID}`);

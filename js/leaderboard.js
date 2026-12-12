@@ -13,18 +13,21 @@ export const GAMES = {
 
 let backendPromise;
 
+// Each game has its own board per age group and level, so kids compete with others like them.
+export function boardId(game, age, level) { return `${game}_${age}_${level}`; }
+
 function localBackend() {
   const key = g => `lb:${g}`;
   const read = g => { try { return JSON.parse(localStorage.getItem(key(g)) || "[]"); } catch { return []; } };
   return {
     online: false,
-    async top(game) { return read(game).slice(0, TOP); },
-    async add(game, nickname, score) {
-      const list = read(game);
+    async top(board) { return read(board).slice(0, TOP); },
+    async add(board, nickname, score) {
+      const list = read(board);
       const entry = { nickname, score, t: Date.now() };
       list.push(entry);
       list.sort((a, b) => b.score - a.score || a.t - b.t);
-      try { localStorage.setItem(key(game), JSON.stringify(list.slice(0, TOP))); } catch {}
+      try { localStorage.setItem(key(board), JSON.stringify(list.slice(0, TOP))); } catch {}
       return entry;
     },
   };
@@ -34,15 +37,15 @@ async function firebaseBackend() {
   const { initializeApp } = await import(`${SDK}/firebase-app.js`);
   const fs = await import(`${SDK}/firebase-firestore.js`);
   const db = fs.getFirestore(initializeApp(firebaseConfig));
-  const col = game => fs.collection(db, "leaderboards", game, "scores");
+  const col = board => fs.collection(db, "leaderboards", board, "scores");
   return {
     online: true,
-    async top(game) {
-      const snap = await fs.getDocs(fs.query(col(game), fs.orderBy("score", "desc"), fs.limit(TOP)));
+    async top(board) {
+      const snap = await fs.getDocs(fs.query(col(board), fs.orderBy("score", "desc"), fs.limit(TOP)));
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     },
-    async add(game, nickname, score) {
-      const ref = await fs.addDoc(col(game), { nickname, score, createdAt: fs.serverTimestamp() });
+    async add(board, nickname, score) {
+      const ref = await fs.addDoc(col(board), { nickname, score, createdAt: fs.serverTimestamp() });
       return { id: ref.id, nickname, score };
     },
   };
@@ -64,11 +67,11 @@ function el(tag, cls, text) {
   return e;
 }
 
-export async function renderList(container, game, mine) {
+export async function renderList(container, board, mine) {
   const be = await backend();
   container.innerHTML = "";
   let rows = [];
-  try { rows = await be.top(game); }
+  try { rows = await be.top(board); }
   catch (err) { console.warn(err); container.appendChild(el("p", "empty", "Couldn't load scores right now.")); return; }
   if (!rows.length) { container.appendChild(el("p", "empty", "No scores yet. Be the first!")); return; }
   const ol = el("ol");
@@ -89,9 +92,12 @@ function attachToGame() {
     const end = document.getElementById("end");
     if (!end || !GAMES[game]) return;
     end.querySelector(".lb")?.remove();
+    const st = window.BrainSettings.get();
+    const board = boardId(game, st.age, st.level);
 
     const box = el("div", "lb");
     box.appendChild(el("h3", "", `🏆 ${GAMES[game]} top ${TOP}`));
+    box.appendChild(el("p", "note", `${st.ageLabel} · ${st.levelLabel}`));
     const note = el("p", "note");
     const list = el("div");
     const be = await backend();
@@ -113,10 +119,10 @@ function attachToGame() {
         btn.disabled = true;
         window.BrainNick.set(res.name);
         try {
-          const mine = await be.add(game, res.name, score);
+          const mine = await be.add(board, res.name, score);
           form.remove();
           note.textContent = `Saved! Nice work, ${res.name}.`;
-          await renderList(list, game, mine);
+          await renderList(list, board, mine);
         } catch (err) {
           console.warn(err);
           btn.disabled = false;
@@ -129,7 +135,7 @@ function attachToGame() {
     box.append(note, list);
     const row = end.querySelector(".row");
     if (row) row.before(box); else end.appendChild(box);
-    renderList(list, game);
+    renderList(list, board);
   });
 }
 

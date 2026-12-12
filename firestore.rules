@@ -6,19 +6,25 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function maxScore(game) {
+    function maxScore(board) {
+      let game = board.split('_')[0];
       return {
-        'maths-sprint': 1500,
+        'maths-sprint': 2000,
         'word-builder': 1000,
-        'logic-grid': 1600,
+        'logic-grid': 2000,
         'science-dash': 200
       }[game];
     }
 
-    match /leaderboards/{game}/scores/{scoreId} {
-      allow read: if game in ['maths-sprint', 'word-builder', 'logic-grid', 'science-dash'];
+    // One board per game, age group and level, for example "maths-sprint_7-9_1".
+    function validBoard(board) {
+      return board.matches('^(maths-sprint|word-builder|logic-grid|science-dash)_(3-5|5-7|7-9|9-11|11-14)_[123]$');
+    }
 
-      allow create: if game in ['maths-sprint', 'word-builder', 'logic-grid', 'science-dash']
+    match /leaderboards/{board}/scores/{scoreId} {
+      allow read: if validBoard(board);
+
+      allow create: if validBoard(board)
         && request.resource.data.keys().hasOnly(['nickname', 'score', 'createdAt'])
         && request.resource.data.nickname is string
         && request.resource.data.nickname.size() >= 2
@@ -26,7 +32,7 @@ service cloud.firestore {
         && request.resource.data.nickname.matches('^[A-Za-z0-9_ ]+$')
         && request.resource.data.score is int
         && request.resource.data.score > 0
-        && request.resource.data.score <= maxScore(game)
+        && request.resource.data.score <= maxScore(board)
         && request.resource.data.createdAt == request.time;
 
       allow update, delete: if false;
