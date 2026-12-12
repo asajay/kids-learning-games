@@ -614,7 +614,7 @@
   document.getElementById("jump-btn").addEventListener("click", () => jump());
   function jump() {
     if (player.inCar || player.ride || player.jump > 0 || panelOpen()) return;
-    if (player.swimming) { TownAudio.play("splash"); puff(player.x, player.y + 4, "ripple", 3); return; }
+    if (player.swimming) { splashFight(); return; }
     if (player.sit != null) { standUp(); return; }
     player.jump = JUMP_T; TownAudio.play("jump");
     if (!save.jumped) { save.jumped = true; showHint("⤴️ Boing! Press Space or tap ⤴️ to jump."); }
@@ -677,8 +677,58 @@
       SWIMMERS.push(sw);
     }
   }
-  function updateSwimmers(dt) {
+  // ---------- Splash fight: splash a swimmer near you and the wave pushes them away, spinning, then they laugh ----------
+  const SPLASH_LINES = ["Woah! 😆 Splash fight!", "Hey! You got me! 😂", "Brrr, that's cold! 💦", "Haha! My turn next!", "Whoooa! What a wave! 🌊", "You're a splash champion! 🏆"];
+  const splashes = [];   // {x, y, t, big}: shared with the 3D view for its water spray
+  function splashFight() {
+    const fx = [0, 1, 0, -1][player.dir || 0], fy = [-1, 0, 1, 0][player.dir || 0];
+    let best = null, bd = T * 1.9;
     for (const sw of SWIMMERS) {
+      const dx = sw.x - player.x, dy = sw.y - player.y, d = Math.hypot(dx, dy);
+      // In front of you counts most; right beside you counts too.
+      const score = d - Math.max(0, (dx * fx + dy * fy) / (d || 1)) * T * 0.6;
+      if (d < T * 1.9 && score < bd) { bd = score; best = sw; }
+    }
+    TownAudio.play("splash");
+    splashes.push({ x: player.x + fx * T * 0.9, y: player.y + fy * T * 0.9, t: 0, big: false, mine: true });
+    puff(player.x + fx * 14, player.y + fy * 14 + 4, "ripple", 3);
+    if (!best) { if (!save.splashTip) { save.splashTip = true; showHint("💦 Splash! Swim up to another swimmer and splash them for a splash fight."); } return; }
+    const dx = best.x - player.x, dy = best.y - player.y, d = Math.hypot(dx, dy) || 1;
+    best.kx = dx / d * 260; best.ky = dy / d * 260; best.spin = 1.1; best.wait = 2.5;
+    setTimeout(() => TownAudio.play("splash"), 120);
+    splashes.push({ x: best.x, y: best.y, t: 0, big: true });
+    puff(best.x, best.y + 4, "ripple", 6);
+    bubble = { npc: best, text: SPLASH_LINES[Math.floor(Math.random() * SPLASH_LINES.length)], until: performance.now() + 3000 };
+    save.splashes = (save.splashes || 0) + 1;
+    if (save.splashes === 5) { save.stars++; updateHud(); starBurst(player.x, player.y - 30); showHint("🏆 Splash champion! You splashed 5 swimmers. +1 ⭐"); storeSave(); }
+    // Sometimes they splash you back.
+    if (Math.random() < 0.45) setTimeout(() => {
+      if (!player.swimming) return;
+      TownAudio.play("splash"); splashes.push({ x: (player.x + best.x) / 2, y: (player.y + best.y) / 2, t: 0, big: false, mine: true }); puff(player.x, player.y + 4, "ripple", 4);
+      player.kx = (player.x - best.x) / (Math.hypot(player.x - best.x, player.y - best.y) || 1) * 120; player.ky = (player.y - best.y) / (Math.hypot(player.x - best.x, player.y - best.y) || 1) * 120;
+      showHint("💦 They splashed you back!");
+    }, 1300);
+  }
+  function inSwimZone(sw, x, y) {
+    if (sw.zone === "sea") return x > SEA_ZONE.x0 && x < SEA_ZONE.x1 && y > SEA_ZONE.y0 - T * 0.3 && y < SEA_ZONE.y1;
+    return Math.hypot((x - pond.x) / pond.rx, (y - pond.y) / pond.ry) < 0.72;
+  }
+  function updateSwimmers(dt) {
+    for (const s of splashes) s.t += dt;
+    while (splashes.length && splashes[0].t > 1.6) splashes.shift();
+    for (const sw of SWIMMERS) {
+      if (sw.spin > 0) sw.spin = Math.max(0, sw.spin - dt);
+      if (sw.kx || sw.ky) {
+        // Pushed by the wave: glide away, slowing down, and never past the buoys or the pond's edge.
+        const nx = sw.x + sw.kx * dt, ny = sw.y + sw.ky * dt;
+        if (inSwimZone(sw, nx, sw.y)) sw.x = nx; else sw.kx = -sw.kx * 0.3;
+        if (inSwimZone(sw, sw.x, ny)) sw.y = ny; else sw.ky = -sw.ky * 0.3;
+        const f = Math.exp(-dt * 3.2); sw.kx *= f; sw.ky *= f;
+        if (Math.abs(sw.kx) + Math.abs(sw.ky) < 6) { sw.kx = 0; sw.ky = 0; }
+        sw.tx = sw.x; sw.ty = sw.y; sw.moving = false; sw.step += dt * 6;
+        if (Math.random() < dt * 10) puff(sw.x, sw.y + 6, "ripple");
+        continue;
+      }
       sw.step += dt * (sw.moving ? 4 : 2);
       const dx = sw.tx - sw.x, dy = sw.ty - sw.y, d = Math.hypot(dx, dy);
       if (d > 3) { const sp = 26 * dt; sw.x += dx / d * Math.min(d, sp); sw.y += dy / d * Math.min(d, sp); sw.moving = true; sw.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); if (Math.random() < dt * 3) puff(sw.x, sw.y + 6, "ripple"); }
@@ -686,7 +736,8 @@
     }
   }
   function drawSwimmer(sw, now) {
-    const x = sw.x, y = sw.y, bob = Math.sin(now / 400 + sw.step) * 1.2, s = sw.small ? 0.8 : 1;
+    let x = sw.x, y = sw.y; const bob = Math.sin(now / 400 + sw.step) * 1.2, s = sw.small ? 0.8 : 1;
+    if (sw.spin > 0) { ctx.save(); ctx.translate(x, y); ctx.rotate((1.1 - sw.spin) * Math.PI * 3); x = 0; y = 0; }
     ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(x, y + 4, 15 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
     // Shoulders and arms doing front crawl (or treading water).
     ctx.fillStyle = sw.shirt; ctx.beginPath(); ctx.ellipse(x, y + 1 + bob, 9 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
@@ -694,6 +745,7 @@
     ctx.fillStyle = sw.skin; ctx.beginPath(); ctx.arc(x - 10 * s, y + bob - a * 0.5, 3 * s, 0, Math.PI * 2); ctx.arc(x + 10 * s, y + bob + a * 0.5, 3 * s, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(x, y - 5 * s + bob, 7 * s, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = sw.cap || sw.hair; ctx.beginPath(); ctx.arc(x, y - 7 * s + bob, 7.2 * s, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+    if (sw.spin > 0) ctx.restore();
   }
   // Park benches (tile positions), shared with the 3D view.
   // Two-seat benches in the park, on pavements and along the beach (tile positions, kept only where they fit).
@@ -857,6 +909,7 @@
   }
 
   function act(thing) {
+    if (player.swimming && !thing) { splashFight(); return; }
     if (player.inCar && !thing) { showHint("🚗 Get out of the car first (press C or tap Get out)."); return; }
     thing = thing || nearest();
     if (!thing) { if (save.pet && Math.hypot(pet.x - player.x, pet.y - player.y) < T * 2) petTalk(); return; }
@@ -1982,6 +2035,12 @@
     }
     updateDucks(dt, performance.now());
     updateSwimmers(dt);
+    // A splash back pushes you a little (through the normal movement, so walls, buoys and the pond edge still stop you).
+    if (player.kx || player.ky) {
+      if (player.swimming && !player.inCar) { const d = player.dir; moveBy(player, player.kx * dt, player.ky * dt); player.dir = d; }
+      const f = Math.exp(-dt * 4); player.kx *= f; player.ky *= f;
+      if (!player.swimming || Math.abs(player.kx) + Math.abs(player.ky) < 5) { player.kx = 0; player.ky = 0; }
+    }
     let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0) + stick.x;
     let dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0) + stick.y;
     // Eyes view: up/down walk forward and back, left/right turn (like looking through your own eyes).
@@ -2421,7 +2480,7 @@
   window.SunnyTown = {
     player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
-    get bubble() { return bubble; }, get target() { return target; }, settings,
+    get bubble() { return bubble; }, splashes, get target() { return target; }, settings,
     canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, refreshMenu: () => refreshMenu(), get eyes() { return eyesOn(); }, look, setEyes, get eyesPref() { return eyesPref; }, get started() { return started; }, nick, SAVE_KEY,
   };
 })();

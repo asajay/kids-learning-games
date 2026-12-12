@@ -32,14 +32,15 @@ function setup() {
   canvas.setAttribute("aria-hidden", "true");
   document.body.insertBefore(canvas, document.getElementById("world"));
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ULTRA ? 2 : HIGH ? (touch ? 1.5 : 1.75) : 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ULTRA ? 1.5 : HIGH ? (touch ? 1 : 1.25) : 1.25));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Film-like colour: highlights roll off softly like a real camera instead of clipping.
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
+  api.renderer = renderer; api.THREE = THREE;
 
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(); api.scene = scene;
   const SKY_DAY = new THREE.Color("#bcd8ef"), SKY_DUSK = new THREE.Color("#e8a27a"), SKY_NIGHT = new THREE.Color("#0b1022");
   scene.background = SKY_DAY.clone();
   // Haze that thickens with distance, like real air.
@@ -53,7 +54,7 @@ function setup() {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
   sun.castShadow = true;
-  const SHADOW = ULTRA ? 4096 : HIGH ? 2048 : 1024;
+  const SHADOW = HIGH ? 2048 : 1024;
   sun.shadow.mapSize.set(SHADOW, SHADOW);
   const sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 60;
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.025; sun.shadow.radius = touch ? 1.5 : 2.5;
@@ -98,7 +99,7 @@ function setup() {
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
   // High and Ultra: a physically based sky (real light scattering, sunsets, drifting clouds) that also lights reflections.
   let physSky = null, envSkyScene = null, envRT = null;
-  const lastEnvSun = new THREE.Vector3(9, 9, 9);
+  const lastEnvSun = new THREE.Vector3(9, 9, 9); let envAt = -1e9;
   if (HIGH) {
     physSky = new Sky(); physSky.scale.setScalar(450); physSky.frustumCulled = false; physSky.renderOrder = -10;
     const u = physSky.material.uniforms;
@@ -113,7 +114,8 @@ function setup() {
     const envSkyMesh = new THREE.Mesh(physSky.geometry, physSky.material); envSkyMesh.scale.setScalar(40); envSkyScene.add(envSkyMesh);
   }
   function refreshSkyEnv(sunPos) {
-    if (!physSky || sunPos.distanceTo(lastEnvSun) < 0.03) return;
+    if (!physSky || sunPos.distanceTo(lastEnvSun) < 0.06 || performance.now() - envAt < 4000) return;
+    envAt = performance.now();
     lastEnvSun.copy(sunPos);
     // Light from the whole sky, without the sun's disc (the sun itself already lights the town directly).
     const u = physSky.material.uniforms, disc = u.showSunDisc.value; u.showSunDisc.value = 0;
@@ -298,14 +300,17 @@ function setup() {
   const waterH = (u, v) => { let h = 0; for (const [kx, ky, ph, a] of WAVES) h += Math.sin(TAU * (u * kx + v * ky) + ph) * a; return h; };
   const mirrorNormals = HIGH ? normalMapFrom(512, waterH, 6) : null;
   const waters = [];
+  // Water reflections are a second drawing of the whole town, so each mirror is redrawn only every other frame, once.
+  let frameNo = 0, mirrorsOn = true;
+  const lazyMirror = w => { const draw = w.onBeforeRender; let done = -1; w.onBeforeRender = (...a) => { if (!mirrorsOn || done === frameNo || (frameNo + w.id) % 2) return; done = frameNo; draw(...a); }; };
   if (HIGH) {
     const seaW = new Water(new THREE.PlaneGeometry(W + 160, 60), {
-      textureWidth: ULTRA ? 1024 : 512, textureHeight: ULTRA ? 1024 : 512, waterNormals: mirrorNormals,
+      textureWidth: 512, textureHeight: 512, waterNormals: mirrorNormals,
       sunDirection: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: 0xfff1dc, waterColor: 0x062d38, distortionScale: 0.9, fog: true,
     });
     seaW.material.uniforms.size.value = 2.2;
     seaW.rotation.x = -Math.PI / 2; seaW.position.set(W / 2, 0.03, 43 + 30);
-    scene.add(seaW); sea.visible = false; waters.push(seaW);
+    scene.add(seaW); sea.visible = false; waters.push(seaW); lazyMirror(seaW);
   }
   // Shallow water near the shore is lighter and clearer.
   const [shc, shg] = mk(4, 64); const shgr = shg.createLinearGradient(0, 0, 0, 64); shgr.addColorStop(0, "rgba(160,200,190,.85)"); shgr.addColorStop(0.15, "rgba(255,255,255,.9)"); shgr.addColorStop(0.25, "rgba(90,160,165,.6)"); shgr.addColorStop(1, "rgba(30,90,110,0)");
@@ -641,7 +646,7 @@ function setup() {
   const tint = (t, k) => new THREE.Color(1, 1, 1).multiplyScalar(0.8 + rnd(t, k) * 0.35);
   // Each broad-leaf tree is a crown of eight clumps: big ones in the middle, smaller ones round the edge.
   const clumps = [[0, 2.35, 0, 0.62], [-0.5, 2.05, 0.15, 0.48], [0.52, 2.1, -0.08, 0.5], [0.08, 2.0, -0.5, 0.46], [-0.1, 2.0, 0.5, 0.45], [0.1, 2.8, 0.05, 0.45], [-0.35, 2.55, -0.3, 0.38], [0.38, 2.6, 0.3, 0.38]];
-  const clumpG = clumpGeo(1, 2);
+  const clumpG = clumpGeo(1, ULTRA ? 2 : 1);
   for (const [kind, mat] of [["oak", leafMat], ["blossom", blossomMat]]) {
     const list = byKind(kind); if (!list.length) continue;
     clumps.forEach(([ox, oy, oz, ss], k) => instanced(clumpG, mat, list, t => {
@@ -699,7 +704,7 @@ function setup() {
   for (let y = 0; y < 40; y++) for (let x = 0; x < W; x++) {
     const v = S.at(x, y);
     if (v === TL.G || v === TL.TREE || v === TL.FLOWER) {
-      const n = ULTRA ? 11 : HIGH ? (touch ? 4 : 7) : 3;
+      const n = ULTRA ? 8 : HIGH ? (touch ? 3 : 5) : 3;
       for (let i = 0; i < n; i++) tuftSpots.push([x + 0.1 + rnd([x, y], i) * 0.8, y + 0.1 + rnd([x, y], i + 9) * 0.8]);
     }
     if (v === TL.FLOWER) for (let i = 0; i < 5; i++) flowerSpots.push([x + 0.15 + rnd([x, y], i + 20) * 0.7, y + 0.15 + rnd([x, y], i + 30) * 0.7, i]);
@@ -715,7 +720,7 @@ function setup() {
   instanced(centreGeo, windy(lambert(0x8a6a12), 0.12, 0), flowerSpots, ([x, z]) => [x, 0, z, 1], false).layers.set(1);
   // Little round bushes beside paths.
   const bushSpots = S.BUSHES;
-  instanced(clumpGeo(0.32, 2), foliage(leafTex, 0.03, 0.3), bushSpots, ([x, z]) => [x, 0.2, z, 0.8 + rnd([x, z], 3) * 0.5, rnd([x, z], 4) * 6, tint([x, z], 6), 0.75]);
+  instanced(clumpGeo(0.32, ULTRA ? 2 : 1), foliage(leafTex, 0.03, 0.3), bushSpots, ([x, z]) => [x, 0.2, z, 0.8 + rnd([x, z], 3) * 0.5, rnd([x, z], 4) * 6, tint([x, z], 6), 0.75]);
 
   // ---------- Kerbs: raised pavement edges along every road ----------
   const kerbs = [];
@@ -832,11 +837,11 @@ function setup() {
     water.rotation.x = -Math.PI / 2; water.scale.set(rx - 0.05, rz - 0.05, 1); water.position.set(cx, 0.03, cz);
     water.receiveShadow = true; scene.add(water); api.pondWater = water;
     if (ULTRA) {
-      const pw = new Water(new THREE.CircleGeometry(1, 64), { textureWidth: 512, textureHeight: 512, waterNormals: mirrorNormals,
+      const pw = new Water(new THREE.CircleGeometry(1, 64), { textureWidth: 256, textureHeight: 256, waterNormals: mirrorNormals,
         sunDirection: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: 0xfff1dc, waterColor: 0x10281c, distortionScale: 0.7, fog: true });
       pw.material.uniforms.size.value = 3;
       pw.rotation.x = -Math.PI / 2; pw.scale.set(rx - 0.05, rz - 0.05, 1); pw.position.set(cx, 0.032, cz);
-      scene.add(pw); water.visible = false; waters.push(pw);
+      scene.add(pw); water.visible = false; waters.push(pw); lazyMirror(pw); api.pondPlain = water;
     }
     const rocks = [];
     for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2; rocks.push([cx + Math.cos(a) * (rx + 0.05), cz + Math.sin(a) * (rz + 0.05), i]); }
@@ -897,7 +902,7 @@ function setup() {
     for (let y = 0; y < 40; y++) { if (!roadExit(0, y)) hedge.push([-0.25, y + 0.5, Math.PI / 2]); if (!roadExit(W - 1, y)) hedge.push([W + 0.25, y + 0.5, Math.PI / 2]); }
     instanced(new THREE.BoxGeometry(1.02, 1.0, 0.5, 2, 2, 1), hedgeMat, hedge, ([x, z, r]) => [x, 0.5, z, 1, r, null, 1], true);
     // Rounded hedge tops.
-    instanced(clumpGeo(0.36, 2), foliage(leafTex, 0.02, 0.2), hedge, ([x, z, r]) => [x, 1.0, z, 1, r, tint([x, z], 3), 0.6], false);
+    instanced(clumpGeo(0.36, ULTRA ? 2 : 1), foliage(leafTex, 0.02, 0.2), hedge, ([x, z, r]) => [x, 1.0, z, 1, r, tint([x, z], 3), 0.6], false);
     // Stone wall in front of the hedge.
     instanced(new THREE.BoxGeometry(1.02, 0.35, 0.18), lambert(0xffffff, { map: (() => { const [c, g] = mk(128, 64); facade(g, 128, 64, "stone", {}); return canvasTex(c); })() }), hedge, ([x, z, r]) => [x + (r ? (x < 1 ? 0.3 : -0.3) : 0), 0.175, z + (r ? 0 : 0.3), 1, r], true);
     // Stone gates where roads leave town, with a welcome sign.
@@ -1003,7 +1008,7 @@ function setup() {
         const [qx, qz] = toPx(x, z); tg.fillStyle = `rgba(30,48,18,${0.25 + rnd([i, 33], 1) * 0.3})`; tg.beginPath(); tg.arc(qx, qz, px * (1 + rnd([i, 34], 1) * 2.5), 0, TAU); tg.fill();
       }
       const terrTex = canvasTex(tc);
-      const segX = touch ? 100 : 200, segZ = Math.round(segX * (Z1 - Z0) / (X1 - X0));
+      const segX = touch ? 80 : 140, segZ = Math.round(segX * (Z1 - Z0) / (X1 - X0));
       const tgeo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, segX, segZ); tgeo.rotateX(-Math.PI / 2); tgeo.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
       const pos = tgeo.attributes.position;
       for (let i = 0; i < pos.count; i++) pos.setY(i, landH(pos.getX(i), pos.getZ(i)));
@@ -1122,14 +1127,15 @@ function setup() {
     // Head and face.
     const head = new THREE.Group(); head.position.y = 0.93; body.add(head);
     const skull = new THREE.Mesh(humanHeadGeo, skin); skull.castShadow = true; head.add(skull);
-    const nose = new THREE.Mesh(noseGeo, skin); nose.position.set(0, -0.008, 0.064); head.add(nose);
+    const face = new THREE.Group(); head.add(face);   // small face parts, hidden when the person is far away
+    const nose = new THREE.Mesh(noseGeo, skin); nose.position.set(0, -0.008, 0.064); face.add(nose);
     [-1, 1].forEach(sd => {
-      const ear = new THREE.Mesh(earGeo, skin); ear.position.set(sd * 0.057, 0, 0.0); head.add(ear);
-      const ew = new THREE.Mesh(eyeGeo, eyeWhite); ew.position.set(sd * 0.022, 0.012, 0.052); ew.scale.set(1.2, 0.75, 0.6); head.add(ew);
-      const ir = new THREE.Mesh(eyeGeo, irisMat); ir.position.set(sd * 0.022, 0.012, 0.0565); ir.scale.setScalar(0.55); head.add(ir);
-      const br = new THREE.Mesh(browGeo, lambert(S.shade(o.hair, -0.1))); br.position.set(sd * 0.022, 0.027, 0.058); br.rotation.z = -sd * 0.12; head.add(br);
+      const ear = new THREE.Mesh(earGeo, skin); ear.position.set(sd * 0.057, 0, 0.0); face.add(ear);
+      const ew = new THREE.Mesh(eyeGeo, eyeWhite); ew.position.set(sd * 0.022, 0.012, 0.052); ew.scale.set(1.2, 0.75, 0.6); face.add(ew);
+      const ir = new THREE.Mesh(eyeGeo, irisMat); ir.position.set(sd * 0.022, 0.012, 0.0565); ir.scale.setScalar(0.55); face.add(ir);
+      const br = new THREE.Mesh(browGeo, lambert(S.shade(o.hair, -0.1))); br.position.set(sd * 0.022, 0.027, 0.058); br.rotation.z = -sd * 0.12; face.add(br);
     });
-    const lips = new THREE.Mesh(lipGeo, lipMat); lips.position.set(0, -0.033, 0.054); head.add(lips);
+    const lips = new THREE.Mesh(lipGeo, lipMat); lips.position.set(0, -0.033, 0.054); face.add(lips);
     // Hair.
     const hairM = lambert(muted(o.hair, 0.12), { roughness: 0.65 });
     const style = o.style || styleFor(o);
@@ -1148,7 +1154,7 @@ function setup() {
       const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.006, 16, 1, false, -Math.PI / 2, Math.PI), hm); peak.scale.z = 1.3; peak.position.set(0, 0.038, 0.05); head.add(peak);
     }
     const shadow = contactShadow(0.26); g.add(shadow);
-    g.userData = { legs, arms, body, head, shadow, sig: personSig(o), human: true };
+    g.userData = { legs, arms, body, head, face, shadow, sig: personSig(o), human: true };
     return g;
   }
   const styleFor = o => ["short", "long", "bun", "spiky", "short"][Math.abs([...(o.name || "you")].reduce((a, c) => a + c.charCodeAt(0), 0)) % 5];
@@ -1342,6 +1348,45 @@ function setup() {
     if (u.shadow) u.shadow.visible = false;
     const rs = 1 + ((now / 900 + t) % 1) * 0.8; u.ripple.scale.set(rs * (sw.moving ? 1.6 : 1.2), 1, rs * (sw.moving ? 1.6 : 1.2)); u.ripple.material.opacity = 0.35;
     u.ripple.position.y = 0.045 - u.body.position.y * 0; 
+    // Hit by a splash wave: lifted up, tipped backwards and spun round as the wave carries them off.
+    if (sw.spin > 0) {
+      const k = sw.spin / 1.1, arc = Math.sin(k * Math.PI);
+      m.rotation.y = faceAngle(sw.dir) + (1 - k) * TAU * 1.5;
+      m.position.y = arc * 0.28; u.body.rotation.x = -0.9 * arc; u.head.rotation.x = -0.4 * arc;
+      for (let i = 0; i < 2; i++) { u.arms[i].sh.rotation.z = (i ? 1 : -1) * (1.6 + arc * 0.8); u.arms[i].sh.rotation.x = -0.3; }
+      u.ripple.scale.setScalar(1 + (1 - k) * 1.2); u.ripple.material.opacity = 0.45 * k;
+    } else m.position.y = 0;
+  }
+  // Water spray for splashes: droplets fly up and fall back, with a white ring spreading on the water.
+  const dropGeo = new THREE.SphereGeometry(0.03, 6, 4);
+  const dropMat = new THREE.MeshStandardMaterial({ color: 0xe8f6ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.85, emissive: 0x335566, emissiveIntensity: 0.4 });
+  const drops = new THREE.InstancedMesh(dropGeo, dropMat, 400); drops.count = 0; drops.frustumCulled = false; scene.add(drops);
+  const dropList = [], seenSplash = new WeakSet();
+  const ringGeoS = new THREE.RingGeometry(0.7, 1, 32); ringGeoS.rotateX(-Math.PI / 2);
+  const splashRings = Array.from({ length: 6 }, () => { const r = new THREE.Mesh(ringGeoS, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); r.visible = false; scene.add(r); return r; });
+  let ringI = 0;
+  function updateSplashes(dt) {
+    for (const sp of S.splashes || []) {
+      if (seenSplash.has(sp)) continue; seenSplash.add(sp);
+      const n = sp.big ? 46 : 18;
+      for (let i = 0; i < n && dropList.length < 400; i++) {
+        const a = Math.random() * TAU, out = (sp.big ? 1.6 : 1) * (0.4 + Math.random() * 0.9);
+        dropList.push({ x: sp.x / T, y: 0.08, z: sp.y / T, vx: Math.cos(a) * out, vy: (sp.big ? 2.6 : 1.8) + Math.random() * 1.6, vz: Math.sin(a) * out, s: (sp.mine ? 0.4 : 0.6) + Math.random() * 0.8 });
+      }
+      if (sp.mine) continue;   // no ring for your own splash: it would cover your eyes in the Eyes view
+      const r = splashRings[ringI++ % splashRings.length]; r.position.set(sp.x / T, 0.06, sp.y / T); r.userData.t = 0; r.userData.big = sp.big; r.visible = true;
+    }
+    let c = 0;
+    for (let i = dropList.length - 1; i >= 0; i--) {
+      const d = dropList[i]; d.vy -= 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      if (d.y < 0.02) { dropList.splice(i, 1); continue; }
+      m4.compose(v3.set(d.x, d.y, d.z), q.identity(), sc3.setScalar(d.s)); drops.setMatrixAt(c++, m4);
+    }
+    drops.count = c; drops.instanceMatrix.needsUpdate = true;
+    for (const r of splashRings) if (r.visible) {
+      r.userData.t += dt; const t = r.userData.t, sz = 0.4 + t * 1.0;
+      r.scale.set(sz, 1, sz); r.material.opacity = Math.max(0, 0.45 * (1 - t / 1.2)); if (t > 1.2) r.visible = false;
+    }
   }
   // Swimming-area side ropes back to the beach, and a low wooden fence round the pond.
   {
@@ -1449,19 +1494,30 @@ function setup() {
     }
   }
 
-  // Keep it smooth: if frames are slow for a few seconds, draw at a slightly lower resolution (never below 1x).
-  let slowT = 0, fastT = 0, frameAvg = 16;
+  // Keep it smooth: if frames stay slow, step quality down one notch at a time until the game runs smoothly:
+  // first resolution, then ambient occlusion, then mirror reflections, then bloom, then resolution again (down to 0.75x).
+  // When there is lots of spare time, step back up.
+  let slowT = 0, fastT = 0, frameAvg = 16, notch = 0;
+  const FIXQ = !!localStorage.getItem("town:fixq");   // testing only: keep the chosen quality fixed
   const maxPR = renderer.getPixelRatio();
+  const steps = [
+    () => maxPR > 1.01 && setPR(Math.max(1, maxPR - 0.25)),
+    () => maxPR > 1.01 && setPR(1),
+    () => { if (!gtao || !gtao.enabled) return false; gtao.enabled = false; gtaoOff = true; },
+    () => { if (!waters.length || !mirrorsOn) return false; mirrorsOn = false; waters.forEach(w => { w.visible = false; }); sea.visible = true; if (api.pondPlain) api.pondPlain.visible = true; },
+    () => { if (!bloom || !bloom.enabled) return false; bloom.enabled = false; },
+    () => setPR(0.75),
+  ];
+  function setPR(v) { if (Math.abs(renderer.getPixelRatio() - v) < 0.01) return false; renderer.setPixelRatio(v); resize(); }
   function keepSmooth(ms) {
-    if (document.hidden || ms > 250) return;
+    if (document.hidden || ms > 250 || S.touring || FIXQ) return;
     frameAvg += (ms - frameAvg) * 0.05;
-    const pr = renderer.getPixelRatio();
-    if (frameAvg > 30) { slowT += ms; fastT = 0; } else if (frameAvg < 14) { fastT += ms; slowT = 0; } else { slowT = 0; fastT = 0; }
-    if (slowT > 3000 && pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.25)); resize(); slowT = 0; frameAvg = 20; }
-    else if (fastT > 8000 && pr < maxPR) { renderer.setPixelRatio(Math.min(maxPR, pr + 0.25)); resize(); fastT = 0; }
+    if (frameAvg > 26) { slowT += ms; fastT = 0; } else if (frameAvg < 12) { fastT += ms; slowT = 0; } else { slowT = 0; fastT = 0; }
+    if (slowT > 2000 && notch < steps.length) { while (notch < steps.length && steps[notch++]() === false); slowT = 0; frameAvg = 18; }
+    else if (fastT > 10000 && notch > 0 && notch <= 2 && renderer.getPixelRatio() < maxPR) { setPR(Math.min(maxPR, renderer.getPixelRatio() + 0.25)); fastT = 0; notch = Math.max(0, notch - 1); }
   }
   function frame(now) {
-    keepSmooth(now - lastNow);
+    keepSmooth(now - lastNow); frameNo++;
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
     const p = S.player, save = S.save;
 
@@ -1490,8 +1546,16 @@ function setup() {
     bread.position.set(p.x / T + 0.26, 0.62, p.y / T);
 
     // Townsfolk.
-    S.NPCS.forEach((n, i) => placeWalker(npcMeshes[i], n, dt));
+    // People far from the camera are skipped, and faces are only drawn up close.
+    const cp = camera.position;
+    S.NPCS.forEach((n, i) => {
+      const m = npcMeshes[i], dx = n.x / T - cp.x, dz = n.y / T - cp.z, d2 = dx * dx + dz * dz + cp.y * cp.y;
+      m.visible = d2 < (eyes ? 2500 : 1600); if (!m.visible) return;
+      if (m.userData.face) m.userData.face.visible = d2 < 150;
+      placeWalker(m, n, dt);
+    });
     (S.SWIMMERS || []).forEach((sw, i) => placeSwimmer(swimMeshes[i], sw, dt, now));
+    updateSplashes(dt);
     // Pet and the lost kitten.
     if (save.pet && save.pet.type !== petType) { if (petMesh) scene.remove(petMesh); petMesh = makeAnimal(save.pet.type); scene.add(petMesh); petType = save.pet.type; }
     if (petMesh) {
@@ -1646,22 +1710,23 @@ function setup() {
     } else bubbleEl.classList.add("hidden");
 
     if (physSky) physSky.position.copy(camera.position);
-    if (composer) { if (gtao) aoHide(); composer.render(dt); if (gtao) aoShow(); } else renderer.render(scene, camera);
+    if (composer) { const ao = gtao && !gtaoOff; if (ao) aoHide(); composer.render(dt); if (ao) aoShow(); } else renderer.render(scene, camera);
   }
 
   // ---------- The camera's "film": ambient occlusion, bloom and anti-aliasing (High and Ultra) ----------
-  let composer = null, gtao = null, bloom = null;
+  let composer = null, gtao = null, bloom = null, gtaoOff = false;
   const aoList = [];
   if (HIGH) {
-    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: ULTRA ? 4 : 2 });
+    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 2 });
     composer = new EffectComposer(renderer, rt);
     composer.addPass(new RenderPass(scene, camera));
     if (ULTRA) {
       // Ambient occlusion: soft contact shadows where walls meet the ground, under cars, benches and trees.
       gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
       gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = 1.0;
-      gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.0, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
-      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1, rings: 2, samples: 16 });
+      gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.0, scale: 1.1, samples: 8, distanceFallOff: 1, screenSpaceRadius: false });
+      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1, rings: 2, samples: 8 });
+      const gs = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => gs(Math.ceil(w / 2), Math.ceil(h / 2));
       composer.addPass(gtao);
     }
     bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.16, 0.5, 0.93);
@@ -1679,7 +1744,7 @@ function setup() {
   if (gtao) {
     // The scene is drawn normally by the first pass; only the occlusion pass sees the hidden list.
     const rp = composer.passes[0], origRender = rp.render.bind(rp);
-    rp.render = (...a) => { aoShow(); origRender(...a); for (const o of aoList) { const ms = Array.isArray(o.material) ? o.material : [o.material]; if (o.isSprite || o.isPoints || ms.some(m => m.alphaTest > 0 || m.opacity < 0.99)) o.visible = false; } };
+    rp.render = (...a) => { aoShow(); origRender(...a); if (!gtaoOff) for (const o of aoList) { const ms = Array.isArray(o.material) ? o.material : [o.material]; if (o.isSprite || o.isPoints || ms.some(m => m.alphaTest > 0 || m.opacity < 0.99)) o.visible = false; } };
   }
 
   function resize() {
