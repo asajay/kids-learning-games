@@ -380,6 +380,9 @@
       }
       g.fillStyle = "#495057"; g.beginPath(); g.arc(bx, by, 3, 0, Math.PI * 2); g.fill();
     }
+    // Keep a copy of the ground without buildings, for the 3D view.
+    groundCanvas.width = mapCanvas.width; groundCanvas.height = mapCanvas.height;
+    groundCanvas.getContext("2d").drawImage(mapCanvas, 0, 0);
     PLACES.forEach(p => {
       p.lights = [];
       if (["home", "rosa", "kim"].includes(p.id)) p.chimney = { x: (p.x + p.w - 1) * T + 4, y: p.y * T };
@@ -398,6 +401,7 @@
     }
   }
   const lamps = [];
+  const groundCanvas = document.createElement("canvas");
   let pond = null;
 
   // ---------- Player, townsfolk, save data ----------
@@ -496,7 +500,12 @@
   let scale = 1, camX = 0, camY = 0, dpr = 1;
   canvas.addEventListener("pointerdown", e => {
     if (panelOpen()) return;
-    const wx = e.clientX / scale + camX, wy = e.clientY / scale + camY;
+    let wx = e.clientX / scale + camX, wy = e.clientY / scale + camY;
+    if (window.SunnyTown3D && window.SunnyTown3D.active) {
+      const hit = window.SunnyTown3D.pick(e.clientX, e.clientY);
+      if (!hit) return;
+      [wx, wy] = hit;
+    }
     // Tapped a person or a building? Walk there and then use it.
     const npc = NPCS.find(n => Math.hypot(n.x - wx, n.y - wy) < T * 0.9);
     if (npc) { target = { x: npc.x, y: npc.y + T * 0.6, then: { npc } }; return; }
@@ -1511,6 +1520,7 @@
     updatePet(dt);
     updateQuests(dt);
 
+    if (bubble && performance.now() > bubble.until) bubble = null;
     const near = player.inCar ? null : nearest();
     const actBtn = document.getElementById("act");
     actBtn.classList.toggle("ready", !!near);
@@ -1599,7 +1609,15 @@
     ctx.restore();
   }
 
+  let cleared2D = false;
   function draw(now) {
+    if (window.SunnyTown3D && window.SunnyTown3D.active) {
+      if (!cleared2D) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); cleared2D = true; }
+      window.SunnyTown3D.frame(now);
+      drawMini();
+      return;
+    }
+    cleared2D = false;
     const vw = innerWidth / scale, vh = innerHeight / scale;
     camX = Math.max(0, Math.min(W * T - vw, player.x - vw / 2));
     camY = Math.max(0, Math.min(H * T - vh, player.y - vh / 2));
@@ -1746,5 +1764,11 @@
   resize();
   updateHud();
   requestAnimationFrame(frame);
-  window.SunnyTown = { player, save, PLACES, at, T, cars, toggleCar, lightFor }; // handy for testing
+  // Shared with the 3D view (town3d.js) and handy for testing.
+  window.SunnyTown = {
+    player, save, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
+    ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
+    get bubble() { return bubble; }, get target() { return target; }, settings,
+    canvas2d: canvas, shade,
+  };
 })();
