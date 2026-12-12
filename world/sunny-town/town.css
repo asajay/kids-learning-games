@@ -138,3 +138,5 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
 }
 .bubble3d b { display: block; color: #1864ab; font-size: .85rem; }
 .bubble3d::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: #fff; }
+/* Soft vignette for depth in 3D */
+.view3d::after { content: ""; position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 55%, rgba(10,20,40,.28) 100%); }

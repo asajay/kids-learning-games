@@ -349,6 +349,13 @@
     g.fillStyle = "#f783ac"; g.beginPath(); g.arc(pcx + 60, pcy + 25, 3.5, 0, Math.PI * 2); g.fill();
     pond = { x: pcx, y: pcy, rx: prx, ry: pry };
 
+    // A hedge all round the town's edge (not across roads or the beach).
+    for (let x = 0; x < W; x++) if (!isRoad(at(x, 0))) { g.fillStyle = "#2f7d32"; g.fillRect(x * T, 0, T, 9); g.fillStyle = "#37a03c"; g.beginPath(); g.arc(x * T + 10, 6, 6, 0, Math.PI * 2); g.arc(x * T + 30, 6, 6, 0, Math.PI * 2); g.fill(); }
+    for (let y = 0; y < 40; y++) for (const x of [0, W - 1]) if (!isRoad(at(x, y))) {
+      const ex = x === 0 ? 0 : W * T - 9;
+      g.fillStyle = "#2f7d32"; g.fillRect(ex, y * T, 9, T); g.fillStyle = "#37a03c"; g.beginPath(); g.arc(ex + 4.5, y * T + 10, 6, 0, Math.PI * 2); g.arc(ex + 4.5, y * T + 30, 6, 0, Math.PI * 2); g.fill();
+    }
+
     // Road centre lines.
     g.fillStyle = "#ffd43b";
     for (const r of ROAD_ROWS) for (let x = 0; x < W; x++)
@@ -437,6 +444,26 @@
     { name: "Mayor Nia", x: 38, y: 32.5, shirt: "#7048e8", hair: "#343a40", skin: "#8d5524", pants: "#343a40", pitch: 1.15,
       lines: ["Welcome to Sunny Town! Quests are coming to the Town Hall board soon.", "Put litter in the bin to keep our town clean."] },
     { name: "Puppy", dog: true, x: 22, y: 41, lines: ["Woof woof! This puppy wants a friend. Maybe the Pet Shop can help."] },
+    { name: "Jogger Leo", x: 20, y: 19.5, shirt: "#12b886", hair: "#212529", skin: "#c68642", pants: "#212529", pitch: 1.0, range: 2.2, style: "short",
+      lines: ["Running makes your heart strong!", "Warm up before you exercise, and cool down after."] },
+    { name: "Grandpa Ben", x: 7, y: 31, shirt: "#a9784e", hair: "#f1f3f5", skin: "#f1c27d", pants: "#495057", pitch: 0.65, style: "bald",
+      lines: ["When I was young, we wrote letters with a pen and paper!", "Be kind to everyone. Kindness is free."] },
+    { name: "Maya", x: 16, y: 7.5, shirt: "#fcc419", hair: "#212529", skin: "#8d5524", pants: "#d6336c", pitch: 1.5, style: "bun", small: true,
+      lines: ["I'm learning my times tables. 7 times 8 is 56!", "Reading a book every day makes you smarter."] },
+    { name: "Postie Priya", x: 44, y: 21, shirt: "#e8590c", hair: "#212529", skin: "#a0522d", pants: "#1c3d6e", pitch: 1.2, hat: "#e8590c", range: 2,
+      lines: ["I deliver letters and parcels all over town.", "Every house has an address so the post finds it."] },
+    { name: "Ice-cream Ivy", x: 35, y: 41.5, shirt: "#f783ac", hair: "#fab005", skin: "#f1c27d", pants: "#ffffff", pitch: 1.35, style: "long",
+      lines: ["Ice cream is a treat. Fruit is great every day!", "Wear sun cream and a hat at the beach."] },
+    { name: "Lifeguard Kai", x: 48, y: 42, shirt: "#e03131", hair: "#ffd43b", skin: "#c68642", pants: "#ffd43b", pitch: 0.9, style: "spiky",
+      lines: ["Only swim where a lifeguard can see you.", "If you see red flags, stay out of the water."] },
+    { name: "Artist Zara", x: 24, y: 13, shirt: "#845ef7", hair: "#c92a2a", skin: "#e0ac69", pants: "#343a40", pitch: 1.1, style: "long",
+      lines: ["Mix blue and yellow to make green!", "Red, yellow and blue are primary colours."] },
+    { name: "Librarian Omar", x: 21, y: 7.6, shirt: "#2b8a3e", hair: "#212529", skin: "#8d5524", pants: "#495057", pitch: 0.85, style: "short",
+      lines: ["The library is full of adventures. Each book is a new world.", "Facts tell us what is true. Stories help us imagine."] },
+    { name: "Mr Kim", x: 8, y: 30.6, shirt: "#5f3dc4", hair: "#212529", skin: "#f1c27d", pants: "#868e96", pitch: 0.8, hat: "#e9c46a", style: "short",
+      lines: ["Worms help the soil stay healthy for plants.", "Tomatoes are really a fruit!"] },
+    { name: "Firefighter Fay", x: 5, y: 18.6, shirt: "#c92a2a", hair: "#e8590c", skin: "#f1c27d", pants: "#343a40", pitch: 1.1, hat: "#ffd43b", style: "bun",
+      lines: ["Test your smoke alarm every month!", "In an emergency, call for help and tell them where you are."] },
   ].map(n => ({ ...n, x: n.x * T, y: n.y * T, hx: n.x * T, hy: n.y * T, tx: n.x * T, ty: n.y * T, dir: 2, step: 0, wait: 1 + Math.random() * 3, li: 0 }));
 
   // ---------- Movement and collision ----------
@@ -1500,7 +1527,7 @@
       } else {
         n.moving = false;
         if (n.wait <= 0) {
-          n.tx = n.hx + (Math.random() - 0.5) * T * 5; n.ty = n.hy + (Math.random() - 0.5) * T * 3;
+          n.tx = n.hx + (Math.random() - 0.5) * T * 5 * (n.range || 1); n.ty = n.hy + (Math.random() - 0.5) * T * 3 * (n.range || 1);
           n.wait = 1.5 + Math.random() * 3;
         }
       }
@@ -1757,6 +1784,15 @@
   renderMap();
   spawnCars();
   fixQuestSpots();
+  // Make sure nobody starts inside a tree or on a road.
+  for (const n of NPCS) {
+    const bad = (x, y) => blocked(x, y) || isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T)));
+    if (!bad(n.x, n.y)) continue;
+    search: for (let r = 1; r < 5; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      const x = n.x + i * T / 2, y = n.y + j * T / 2;
+      if (!bad(x, y)) { n.x = n.hx = n.tx = x; n.y = n.hy = n.ty = y; break search; }
+    }
+  }
   refreshDriveBtn();
   if (save.paint) repaintHome(save.paint);
   petPlace();
@@ -1767,7 +1803,7 @@
   // Shared with the 3D view (town3d.js) and handy for testing.
   window.SunnyTown = {
     player, save, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
-    ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
+    get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, get target() { return target; }, settings,
     canvas2d: canvas, shade,
   };
