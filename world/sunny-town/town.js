@@ -455,7 +455,7 @@
   const fresh = { x: 4.5 * T, y: 8 * T - 12, coins: 0, stars: 0, minutes: 8 * 60, day: 1 };
   let save = { ...fresh };
   try { save = { ...fresh, ...JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") }; } catch {}
-  const player = { x: save.x, y: save.y, dir: 2, step: 0, moving: false, shirt: "#4dabf7", hair: "#5c3b1e", skin: "#f1c27d" };
+  const player = { x: save.x, y: save.y, dir: 2, yaw: Math.PI / 2, step: 0, moving: false, shirt: "#4dabf7", hair: "#5c3b1e", skin: "#f1c27d" };
   if (SOLID.has(at(Math.floor(player.x / T), Math.floor(player.y / T)))) { player.x = fresh.x; player.y = fresh.y; }
 
   function storeSave() {
@@ -548,6 +548,19 @@
     return moved;
   }
 
+  // ---------- First-person ("Eyes") camera, 3D only ----------
+  const CAM_KEY = "town:cam";
+  let eyesPref = false; try { eyesPref = localStorage.getItem(CAM_KEY) === "eyes"; } catch {}
+  const look = { yaw: 0, pitch: 0, btn: null, drag: null };   // where you are looking, relative to where you face
+  const DIR_YAW = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];   // player.dir (up, right, down, left) as a map angle
+  const eyesOn = () => eyesPref && !!(window.SunnyTown3D && window.SunnyTown3D.active) && !camFocus.on;
+  function setEyes(on) {
+    eyesPref = on; look.yaw = 0; look.pitch = 0;
+    try { localStorage.setItem(CAM_KEY, on ? "eyes" : "sky"); } catch {}
+    if (on) { player.yaw = player.inCar ? player.angle : DIR_YAW[player.dir || 0]; showHint("👁️ Eyes view: ↑ walks forward, ← → turn. Drag to look around, or hold ⬅️ 🔄 ➡️ (Q, B, R keys).", 4500); }
+    TownAudio.play("pop");
+  }
+
   // ---------- Input ----------
   const keys = {};
   let stick = { x: 0, y: 0 };
@@ -571,6 +584,7 @@
     if ((k === "e" || k === "enter") && !e.repeat) act();
     if (k === " " && !e.repeat) jump();
     if (k === "c" && !e.repeat) toggleCar();
+    if (k === "v" && !e.repeat && window.SunnyTown3D && window.SunnyTown3D.active) setEyes(!eyesPref);
     target = null;
   });
   addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
@@ -733,7 +747,7 @@
     const b = BENCHES[i], k = freeSeat(b);
     if (k < 0) { showHint("🪑 This bench is full. Try another one!"); return; }
     const st = b.seats[k]; st.by = player;
-    player.sit = i; player.seat = k; player.x = st.x; player.y = st.y; player.dir = 2; player.moving = false; target = null;
+    player.sit = i; player.seat = k; player.x = st.x; player.y = st.y; player.dir = 2; player.yaw = DIR_YAW[2]; player.moving = false; target = null;
     TownAudio.play("sit");
     showHint("🪑 Ahh, a nice rest on the bench. Walk to get up.");
     if (!save.sat) { save.sat = true; save.stars++; updateHud(); starBurst(player.x, player.y - 30); storeSave(); }
@@ -792,6 +806,23 @@
   let scale = 1, camX = 0, camY = 0, dpr = 1;
   canvas.addEventListener("pointerdown", e => {
     if (panelOpen()) return;
+    if (eyesOn() && e.isPrimary) { look.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; return; }
+    tapAt(e);
+  });
+  canvas.addEventListener("pointermove", e => {
+    const d = look.drag; if (!d || d.id !== e.pointerId) return;
+    const mx = e.clientX - d.x, my = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(mx) + Math.abs(my);
+    if (d.moved > 8) { look.yaw += mx * 0.006; look.pitch = Math.max(-0.6, Math.min(0.5, look.pitch - my * 0.004)); }
+  });
+  const dragEnd = e => {
+    const d = look.drag; if (!d || d.id !== e.pointerId) return;
+    look.drag = null;
+    if (d.moved <= 8) { if (e.type === "pointerup") tapAt(e); return; }
+    // Turn to face where you looked (on foot), so walking forward goes that way.
+    if (!player.inCar) { player.yaw += look.yaw; look.yaw = 0; }
+  };
+  canvas.addEventListener("pointerup", dragEnd); canvas.addEventListener("pointercancel", dragEnd);
+  function tapAt(e) {
     let wx = e.clientX / scale + camX, wy = e.clientY / scale + camY;
     if (window.SunnyTown3D && window.SunnyTown3D.active) {
       const hit = window.SunnyTown3D.pick(e.clientX, e.clientY);
@@ -805,7 +836,7 @@
     const place = PLACES.find(p => tx >= p.x && tx < p.x + p.w && ty >= p.y && ty < p.y + p.h);
     if (place) { target = { x: (place.dx + 0.5) * T, y: (place.dy + 1) * T + 14, then: { place } }; return; }
     target = { x: wx, y: wy };
-  });
+  }
 
   // ---------- Interaction ----------
   function nearest() {
@@ -1909,10 +1940,24 @@
   }
   addEventListener("resize", resize);
 
-  let last = performance.now(), saveTimer = 0, bumpT = 0;
+  let last = performance.now(), saveTimer = 0, bumpT = 0, eyesUI = null;
+  const eyesBtn = document.getElementById("eyes-btn");
+  function syncEyesUI() {
+    const on3d = !!(window.SunnyTown3D && window.SunnyTown3D.active), st = `${on3d}:${eyesPref}:${eyesOn()}`;
+    if (st === eyesUI) return; eyesUI = st;
+    document.body.classList.toggle("eyes-mode", eyesOn());
+    if (eyesBtn) { eyesBtn.classList.toggle("hidden", !on3d); eyesBtn.textContent = eyesPref ? "🛰️ Sky" : "👁️ Eyes"; eyesBtn.setAttribute("aria-pressed", String(eyesPref)); }
+  }
+  eyesBtn?.addEventListener("click", () => { setEyes(!eyesPref); canvas.focus(); });
+  for (const [id, dir] of [["look-left", "left"], ["look-back", "back"], ["look-right", "right"]]) {
+    const b = document.getElementById(id); if (!b) continue;
+    const on = e => { e.preventDefault(); look.btn = dir; b.classList.add("on"); }, off = () => { if (look.btn === dir) look.btn = null; b.classList.remove("on"); };
+    b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
+  }
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (camFocus.on) { for (const k in keys) keys[k] = false; target = null; stick.x = 0; stick.y = 0; }
+    syncEyesUI();
     if (!panelOpen()) update(dt);
     draw(now);
     requestAnimationFrame(frame);
@@ -1939,6 +1984,28 @@
     updateSwimmers(dt);
     let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0) + stick.x;
     let dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0) + stick.y;
+    // Eyes view: up/down walk forward and back, left/right turn (like looking through your own eyes).
+    const fp = eyesOn();
+    if (fp && (dx || dy)) {
+      const fwd = Math.max(-1, Math.min(1, -dy)), turn = Math.max(-1, Math.min(1, dx));
+      if (player.inCar) {
+        if (player.carV > 8) player.angle += turn * dt * 1.9;
+        player.yaw = player.angle;
+        dx = fwd > 0.1 ? Math.cos(player.angle) * fwd : 0; dy = fwd > 0.1 ? Math.sin(player.angle) * fwd : 0;
+      } else {
+        player.yaw += turn * dt * 2.4;
+        dx = Math.cos(player.yaw) * fwd; dy = Math.sin(player.yaw) * fwd;
+        if (!fwd) { player.dir = [1, 2, 3, 0][((Math.round(player.yaw / (Math.PI / 2)) % 4) + 4) % 4]; }
+      }
+      target = null;
+    }
+    // Glance left, right or behind (hold Q / R / B or the buttons); otherwise ease back to straight ahead while moving.
+    { const hold = keys.q || look.btn === "left" ? -Math.PI / 2 : keys.r || look.btn === "right" ? Math.PI / 2 : keys.b || look.btn === "back" ? Math.PI : null;
+      const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));   // turn the short way round
+      look.yaw = wrap(look.yaw);
+      if (hold !== null) look.yaw += wrap(hold - look.yaw) * Math.min(1, dt * 9);
+      else if (!look.drag && (player.moving || look.btnWas)) { look.yaw += (0 - look.yaw) * Math.min(1, dt * (look.btnWas ? 9 : 2.5)); look.pitch += (0 - look.pitch) * Math.min(1, dt * 2); if (Math.abs(look.yaw) < 0.01) look.btnWas = false; }
+      if (hold !== null) look.btnWas = true; }
     if (!dx && !dy && target) {
       const tx = target.x - player.x, ty = target.y - player.y, d = Math.hypot(tx, ty);
       if (d < 6) { const then = target.then; target = null; if (then) act(then); }
@@ -1954,6 +2021,7 @@
       const k = Math.min(1, len) / len;
       const moved = moveBy(player, dx * k * speed, dy * k * speed);
       player.moving = moved;
+      if (!fp || target) player.yaw = Math.atan2(dy, dx);
       player.running = moved && wantRun;
       if (moved) {
         const before = Math.floor(player.step / Math.PI);
@@ -2345,6 +2413,6 @@
     player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, get target() { return target; }, settings,
-    canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, refreshMenu: () => refreshMenu(), get started() { return started; }, nick, SAVE_KEY,
+    canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, refreshMenu: () => refreshMenu(), get eyes() { return eyesOn(); }, look, setEyes, get eyesPref() { return eyesPref; }, get started() { return started; }, nick, SAVE_KEY,
   };
 })();

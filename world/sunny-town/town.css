@@ -281,3 +281,18 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
 .town-body[data-theme="contrast"] .theme-card { border-color: #fff; }
 .town-body[data-theme="contrast"] .theme-card[aria-pressed="true"] { border-color: #ffe600; box-shadow: 0 0 0 3px #ffe600; }
 .touring .hint-bubble, .touring .bubble3d { display: none !important; }
+
+/* ---------- Eyes (first-person) view ---------- */
+.look-btns { position: fixed; left: 12px; top: 116px; z-index: 6; display: none; flex-direction: column; gap: 8px; }
+.eyes-mode .look-btns { display: flex; }
+.look-btns button {
+  width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--accent); background: rgba(255,255,255,.9); font-size: 1.4rem;
+  cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.3); touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.look-btns button.on { background: var(--accent); transform: scale(1.1); }
+.town-body[data-theme="contrast"] .look-btns button { background: #000; }
+#eyes-btn[aria-pressed="true"] { background: var(--accent); color: var(--t-on); }
+.eyes-mode #world { cursor: grab; }
+.eyes-mode #world:active { cursor: grabbing; }
+/* A small dot in the middle of the screen shows where you are looking. */
+.eyes-mode::before { content: ""; position: fixed; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 2px rgba(0,0,0,.35); z-index: 4; pointer-events: none; }

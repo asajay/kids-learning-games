@@ -38,7 +38,7 @@ function setup() {
   scene.fog = new THREE.FogExp2(SKY_DAY.clone(), 0.018);
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.2, 160);
-  let zoom = 1;
+  let zoom = 1, eyesWas = false;
 
   const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x4a5a32, 0.55);
   scene.add(hemi);
@@ -1256,7 +1256,8 @@ function setup() {
     if ((save.paint || null) !== paintSeen) { paintSeen = save.paint || null; repaintHome(); }
 
     // You, on foot or in your car.
-    playerMesh.visible = !p.inCar;
+    const eyes = !!S.eyes;
+    playerMesh.visible = !p.inCar && !eyes;
     if (!p.inCar) {
       if (p.swimming) placeSwimmer(playerMesh, p, dt, now); else placeWalker(playerMesh, p, dt, p.ride);
       if (rideMesh) { rideMesh.visible = true; rideMesh.position.copy(playerMesh.position); rideMesh.rotation.y = playerMesh.rotation.y; playerMesh.position.y = p.ride === "ride-bike" ? -0.15 : 0.05; }
@@ -1267,10 +1268,10 @@ function setup() {
       playerCar.userData.tail.color.set((p.carV || 0) < 5 ? 0xff2020 : 0x8a1c1c);
       playerCar.userData.wheels.forEach(w => { w.rotation.z -= (p.carV || 0) / T * dt / 0.14; });
     } else if (playerCar) playerCar.visible = false;
-    arrow.visible = !p.inCar;
+    arrow.visible = !p.inCar && !eyes;
     arrow.position.set(p.x / T, (p.swimming ? 0.55 : 1.25) + Math.sin(now / 250) * 0.05 + (p.jumpZ || 0) * 0.42 - (p.sit != null ? 0.2 : 0), p.y / T);
     arrow.rotation.y += dt * 2;
-    bread.visible = save.bread === 1 && !p.inCar && !p.swimming;
+    bread.visible = save.bread === 1 && !p.inCar && !p.swimming && !eyes;
     bread.position.set(p.x / T + 0.26, 0.62, p.y / T);
 
     // Townsfolk.
@@ -1367,17 +1368,32 @@ function setup() {
     sun.position.set(fx + sunDir.x * 25, sunDir.y * 25, fz + sunDir.z * 25); sun.target.position.set(fx, 0, fz);
     skyDome.position.copy(camera.position); stars.position.copy(camera.position);
     seeU.uPlayer.value.set(fx, 0.4 + (p.jumpZ || 0) * 0.4, fz); seeU.uCam.value.copy(camera.position);
+    // Eyes view: the camera sits in your character's head (or the driver's seat) and looks where you face.
+    if (eyes !== eyesWas) { eyesWas = eyes; camera.fov = eyes ? 70 : (innerWidth / innerHeight < 0.8 ? 50 : 42); camera.near = eyes ? 0.03 : 0.2; camera.updateProjectionMatrix(); }
+    if (eyes) {
+      const L = S.look, base = p.inCar ? p.angle : (p.yaw ?? Math.PI / 2), yaw = base + L.yaw;
+      let h = p.inCar ? 0.6 : p.swimming ? 0.16 : p.sit != null ? 0.56 : 0.8;
+      if (!p.inCar && !p.swimming) h += (p.jumpZ || 0) * 0.35 + (p.ride ? 0.2 : 0) + (p.moving ? Math.abs(Math.sin(p.step || 0)) * 0.025 : 0);
+      if (p.swimming) h += Math.sin(now / 500) * 0.02;
+      const ahead = p.inCar ? 0.12 : 0.05;
+      camera.position.set(p.x / T + Math.cos(base) * ahead, h, p.y / T + Math.sin(base) * ahead);
+      const cp = Math.cos(L.pitch);
+      camera.lookAt(camera.position.x + Math.cos(yaw) * cp, h + Math.sin(L.pitch), camera.position.z + Math.sin(yaw) * cp);
+      skyDome.position.copy(camera.position); stars.position.copy(camera.position);
+      seeU.uPlayer.value.set(p.x / T, h, p.y / T); seeU.uCam.value.copy(camera.position);
+      camPos.copy(camera.position); camReady = false;   // the sky camera starts fresh when you switch back
+    }
 
     // See-through buildings when they hide you.
     const hits = new Set();
-    for (const [ox, oy, oz] of [[0, 0.9, 0], [0, 0.1, 0.4], [-0.6, 0.5, 0], [0.6, 0.5, 0]]) {
+    if (!eyes) for (const [ox, oy, oz] of [[0, 0.9, 0], [0, 0.1, 0.4], [-0.6, 0.5, 0], [0.6, 0.5, 0]]) {
       const pt = new THREE.Vector3(fx + ox, oy, fz + oz);
       ray.set(camera.position, pt.clone().sub(camera.position).normalize());
       ray.far = camera.position.distanceTo(pt) - 0.2;
       ray.intersectObjects(buildingMeshes, false).forEach(x => hits.add(x.object.userData.place));
     }
     // Buildings close in front of the camera fill the bottom of the screen, so they go see-through too.
-    for (const pl of S.PLACES) if (pl.y > fz + 0.5 && pl.y < camPos.z - 1 && Math.abs(pl.x + pl.w / 2 - fx) < pl.w / 2 + 6) hits.add(pl);
+    if (!eyes) for (const pl of S.PLACES) if (pl.y > fz + 0.5 && pl.y < camPos.z - 1 && Math.abs(pl.x + pl.w / 2 - fx) < pl.w / 2 + 6) hits.add(pl);
     buildings.forEach(b => {
       const want = hits.has(b.userData.place) ? 0.3 : 1;
       b.userData.fade += (want - b.userData.fade) * Math.min(1, dt * 8);
@@ -1402,7 +1418,7 @@ function setup() {
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
-    camera.fov = camera.aspect < 0.8 ? 50 : 42;
+    camera.fov = eyesWas ? 70 : camera.aspect < 0.8 ? 50 : 42;
     camera.updateProjectionMatrix();
   }
   addEventListener("resize", resize);
