@@ -121,7 +121,25 @@
     }
   }
 
+  // A soft engine hum for your car. k is 0 (idle) to 1 (full speed); below 0 switches it off.
+  let eng = null;
+  function engine(k) {
+    if (!ctx || ctx.state !== "running") { if (k < 0) return; if (!init()) return; }
+    if (!eng) {
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = "sawtooth"; o2.type = "square"; f.type = "lowpass"; f.frequency.value = 380; g.gain.value = 0;
+      o.connect(f); o2.connect(f); f.connect(g); g.connect(out); o.start(); o2.start();
+      eng = { o, o2, g };
+    }
+    const now = ctx.currentTime;
+    if (k < 0 || !on()) { eng.g.gain.setTargetAtTime(0, now, 0.1); return; }
+    eng.o.frequency.setTargetAtTime(48 + k * 70, now, 0.1);
+    eng.o2.frequency.setTargetAtTime(24 + k * 35, now, 0.1);
+    eng.g.gain.setTargetAtTime(0.05 + k * 0.05, now, 0.1);
+  }
+
   window.TownAudio = {
+    engine,
     init,
     step(surface) { if (init() && on()) (STEPS[surface] || STEPS.grass)(ctx.currentTime + 0.005); },
     play(name) { if (init() && on() && FX[name]) FX[name](ctx.currentTime + 0.01); },

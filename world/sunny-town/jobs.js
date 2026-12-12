@@ -165,7 +165,7 @@
     garage: [
       { id: "ride-scooter", name: "Scooter", icon: "🛴", price: 40, kind: "ride", value: 1.3, note: "Zoom 30% faster on paths and roads" },
       { id: "ride-bike", name: "Bike", icon: "🚲", price: 120, kind: "ride", value: 1.6, note: "60% faster. Remember your helmet!" },
-      { id: "ride-car", name: "Little car", icon: "🚗", price: 400, kind: "ride", value: 2.2, note: "Drive on the roads. Coming in the next update!", soon: true },
+      { id: "ride-car", name: "Little car", icon: "🚗", price: 250, kind: "car", note: "Drive on the roads! Press C or tap 🚗 Drive next to a road." },
     ],
     bakery: [
       { id: "treat-cookie", name: "Cookie", icon: "🍪", price: 3, kind: "treat" },

@@ -445,8 +445,9 @@
   }
   function moveBy(o, dx, dy) {
     let moved = false;
-    if (dx && !blocked(o.x + dx, o.y)) { o.x += dx; moved = true; }
-    if (dy && !blocked(o.x, o.y + dy)) { o.y += dy; moved = true; }
+    const hit = (x, y) => blocked(x, y) || (o === player ? carHit(x, y, 6) && !carHit(o.x, o.y, 6) : isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))));
+    if (dx && !hit(o.x + dx, o.y)) { o.x += dx; moved = true; }
+    if (dy && !hit(o.x, o.y + dy)) { o.y += dy; moved = true; }
     if (Math.abs(dx) > Math.abs(dy)) o.dir = dx > 0 ? 1 : 3; else if (dy) o.dir = dy > 0 ? 2 : 0;
     return moved;
   }
@@ -467,6 +468,7 @@
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "w", "a", "s", "d"].includes(k)) e.preventDefault();
     keys[k] = true;
     if ((k === "e" || k === " " || k === "enter") && !e.repeat) act();
+    if (k === "c" && !e.repeat) toggleCar();
     target = null;
   });
   addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
@@ -516,6 +518,7 @@
   }
 
   function act(thing) {
+    if (player.inCar && !thing) { showHint("🚗 Get out of the car first (press C or tap Get out)."); return; }
     thing = thing || nearest();
     if (!thing) return;
     if (thing.place) openPlace(thing.place);
@@ -616,7 +619,7 @@
     for (const it of items) {
       const row = el("div", "shop-item");
       const owned = save.owned[it.id];
-      const using = (it.kind === "shirt" && save.shirt === it.value) || (it.kind === "hat" && save.hat === it.value) || (it.kind === "ride" && save.ride === it.id);
+      const using = (it.kind === "shirt" && save.shirt === it.value) || (it.kind === "hat" && save.hat === it.value) || (it.kind === "ride" && save.ride === it.id) || it.kind === "car";
       row.appendChild(el("span", "shop-icon", it.icon));
       const info = el("span", "shop-info");
       info.appendChild(el("b", "", it.name));
@@ -625,7 +628,7 @@
       let b;
       if (it.soon) { b = el("button", "buy", "Soon"); b.disabled = true; }
       else if (owned && it.kind !== "treat") {
-        b = el("button", "buy owned", using ? "✓ Using" : "Use");
+        b = el("button", "buy owned", it.kind === "car" ? "✓ Yours" : using ? "✓ Using" : "Use");
         b.disabled = using;
         b.addEventListener("click", () => { equip(it); showPlaceMenu(p); });
       } else {
@@ -651,6 +654,7 @@
       puff(player.x, player.y - 30, "spark", 10);
     } else {
       save.owned[it.id] = true; equip(it);
+      if (it.kind === "car") refreshDriveBtn();
       msg = `You bought the ${it.name.toLowerCase()} for ${it.price} coins. You have ${save.coins} coins left.`;
       if (settings.ageIndex >= 2) msg += saveTip();
       starBurst(player.x, player.y - 30);
@@ -889,6 +893,261 @@
     lines.forEach((l, i) => ctx.fillText(l, n.x, by + 24 + i * 18));
   }
 
+  // ---------- Traffic: cars, traffic lights and road safety ----------
+  // Sunny Town drives on the left. Eastbound cars use the top lane, westbound the bottom lane,
+  // southbound the right-hand lane and northbound the left-hand lane.
+  const CAR_L = T * 1.5, CAR_W = T * 0.78;
+  const CAR_COLORS = ["#fa5252", "#4dabf7", "#fcc419", "#51cf66", "#cc5de8", "#ff922b", "#f8f9fa", "#20c997"];
+  const LIGHT_CYCLE = 18;
+  let lightClock = 0;
+  function lightFor(axis) {
+    const t = lightClock % LIGHT_CYCLE;
+    const h = t < 7 ? "green" : t < 9 ? "amber" : "red";
+    const v = t >= 9 && t < 16 ? "green" : t >= 16 ? "amber" : "red";
+    return axis === "h" ? h : v;
+  }
+  const cars = [];
+  function spawnCars() {
+    const perLane = little ? 1 : settings.ageIndex >= 3 ? 3 : 2;
+    let ci = 0;
+    for (const r of ROAD_ROWS) for (const [lane, dir] of [[r, 1], [r + 1, -1]]) for (let i = 0; i < perLane; i++)
+      cars.push({ axis: "h", dir, lane: lane * T + T / 2, pos: ((i + hash(r, lane, 3)) / perLane) * W * T, v: 0, color: CAR_COLORS[ci++ % CAR_COLORS.length], honk: 0, bus: ci % 7 === 0 });
+    for (const c of ROAD_COLS) for (const [lane, dir] of [[c, -1], [c + 1, 1]]) for (let i = 0; i < Math.max(1, perLane - 1); i++)
+      cars.push({ axis: "v", dir, lane: lane * T + T / 2, pos: ((i + hash(c, lane, 4)) / Math.max(1, perLane - 1)) * 36 * T, v: 0, color: CAR_COLORS[ci++ % CAR_COLORS.length], honk: 0 });
+  }
+  const carXY = c => c.axis === "h" ? [c.pos, c.lane] : [c.lane, c.pos];
+  // Where a car must stop for a red light: the near edge of the zebra crossing before each crossroads.
+  function stopLines(c) {
+    const out = [];
+    if (c.axis === "h") for (const col of ROAD_COLS) out.push(c.dir > 0 ? (col - 2) * T - 4 : (col + 4) * T + 4);
+    else for (const row of ROAD_ROWS) { if (c.dir > 0 && row - 2 >= 0) out.push((row - 2) * T - 4); if (c.dir < 0 && row + 3 < 38) out.push((row + 4) * T + 4); }
+    return out;
+  }
+  function inBox(px, py) { // inside a crossroads?
+    for (const r of ROAD_ROWS) for (const c of ROAD_COLS)
+      if (px >= c * T && px < (c + 2) * T && py >= r * T && py < (r + 2) * T) return `${r}:${c}`;
+    return null;
+  }
+
+  function updateCars(dt) {
+    lightClock += dt;
+    const maxV = (little ? 70 : 110) * (settings.level === 3 ? 1.15 : 1);
+    for (const c of cars) {
+      const front = c.pos + c.dir * CAR_L / 2;
+      let limit = Infinity; // distance we may still drive
+      // Red or amber light ahead?
+      const light = lightFor(c.axis);
+      if (light !== "green") for (const s of stopLines(c)) {
+        const d = (s - front) * c.dir;
+        if (d > -2 && d < T * 3 && (light === "red" || d > T * 0.8)) limit = Math.min(limit, d);
+      }
+      // Car ahead in the same lane.
+      for (const o of cars) {
+        if (o === c || o.axis !== c.axis || o.lane !== c.lane) continue;
+        const d = (o.pos - c.pos) * c.dir;
+        if (d > 0 && d < T * 4) limit = Math.min(limit, d - CAR_L - 10);
+      }
+      // People (and your car) in front: always stop. Cars never bump into anyone.
+      const [cx, cy] = carXY(c);
+      for (const who of [player, ...NPCS]) {
+        const along = (c.axis === "h" ? who.x - cx : who.y - cy) * c.dir, across = Math.abs(c.axis === "h" ? who.y - cy : who.x - cx);
+        const width = who === player && player.inCar ? CAR_W : T * 0.75;
+        if (along > 0 && along < CAR_L / 2 + T * 2.2 && across < width) {
+          limit = Math.min(limit, along - CAR_L / 2 - (who === player && player.inCar ? CAR_L / 2 : 14));
+          if (who === player && !player.inCar && c.honk <= 0 && along < CAR_L / 2 + T * 1.6) { c.honk = 4; roadWarning(); }
+        }
+      }
+      c.honk -= dt;
+      const want = limit < T * 0.2 ? 0 : Math.min(maxV, limit * 2.2);
+      c.v += Math.max(-260 * dt, Math.min(120 * dt, want - c.v));
+      if (c.v < 0) c.v = 0;
+      c.pos += c.dir * c.v * dt;
+      // Wrap around the town.
+      if (c.axis === "h") { if (c.pos > W * T + 80) c.pos = -80; if (c.pos < -80) c.pos = W * T + 80; }
+      else { if (c.pos > 37 * T) c.pos = -80; if (c.pos < -80) c.pos = 37 * T; }
+    }
+  }
+
+  function carHit(x, y, r) { // is a point (with radius) touching any traffic car?
+    for (const c of cars) {
+      const [cx, cy] = carXY(c);
+      const hw = (c.axis === "h" ? CAR_L : CAR_W) / 2 + r, hh = (c.axis === "h" ? CAR_W : CAR_L) / 2 + r;
+      if (Math.abs(x - cx) < hw && Math.abs(y - cy) < hh) return true;
+    }
+    return false;
+  }
+
+  // Road safety: friendly warnings, praise for using crossings.
+  let warnT = 0, praiseT = 0, lastCross = null;
+  function roadWarning() {
+    if (warnT > 0) return;
+    warnT = 5; TownAudio.play("horn");
+    const onCross = at(Math.floor(player.x / T), Math.floor(player.y / T)) === CROSS;
+    showHint(onCross ? "🚗 Beep! The cars are stopping for you. Cross quickly and safely." : "🚸 Beep! Roads are for cars. Cross at the zebra stripes and look both ways!", 3500);
+    if (!onCross) say("Beep! Cross at the zebra crossing, and look both ways.");
+  }
+  function roadSafety(dt) {
+    warnT -= dt; praiseT -= dt;
+    if (player.inCar) return;
+    const v = at(Math.floor(player.x / T), Math.floor(player.y / T));
+    if (v === CROSS && !lastCross) lastCross = { x: player.x, y: player.y };
+    if (v !== CROSS && v !== ROAD && lastCross) {
+      if (Math.hypot(player.x - lastCross.x, player.y - lastCross.y) > T * 1.5) {
+        save.safeCross = (save.safeCross || 0) + 1;
+        if (save.safeCross === 1) { save.stars++; showHint("⭐ Safe crossing! You used the zebra crossing. +1 Town Star"); starBurst(player.x, player.y - 30); updateHud(); storeSave(); }
+        else if (praiseT <= 0) { praiseT = 20; showHint("👍 Safe crossing!"); TownAudio.play("pop"); }
+      }
+      lastCross = null;
+    }
+    if (v !== CROSS && v !== ROAD) lastCross = null;
+  }
+
+  // ---------- Your own car ----------
+  const isDrivable = v => v === ROAD || v === CROSS;
+  function canDrive(x, y) {
+    for (const [ox, oy] of [[0, 0], [-14, -14], [14, -14], [-14, 14], [14, 14]])
+      if (!isDrivable(at(Math.floor((x + ox) / T), Math.floor((y + oy) / T)))) return false;
+    return !carHit(x, y, 6);
+  }
+  const driveBtn = document.getElementById("drive");
+  function refreshDriveBtn() {
+    const has = save.owned && save.owned["ride-car"];
+    driveBtn.classList.toggle("hidden", !has);
+    driveBtn.textContent = player.inCar ? "🚶 Get out" : "🚗 Drive";
+  }
+  function toggleCar() {
+    if (!(save.owned && save.owned["ride-car"])) return;
+    if (player.inCar) {
+      // Step out onto the nearest pavement or grass.
+      let best = null, bd = Infinity;
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+        const tx = Math.floor(player.x / T) + i, ty = Math.floor(player.y / T) + j, v = at(tx, ty);
+        if (isDrivable(v) || SOLID.has(v) || v === DOOR) continue;
+        const px = tx * T + T / 2, py = ty * T + T / 2, d = Math.hypot(px - player.x, py - player.y);
+        if (d < bd) { bd = d; best = [px, py]; }
+      }
+      if (!best) { showHint("Drive to the side of the road first, then get out."); return; }
+      player.inCar = false; [player.x, player.y] = best; TownAudio.play("doorOut");
+      showHint("🅿️ You parked your car. Tap 🚗 Drive any time next to a road.");
+    } else {
+      let best = null, bd = T * 3;
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+        const tx = Math.floor(player.x / T) + i, ty = Math.floor(player.y / T) + j;
+        if (!isDrivable(at(tx, ty)) || inBox(tx * T + T / 2, ty * T + T / 2)) continue;
+        const px = tx * T + T / 2, py = ty * T + T / 2, d = Math.hypot(px - player.x, py - player.y);
+        if (d < bd && canDrive(px, py)) { bd = d; best = [px, py, ROAD_ROWS.some(r => ty === r || ty === r + 1) ? "h" : "v"]; }
+      }
+      if (!best) { showHint("🚗 Walk next to a road to get in your car."); return; }
+      player.inCar = true; player.x = best[0]; player.y = best[1];
+      player.angle = best[2] === "h" ? 0 : Math.PI / 2; player.carV = 0;
+      TownAudio.play("door"); TownAudio.play("horn");
+      showHint(settings.ageIndex <= 1 ? "🚦 Stop at red lights. Go on green!" : "🚦 Drive on the left, stop at red lights and give way at zebra crossings.", 4000);
+    }
+    target = null;
+    refreshDriveBtn(); storeSave();
+  }
+  driveBtn.addEventListener("click", toggleCar);
+
+  let boxKey = null, waitedAt = null, stillT = 0, redPenaltyT = 0;
+  function drive(dt, dx, dy) {
+    const len = Math.hypot(dx, dy);
+    const maxV = (little ? 190 : 240) * (settings.level === 1 ? 0.9 : 1);
+    player.carV = player.carV || 0;
+    if (len > 0.1) {
+      const want = Math.atan2(dy, dx);
+      let da = want - player.angle; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+      player.angle += Math.max(-7 * dt, Math.min(7 * dt, da));
+      player.carV = Math.min(maxV * Math.min(1, len), player.carV + 300 * dt);
+    } else player.carV = Math.max(0, player.carV - 420 * dt);
+    const vx = Math.cos(player.angle) * player.carV * dt, vy = Math.sin(player.angle) * player.carV * dt;
+    let moved = false;
+    if (vx && canDrive(player.x + vx, player.y)) { player.x += vx; moved = true; }
+    if (vy && canDrive(player.x, player.y + vy)) { player.y += vy; moved = true; }
+    if (!moved && player.carV > 60) { TownAudio.play("bump"); player.carV = 0; }
+    player.moving = moved && player.carV > 5;
+    engineHum(player.carV / maxV);
+    redPenaltyT -= dt;
+
+    // Traffic light lessons.
+    const key = inBox(player.x, player.y);
+    const axis = Math.abs(Math.cos(player.angle)) > Math.abs(Math.sin(player.angle)) ? "h" : "v";
+    if (!player.moving) {
+      stillT += dt;
+      if (stillT > 0.8) for (const r of ROAD_ROWS) for (const c of ROAD_COLS) {
+        const cx = (c + 1) * T, cy = (r + 1) * T;
+        if (Math.hypot(player.x - cx, player.y - cy) < T * 6 && lightFor(axis) === "red") waitedAt = `${r}:${c}`;
+      }
+    } else stillT = 0;
+    if (key && key !== boxKey) {
+      const light = lightFor(axis);
+      if (light === "red" && redPenaltyT <= 0) {
+        redPenaltyT = 6; TownAudio.play("wrong");
+        showHint("🔴 Oops, that was a red light! Red means STOP. Wait for green next time.", 4000);
+        say("Red means stop. Wait for the green light.");
+      } else if (light === "green" && waitedAt === key) {
+        save.coins += 2; save.safeDrive = (save.safeDrive || 0) + 1;
+        TownAudio.play("coin"); puff(player.x, player.y - 20, "spark", 12);
+        if (save.safeDrive === 1) { save.stars++; showHint("⭐ Super safe driving! You waited for green. +1 Town Star, +2 coins"); }
+        else showHint("🟢 You waited for green. Safe driving! +2 coins");
+        updateHud(); storeSave();
+      }
+      waitedAt = null;
+    }
+    boxKey = key;
+  }
+  function engineHum(k) { if (window.TownAudio.engine) window.TownAudio.engine(player.inCar ? k : -1); }
+
+  function drawCarShape(x, y, angle, color, opts = {}) {
+    const L = opts.bus ? CAR_L * 1.35 : CAR_L, Wd = CAR_W;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+    ctx.fillStyle = "rgba(0,0,0,.25)"; roundRect(ctx, -L / 2 + 4, -Wd / 2 + 5, L, Wd, 9); ctx.fill();
+    const g = ctx.createLinearGradient(0, -Wd / 2, 0, Wd / 2); g.addColorStop(0, shade(color, 0.12)); g.addColorStop(1, shade(color, -0.15));
+    ctx.fillStyle = g; roundRect(ctx, -L / 2, -Wd / 2, L, Wd, 9); ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1.5; ctx.stroke();
+    // Windows: front screen, roof, back screen.
+    ctx.fillStyle = "#1c2a3a";
+    roundRect(ctx, L / 2 - 20, -Wd / 2 + 5, 10, Wd - 10, 3); ctx.fill();
+    roundRect(ctx, -L / 2 + 8, -Wd / 2 + 6, 8, Wd - 12, 3); ctx.fill();
+    ctx.fillStyle = shade(color, 0.2); roundRect(ctx, -L / 2 + 18, -Wd / 2 + 5, L - 40, Wd - 10, 4); ctx.fill();
+    if (opts.bus) { ctx.fillStyle = "#a5d8ff"; for (let i = 0; i < 4; i++) ctx.fillRect(-L / 2 + 20 + i * 11, -Wd / 2 + 1, 8, 3), ctx.fillRect(-L / 2 + 20 + i * 11, Wd / 2 - 4, 8, 3); }
+    ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(L / 2 - 18, -Wd / 2 + 7, 3, Wd - 14);
+    // Lights.
+    ctx.fillStyle = "#fff9db"; ctx.fillRect(L / 2 - 3, -Wd / 2 + 3, 3, 6); ctx.fillRect(L / 2 - 3, Wd / 2 - 9, 3, 6);
+    ctx.fillStyle = opts.braking ? "#ff0000" : "#c92a2a"; ctx.fillRect(-L / 2, -Wd / 2 + 3, 3, 6); ctx.fillRect(-L / 2, Wd / 2 - 9, 3, 6);
+    if (opts.driver) { ctx.fillStyle = player.skin; ctx.beginPath(); ctx.arc(-2, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = player.hat || player.hair; ctx.beginPath(); ctx.arc(-4, 0, 6, Math.PI / 2, Math.PI * 1.5); ctx.fill(); }
+    ctx.restore();
+    if (opts.night > 0) { // headlight beams
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.translate(x, y); ctx.rotate(angle);
+      const gr = ctx.createLinearGradient(L / 2, 0, L / 2 + 90, 0); gr.addColorStop(0, `rgba(255,240,180,${opts.night * 0.7})`); gr.addColorStop(1, "rgba(255,240,180,0)");
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(L / 2, -Wd / 2 + 4); ctx.lineTo(L / 2 + 90, -Wd); ctx.lineTo(L / 2 + 90, Wd); ctx.lineTo(L / 2, Wd / 2 - 4); ctx.fill();
+      ctx.restore();
+    }
+  }
+  function carAngle(c) { return c.axis === "h" ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2); }
+
+  function drawTrafficLights() {
+    for (const r of ROAD_ROWS) for (const c of ROAD_COLS) {
+      // One light beside each way into the crossroads, on the kerb.
+      const spots = [
+        ["h", (c - 2) * T - 6, r * T - 6], ["h", (c + 4) * T + 6, (r + 2) * T + 6],
+        ["v", (c + 2) * T + 6, (r - 2) * T - 6], ["v", c * T - 6, (r + 4) * T + 6],
+      ];
+      for (const [axis, x, y] of spots) {
+        if (x < camX - 40 || x > camX + innerWidth / scale + 40 || y < camY - 60 || y > camY + innerHeight / scale + 40) continue;
+        if (axis === "v" && r === 36 && y > 38 * T) continue;
+        const s = lightFor(axis);
+        ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x + 3, y + 3, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#495057"; ctx.fillRect(x - 1.5, y - 22, 3, 24);
+        ctx.fillStyle = "#212529"; roundRect(ctx, x - 6, y - 48, 12, 30, 4); ctx.fill();
+        [["red", "#fa5252"], ["amber", "#fcc419"], ["green", "#51cf66"]].forEach(([n, col], i) => {
+          ctx.fillStyle = s === n ? col : "#343a40";
+          ctx.beginPath(); ctx.arc(x, y - 43 + i * 10, 3.6, 0, Math.PI * 2); ctx.fill();
+          if (s === n) { ctx.fillStyle = col + "55"; ctx.beginPath(); ctx.arc(x, y - 43 + i * 10, 7, 0, Math.PI * 2); ctx.fill(); }
+        });
+      }
+    }
+  }
+
   // ---------- Main loop ----------
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -915,7 +1174,11 @@
       else { dx = tx / d; dy = ty / d; }
     }
     const len = Math.hypot(dx, dy);
-    if (len > 0.1) {
+    updateCars(dt);
+    roadSafety(dt);
+    if (player.inCar) { drive(dt, dx, dy); if (target && Math.hypot(target.x - player.x, target.y - player.y) < 20) target = null; }
+    else if (len > 0.1) {
+      engineHum(-1);
       const k = Math.min(1, len) / len;
       const moved = moveBy(player, dx * k * speed, dy * k * speed);
       player.moving = moved;
@@ -967,7 +1230,7 @@
     save.minutes += dt * 2; // one game minute every half second
     if (save.minutes >= 1440) { save.minutes -= 1440; save.day++; }
 
-    const near = nearest();
+    const near = player.inCar ? null : nearest();
     const actBtn = document.getElementById("act");
     actBtn.classList.toggle("ready", !!near);
     const press = touchMode ? "Tap ✋" : "Press E";
@@ -1103,10 +1366,21 @@
     }
 
     // People, cars and trees, drawn top to bottom so nearer things overlap.
-    const things = [...NPCS, player];
+    const things = [...NPCS, ...cars];
+    if (!player.inCar) things.push(player);
+    else things.push({ isPlayerCar: true, y: player.y });
     for (const t of treeList) if (t.x > camX - 40 && t.x < camX + vw + 40 && t.y > camY - 10 && t.y < camY + vh + 80) things.push(t);
-    things.sort((a, b) => a.y - b.y);
-    for (const t of things) { if (t.kind) drawTree(t, now); else drawPerson(t, now); }
+    things.sort((a, b) => (a.axis ? carXY(a)[1] : a.y) - (b.axis ? carXY(b)[1] : b.y));
+    const nightK = nightAlpha() / 0.55;
+    for (const t of things) {
+      if (t.kind) drawTree(t, now);
+      else if (t.axis) { const [x, y] = carXY(t); if (x > camX - 80 && x < camX + vw + 80 && y > camY - 80 && y < camY + vh + 80) {
+        ctx.globalAlpha = t.axis === "v" && t.pos > 35.5 * T ? Math.max(0, (37 * T - t.pos) / (1.5 * T)) : 1;
+        drawCarShape(x, y, carAngle(t), t.color, { braking: t.v < 20, night: nightK, bus: t.bus }); ctx.globalAlpha = 1; } }
+      else if (t.isPlayerCar) drawCarShape(player.x, player.y, player.angle, "#ff6b6b", { driver: true, night: nightK, braking: player.carV < 5 });
+      else drawPerson(t, now);
+    }
+    drawTrafficLights();
 
     if (target) {
       ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 3;
@@ -1177,9 +1451,11 @@
   applyLook();
   buildMap();
   renderMap();
+  spawnCars();
+  refreshDriveBtn();
   makeFlies();
   resize();
   updateHud();
   requestAnimationFrame(frame);
-  window.SunnyTown = { player, save, PLACES, at, T }; // handy for testing
+  window.SunnyTown = { player, save, PLACES, at, T, cars, toggleCar, lightFor }; // handy for testing
 })();

@@ -92,3 +92,8 @@
 .job-fb { min-height: 1.4em; font-weight: bold; margin: 6px 0 0 !important; }
 .job-fb.good { color: #2b8a3e !important; } .job-fb.bad { color: #c92a2a !important; }
 .job-pay { font-size: 2.6rem; font-weight: bold; color: #e67700; }
+.drive-btn {
+  position: fixed; right: 16px; bottom: 140px; z-index: 6; border: none; border-radius: 999px; padding: 10px 16px;
+  font-weight: bold; font-size: 1rem; background: #ff6b6b; color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.35); cursor: pointer;
+}
+body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
