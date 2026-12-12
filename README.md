@@ -8,6 +8,14 @@ Free learning games for ages 3 to 14, built with plain HTML, CSS and JavaScript.
 - Logic Grid: pattern and sequence puzzles
 - Science Quiz Dash: quick science questions
 
+## Open World: Sunny Town
+
+`world/sunny-town/` is a kid-safe open-world town seen from above (no violence or crime). Walk, ride or drive around, take jobs that teach maths, science and safety, earn coins, shop, save in the bank, adopt a pet, decorate your home and finish quests for Town Stars.
+
+- `town.js`: map, drawing, movement, traffic, bank, pets, quests. `jobs.js`: job questions per age and level, shop items. `town-audio.js`: all sound effects (Web Audio, no files).
+- Controls: arrows or WASD, E or Space to go in or talk, C to drive. On phones: joystick, tap to walk, ✋ button.
+- Progress is saved per nickname under `town:<nickname>`. Town Stars go to the local leaderboard (`lb:sunny-town_<age>_<level>`).
+
 ## Run locally
 Open `index.html` in a browser, or run `python3 -m http.server` in this folder and visit http://localhost:8000.
 

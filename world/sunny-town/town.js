@@ -570,6 +570,7 @@
     }
     placeEl.classList.remove("hidden");
     TownAudio.play("door");
+    questEnterPlace(p);
     showPlaceMenu(p, true);
     storeSave();
   }
@@ -586,6 +587,7 @@
 
     if (p.id === "home") homeUI(box, textEl);
     else if (p.id === "bank") bankUI(box);
+    else if (p.id === "townhall") questsUI(box);
     else if ((job || shop) && !isOpen()) {
       const s = el("p", "closed-note");
       s.innerHTML = `<b>🌙 Closed for the night.</b> Shops and jobs open from 7 am to 8 pm. Go home and sleep, then come back in the morning!`;
@@ -646,7 +648,7 @@
     let msg;
     if (it.kind === "petfood") {
       if (!save.pet) { save.coins += it.price; msg = "You don't have a pet yet. Adopt one first!"; }
-      else { save.pet.food = Math.min(100, (save.pet.food ?? 100) + 50); pet.hearts = 1.6; TownAudio.play(PET_SOUND[save.pet.type]); msg = `${save.pet.name} munches the food happily! Pets need food and water every day.`; }
+      else { save.pet.food = Math.min(100, (save.pet.food ?? 100) + 50); pet.hearts = 1.6; TownAudio.play(PET_SOUND[save.pet.type]); msg = `${save.pet.name} munches the food happily! Pets need food and water every day.`; save.fedPet = true; }
     } else if (it.kind === "treat") {
       msg = `Yum! You bought a ${it.name.toLowerCase()} for ${it.price} coins. You have ${save.coins} left.`;
       puff(player.x, player.y - 30, "spark", 10);
@@ -783,7 +785,7 @@
     const icon = h >= 6 && h < 19 ? "☀️" : "🌙";
     return `${icon} ${h % 12 || 12}:${mm} ${h < 12 ? "am" : "pm"}`;
   }
-  function updateHud() { coinsEl.textContent = save.coins; starsEl.textContent = save.stars; clockEl.textContent = clockText(); }
+  function updateHud() { coinsEl.textContent = save.coins; starsEl.textContent = save.stars; clockEl.textContent = clockText(); writeBoard(); }
 
   // ---------- Minimap ----------
   const mini = document.getElementById("minimap"), mg = mini.getContext("2d");
@@ -845,6 +847,7 @@
       ctx.fillStyle = "rgba(255,120,120,.45)"; ctx.beginPath(); ctx.arc(x - 6 + ex, y - 14 + bob, 2, 0, Math.PI * 2); ctx.arc(x + 6 + ex, y - 14 + bob, 2, 0, Math.PI * 2); ctx.fill();
       if (o.dir === 2) { ctx.strokeStyle = "#7a2e2e"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y - 15 + bob, 2.5, 0.2, Math.PI - 0.2); ctx.stroke(); }
     }
+    if (o === player && save.bread === 1) { ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#000"; ctx.fillText("🥖", x + 14, y - 4 + bob); }
     if (o === player) { // a little arrow so kids always find themselves
       const ay = y - 44 + Math.sin(performance.now() / 250) * 3;
       ctx.fillStyle = "#ffd43b"; ctx.strokeStyle = "#e67700"; ctx.lineWidth = 2;
@@ -1004,12 +1007,12 @@
     const hungry = save.pet.food < 30;
     showHint(hungry ? `${PET_ICON[save.pet.type]} Your pet is hungry! Buy pet food at the Pet Shop.` : `${PET_ICON[save.pet.type]} ${save.pet.name} loves you! ❤️`);
   }
-  function drawPet(now) {
-    if (!save.pet || player.inCar) return;
-    const t = save.pet.type, x = pet.x, hopY = pet.hop > 0 ? -Math.sin(pet.hop / 0.6 * Math.PI) * 14 : (t === "bunny" && pet.moving ? -Math.abs(Math.sin(pet.step * 0.7)) * 8 : 0), y = pet.y + hopY;
+  function drawPet(now) { if (save.pet && !player.inCar) drawAnimal(pet, save.pet.type, save.pet.food < 30, now); }
+  function drawAnimal(pet, t, hungry, now, col0) {
+    const x = pet.x, hopY = pet.hop > 0 ? -Math.sin(pet.hop / 0.6 * Math.PI) * 14 : (t === "bunny" && pet.moving ? -Math.abs(Math.sin(pet.step * 0.7)) * 8 : 0), y = pet.y + hopY;
     if (t === "dog") { drawPerson({ ...pet, y, dog: true }); }
     else {
-      const s = pet.dir === 3 ? -1 : 1, col = t === "cat" ? "#868e96" : "#f8f9fa", dark = t === "cat" ? "#495057" : "#ffc9c9";
+      const s = pet.dir === 3 ? -1 : 1, col = col0 || (t === "cat" ? "#868e96" : "#f8f9fa"), dark = t === "cat" ? "#495057" : "#ffc9c9";
       ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(x, pet.y + 10, 10, 4, 0, 0, Math.PI * 2); ctx.fill();
       if (t === "cat") { ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 9 * s, y + 2); ctx.quadraticCurveTo(x - 18 * s, y - 2, x - 15 * s, y - 12 + Math.sin(now / 300) * 2); ctx.stroke(); }
       else { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x - 10 * s, y + 1, 4, 0, Math.PI * 2); ctx.fill(); }
@@ -1022,10 +1025,10 @@
       ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(hx + 2.5 * s, y - 6, 1.4, 0, Math.PI * 2); ctx.arc(hx - 1.5 * s, y - 6, 1.4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#f783ac"; ctx.beginPath(); ctx.arc(hx + 4 * s, y - 3, 1.3, 0, Math.PI * 2); ctx.fill();
     }
-    if (pet.hearts > 0) { ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.globalAlpha = Math.min(1, pet.hearts); ctx.fillText("❤️", x, y - 28 - (1.6 - pet.hearts) * 16); ctx.globalAlpha = 1; }
-    else if (save.pet.food < 30) {
+    if (pet.hearts > 0) { ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#000"; ctx.globalAlpha = Math.min(1, pet.hearts); ctx.fillText("❤️", x, y - 28 - (1.6 - pet.hearts) * 16); ctx.globalAlpha = 1; }
+    else if (hungry) {
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x + 12, y - 30, 11, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(x + 4, y - 17, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.font = "13px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("🦴", x + 12, y - 30); ctx.textBaseline = "alphabetic";
+      ctx.font = "13px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#000"; ctx.fillText("🦴", x + 12, y - 30); ctx.textBaseline = "alphabetic";
     }
   }
   function repaintHome(color) {
@@ -1035,6 +1038,138 @@
     for (let y = home.y - 1; y <= home.y + home.h; y++) for (let x = home.x - 1; x <= home.x + home.w; x++) { const v = at(x, y); drawTile(g, x, y, v === BUILD || v === DOOR ? G : v); }
     drawBuilding(g, home);
     miniBase = null;
+  }
+
+
+  // ---------- Quests ----------
+  const LITTER = [[14, 13, "🥤", "Plastic bottle goes in the recycling bin ♻️"], [25, 18, "🍌", "Banana peel goes in the compost 🍂. It turns into soil!"],
+    [19, 20.4, "🥫", "Tin can goes in the recycling bin ♻️"], [5, 41, "📰", "Old newspaper can be recycled into new paper ♻️"],
+    [13, 42, "🥤", "Plastic in the sea can hurt turtles and fish 🐢"], [27, 40.6, "🍎", "Apple core goes in the compost 🍂"],
+    [38, 41.6, "🥫", "Recycling one can saves enough energy to run a TV for 3 hours!"], [50, 42, "📦", "Cardboard boxes can be recycled ♻️"],
+    [61, 41, "🧃", "Juice cartons can often be recycled ♻️"]].slice(0, little ? 5 : 9);
+  const catPos = little ? [24, 41] : [60, 41.5];
+  function fixQuestSpots() { // move litter off trees or water so it can always be reached
+    for (const l of LITTER) {
+      if (!SOLID.has(at(Math.floor(l[0]), Math.floor(l[1])))) continue;
+      outer: for (let r = 1; r < 4; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+        const v = at(Math.floor(l[0]) + i, Math.floor(l[1]) + j);
+        if (!SOLID.has(v) && !isRoad(v) && v !== DOOR) { l[0] = Math.floor(l[0]) + i; l[1] = Math.floor(l[1]) + j; break outer; }
+      }
+    }
+  }
+  const lostCat = { x: catPos[0] * T + 20, y: catPos[1] * T + 20, dir: 3, step: 0, moving: false, hop: 0, hearts: 0 };
+  const QUESTS = [
+    { id: "friends", icon: "👋", title: "Make friends", desc: "Say hello to people around town.", goal: little ? 3 : 5, progress: () => Object.keys(save.met || {}).length, reward: 8 },
+    { id: "explore", icon: "🗺️", title: "Explorer", desc: "Go inside different places.", goal: little ? 5 : 10, progress: () => Object.keys(save.visited || {}).length, reward: 10 },
+    { id: "litter", icon: "🧹", title: "Clean-up crew", desc: "Pick up litter in Rainbow Park and on Sunny Beach.", goal: LITTER.length, progress: () => (save.litter || []).length, reward: 12 },
+    { id: "cat", icon: "🐈", title: "Lost kitten", desc: "Grandma Rosa's kitten Mittens is lost! Find her and walk her back to Grandma Rosa's house.", goal: 2, progress: () => save.cat || 0, reward: 15, steps: ["Find Mittens", "Take her home"] },
+    { id: "bread", icon: "🥖", title: "Bread delivery", desc: "Pick up a loaf at the Bakery and take it to Mr Kim's house.", goal: 2, progress: () => save.bread || 0, reward: 10, steps: ["Go to the Bakery", "Deliver to Mr Kim"] },
+    { id: "worker", icon: "💼", title: "Hard worker", desc: "Finish job shifts anywhere in town.", goal: 3, progress: () => Object.values(save.jobs || {}).reduce((a, b) => a + b, 0), reward: 10 },
+    { id: "cross", icon: "🚸", title: "Road safety star", desc: "Cross roads using the zebra crossings.", goal: 3, progress: () => save.safeCross || 0, reward: 8 },
+    { id: "saver", icon: "🏦", title: "Super saver", desc: "Put coins in your bank savings.", goal: little ? 15 : 50, progress: () => save.bank || 0, reward: 10 },
+    { id: "pet", icon: "🐾", title: "Pet carer", desc: "Adopt a pet and feed it at the Pet Shop.", goal: 1, progress: () => save.fedPet ? 1 : 0, reward: 8 },
+    { id: "home", icon: "🛋️", title: "Home sweet home", desc: "Buy furniture for your room.", goal: 3, progress: () => window.TownJobs.SHOPS.home.filter(i => i.kind === "furniture" && (save.owned || {})[i.id]).length, reward: 10 },
+  ];
+  let questT = 0;
+  function updateQuests(dt) {
+    // Litter: walk over it to pick it up.
+    if (!player.inCar) LITTER.forEach(([lx, ly, icon, fact], i) => {
+      if ((save.litter || []).includes(i)) return;
+      if (Math.hypot(player.x - (lx * T + 20), player.y - (ly * T + 20)) < 26) {
+        (save.litter = save.litter || []).push(i);
+        TownAudio.play("pop"); puff(lx * T + 20, ly * T + 10, "spark", 8);
+        showHint(`${icon} ${fact} (${save.litter.length}/${LITTER.length})`, 3800);
+        storeSave();
+      }
+    });
+    // Lost kitten.
+    if (!save.cat && !player.inCar && Math.hypot(player.x - lostCat.x, player.y - lostCat.y) < T * 1.2) {
+      save.cat = 1; lostCat.hearts = 1.6; TownAudio.play("meow");
+      showHint("🐈 You found Mittens! She will follow you. Take her to Grandma Rosa's house.", 4500);
+      say("You found Mittens! Take her home to Grandma Rosa's house.");
+      storeSave();
+    }
+    if (save.cat === 1) { // follow behind you (and your pet)
+      const tx = player.x - 40, ty = player.y + 10, dx = tx - lostCat.x, dy = ty - lostCat.y, d = Math.hypot(dx, dy);
+      if (d > T * 8 || player.inCar) { lostCat.x = tx; lostCat.y = ty; }
+      else if (d > 16) { const sp = Math.min(d * 3.5, 300) * dt; lostCat.x += dx / d * sp; lostCat.y += dy / d * sp; lostCat.moving = true; lostCat.step += dt * 14; lostCat.dir = dx > 0 ? 1 : 3; }
+      else lostCat.moving = false;
+    }
+    lostCat.hearts = Math.max(0, lostCat.hearts - dt);
+    questT -= dt;
+    if (questT > 0) return;
+    questT = 0.5;
+    if (!save.questsDone) save.questsDone = {};
+    for (const q of QUESTS) {
+      if (save.questsDone[q.id] || q.progress() < q.goal) continue;
+      save.questsDone[q.id] = true;
+      save.coins += q.reward; save.stars += 2;
+      updateHud(); storeSave();
+      showHint(`🏆 Quest complete: ${q.title}! +${q.reward} coins, +2 Town Stars`, 4500);
+      TownAudio.play("star"); window.BrainSound && window.BrainSound.play("levelup");
+      window.BrainConfetti && window.BrainConfetti.big();
+      say(`Quest complete! ${q.title}.`);
+      break;
+    }
+  }
+  function questEnterPlace(p) {
+    if (p.id === "bakery" && !save.bread) { save.bread = 1; showHint("🥖 Baker Lily gives you a fresh loaf for Mr Kim. Take it to his house!", 4500); }
+    else if (p.id === "kim" && save.bread === 1) { save.bread = 2; showHint("🥖 Mr Kim says thank you for the bread!", 4000); }
+    if (p.id === "rosa" && save.cat === 1) { save.cat = 2; showHint("🐈 Grandma Rosa hugs Mittens. Thank you for bringing her home!", 4500); TownAudio.play("meow"); }
+  }
+  function questsUI(box) {
+    const list = el("div", "quests");
+    for (const q of QUESTS) {
+      const done = (save.questsDone || {})[q.id], prog = Math.min(q.goal, q.progress());
+      const row = el("div", "quest" + (done ? " done" : ""));
+      row.appendChild(el("span", "q-icon", done ? "✅" : q.icon));
+      const info = el("div", "q-info");
+      info.appendChild(el("b", "", q.title));
+      info.appendChild(el("small", "", q.steps ? (done ? "Done!" : `${q.desc} Next: ${q.steps[prog] || "Done"}`) : q.desc));
+      if (!done) { const bar = el("div", "goal-bar"); const fill = el("div"); fill.style.width = `${prog / q.goal * 100}%`; bar.appendChild(fill); info.appendChild(bar); info.appendChild(el("small", "", `${prog} / ${q.goal} · reward 🪙 ${q.reward} + ⭐⭐`)); }
+      row.appendChild(info);
+      list.appendChild(row);
+    }
+    box.appendChild(list);
+  }
+  function openQuests() {
+    currentPlace = null; target = null;
+    for (const k in keys) keys[k] = false;
+    document.getElementById("place-title").textContent = "📜 Quests";
+    const done = Object.keys(save.questsDone || {}).length;
+    document.getElementById("place-text").textContent = `You have finished ${done} of ${QUESTS.length} quests. Each one gives coins and 2 Town Stars.`;
+    const box = document.getElementById("place-actions"); box.innerHTML = "";
+    questsUI(box);
+    document.getElementById("place-close").classList.remove("hidden");
+    placeEl.classList.remove("hidden");
+    TownAudio.play("pop");
+    document.getElementById("place-close").focus();
+  }
+  document.getElementById("quests-btn").addEventListener("click", openQuests);
+  function drawQuestThings(now) {
+    LITTER.forEach(([lx, ly, icon], i) => {
+      if ((save.litter || []).includes(i)) return;
+      const x = lx * T + 20, y = ly * T + 20;
+      ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y + 8, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "20px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#000"; ctx.fillText(icon, x, y + Math.sin(now / 400 + i) * 1.5);
+      ctx.textBaseline = "alphabetic";
+    });
+  }
+
+  // ---------- Leaderboard: your Town Stars, saved on this device ----------
+  let boardStars = -1;
+  function writeBoard() {
+    if (!nick || save.stars === boardStars) return;
+    boardStars = save.stars;
+    const key = `lb:sunny-town_${settings.age}_${settings.level}`;
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || "[]").filter(e => e.nickname.toLowerCase() !== nick.toLowerCase());
+      list.push({ nickname: nick, score: save.stars, t: Date.now() });
+      list.sort((a, b) => b.score - a.score || a.t - b.t);
+      localStorage.setItem(key, JSON.stringify(list.slice(0, 10)));
+      const best = Number(localStorage.getItem("best:sunny-town") || 0);
+      if (save.stars > best) localStorage.setItem("best:sunny-town", save.stars);
+    } catch {}
   }
 
   // ---------- Traffic: cars, traffic lights and road safety ----------
@@ -1374,6 +1509,7 @@
     save.minutes += dt * 2; // one game minute every half second
     if (save.minutes >= 1440) { save.minutes -= 1440; const lines = newDay(); if (lines.length) showHint(lines[0], 5000); }
     updatePet(dt);
+    updateQuests(dt);
 
     const near = player.inCar ? null : nearest();
     const actBtn = document.getElementById("act");
@@ -1487,6 +1623,7 @@
       ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(camX, foam, vw, 4);
     }
     drawParts("ground");
+    drawQuestThings(now);
 
     // Butterflies over flowers.
     for (const f of flies) {
@@ -1513,8 +1650,9 @@
     // People, cars and trees, drawn top to bottom so nearer things overlap.
     const things = [...NPCS, ...cars];
     if (!player.inCar) things.push(player);
-    if (save.pet && !player.inCar) things.push({ isPet: true, y: pet.y });
     else things.push({ isPlayerCar: true, y: player.y });
+    if (save.pet && !player.inCar) things.push({ isPet: true, y: pet.y });
+    if (save.cat !== 2 && !(save.cat === 1 && player.inCar)) things.push({ isCat: true, y: lostCat.y });
     for (const t of treeList) if (t.x > camX - 40 && t.x < camX + vw + 40 && t.y > camY - 10 && t.y < camY + vh + 80) things.push(t);
     things.sort((a, b) => (a.axis ? carXY(a)[1] : a.y) - (b.axis ? carXY(b)[1] : b.y));
     const nightK = nightAlpha() / 0.55;
@@ -1524,6 +1662,7 @@
         ctx.globalAlpha = t.axis === "v" && t.pos > 35.5 * T ? Math.max(0, (37 * T - t.pos) / (1.5 * T)) : 1;
         drawCarShape(x, y, carAngle(t), t.color, { braking: t.v < 20, night: nightK, bus: t.bus }); ctx.globalAlpha = 1; } }
       else if (t.isPet) drawPet(now);
+      else if (t.isCat) drawAnimal(lostCat, "cat", false, now, "#ffa94d");
       else if (t.isPlayerCar) drawCarShape(player.x, player.y, player.angle, "#ff6b6b", { driver: true, night: nightK, braking: player.carV < 5 });
       else drawPerson(t, now);
     }
@@ -1599,6 +1738,7 @@
   buildMap();
   renderMap();
   spawnCars();
+  fixQuestSpots();
   refreshDriveBtn();
   if (save.paint) repaintHome(save.paint);
   petPlace();

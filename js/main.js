@@ -83,3 +83,6 @@ function renderSettings() {
 
 renderSettings();
 renderGames();
+
+const townBest = localStorage.getItem("best:sunny-town");
+if (townBest) { const b = document.getElementById("town-best"); b.hidden = false; b.textContent = `⭐ Your Town Stars: ${townBest}`; }
