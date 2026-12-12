@@ -16,3 +16,7 @@ Create `games/<id>/index.html` and add an entry to `GAMES` in `js/main.js`.
 
 ## Safety
 Players use a nickname only. No real names, emails or logins are collected.
+
+## Leaderboard
+Top 10 per game, stored in Firebase Firestore. See `FIREBASE_SETUP.md` to connect it.
+Until then, scores are kept on each device. Security rules live in `firestore.rules`.

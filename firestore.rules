@@ -1,0 +1,40 @@
+rules_version = '2';
+
+// BrainArcade leaderboard rules.
+// Anyone can read the top scores. Anyone can add a score, but only with a safe nickname,
+// a realistic score for that game, and the server's own timestamp. Nobody can edit or delete.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function maxScore(game) {
+      return {
+        'maths-sprint': 1500,
+        'word-builder': 1000,
+        'logic-grid': 1600,
+        'science-dash': 200
+      }[game];
+    }
+
+    match /leaderboards/{game}/scores/{scoreId} {
+      allow read: if game in ['maths-sprint', 'word-builder', 'logic-grid', 'science-dash'];
+
+      allow create: if game in ['maths-sprint', 'word-builder', 'logic-grid', 'science-dash']
+        && request.resource.data.keys().hasOnly(['nickname', 'score', 'createdAt'])
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() >= 2
+        && request.resource.data.nickname.size() <= 16
+        && request.resource.data.nickname.matches('^[A-Za-z0-9_ ]+$')
+        && request.resource.data.score is int
+        && request.resource.data.score > 0
+        && request.resource.data.score <= maxScore(game)
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // Everything else is locked.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

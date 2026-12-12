@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leaderboards · BrainArcade</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="lb-page">
+    <a class="back" href="index.html">← All games</a>
+    <header class="hero" style="padding-top:20px">
+      <h1>🏆 Leaderboards</h1>
+      <p class="tagline">The top 10 players in every game.</p>
+    </header>
+    <div class="tabs" id="tabs"></div>
+    <div class="panel">
+      <div class="lb">
+        <h3 id="title"></h3>
+        <p class="note" id="note"></p>
+        <div id="list"></div>
+      </div>
+    </div>
+  </div>
+  <script src="js/nickname.js"></script>
+  <script type="module">
+    import { GAMES, renderList, backend } from "./js/leaderboard.js";
+    const tabs = document.getElementById("tabs");
+    function show(game) {
+      document.querySelectorAll("#tabs .chip").forEach(c => c.classList.toggle("active", c.dataset.game === game));
+      document.getElementById("title").textContent = GAMES[game];
+      renderList(document.getElementById("list"), game);
+    }
+    Object.entries(GAMES).forEach(([id, name], i) => {
+      const b = document.createElement("button");
+      b.className = "chip"; b.dataset.game = id; b.textContent = name;
+      b.addEventListener("click", () => show(id));
+      tabs.appendChild(b);
+    });
+    backend().then(be => {
+      document.getElementById("note").textContent = be.online ? "" : "Showing scores saved on this device only.";
+    });
+    show(location.hash.slice(1) in GAMES ? location.hash.slice(1) : "maths-sprint");
+  </script>
+</body>
+</html>

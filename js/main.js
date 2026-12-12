@@ -10,15 +10,7 @@ const GAMES = [
     desc: "Race through questions on space, the human body and nature.", ready: true },
 ];
 
-const BLOCKED = ["fuck","shit","bitch","ass","dick","sex","porn","bastard","damn","crap","idiot","stupid"];
-
-function cleanNickname(raw) {
-  const name = raw.trim().replace(/[^a-zA-Z0-9_ ]/g, "").slice(0, 16);
-  const lower = name.toLowerCase().replace(/[^a-z]/g, "");
-  if (name.length < 2) return { ok: false, msg: "Pick at least 2 letters or numbers." };
-  if (BLOCKED.some(w => lower.includes(w))) return { ok: false, msg: "Please choose a friendlier nickname." };
-  return { ok: true, name };
-}
+const cleanNickname = window.BrainNick.clean;
 
 function bestScore(id) {
   return localStorage.getItem(`best:${id}`);
