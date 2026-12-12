@@ -387,10 +387,14 @@
     g.beginPath(); g.moveTo(1 * T, 43 * T); g.lineTo(1 * T, 46.2 * T); g.lineTo((W - 1) * T, 46.2 * T); g.lineTo((W - 1) * T, 43 * T); g.stroke();
     for (let x = 1; x < W; x += 2) { g.fillStyle = (x / 2 | 0) % 2 ? "#fff" : "#e03131"; g.beginPath(); g.arc(x * T, 46.2 * T, 6, 0, Math.PI * 2); g.fill(); }
     for (const x of [1, W - 1]) for (let y = 43.5; y < 46.2; y += 0.9) { g.fillStyle = "#e03131"; g.beginPath(); g.arc(x * T, y * T, 5, 0, Math.PI * 2); g.fill(); }
+    // Wooden fences at both ends of the beach.
+    for (const x of [4, W * T - 4]) { g.strokeStyle = "#8a5a2b"; g.lineWidth = 4; g.beginPath(); g.moveTo(x, 40 * T); g.lineTo(x, 43 * T); g.stroke(); for (let y = 40 * T; y <= 43 * T; y += 20) { g.fillStyle = "#5e3b1c"; g.fillRect(x - 4, y - 3, 8, 6); } }
     // A low wooden fence round the pond.
     if (pond) {
-      g.strokeStyle = "#8a5a2b"; g.lineWidth = 3; g.beginPath(); g.ellipse(pond.x, pond.y, pond.rx + 14, pond.ry + 14, 0, 0, Math.PI * 2); g.stroke();
-      for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; g.fillStyle = "#6b4423"; g.fillRect(pond.x + Math.cos(a) * (pond.rx + 14) - 2.5, pond.y + Math.sin(a) * (pond.ry + 14) - 2.5, 5, 5); }
+      g.strokeStyle = "#8a5a2b"; g.lineWidth = 3;
+      for (const [a0, a1] of [[-Math.PI / 2 + GAP_W, Math.PI / 2 - GAP_W], [Math.PI / 2 + GAP_W, Math.PI * 1.5 - GAP_W]]) { g.beginPath(); g.ellipse(pond.x, pond.y, pond.rx + 14, pond.ry + 14, 0, a0, a1); g.stroke(); }
+      for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 - Math.PI; if (FENCE_GAPS.some(gp => Math.abs(Math.atan2(Math.sin(a - gp), Math.cos(a - gp))) < GAP_W)) continue; g.fillStyle = "#6b4423"; g.fillRect(pond.x + Math.cos(a) * (pond.rx + 14) - 2.5, pond.y + Math.sin(a) * (pond.ry + 14) - 2.5, 5, 5); }
+      for (const gp of FENCE_GAPS) for (const sd of [-1, 1]) { const a = gp + sd * GAP_W; g.fillStyle = "#4a2f17"; g.fillRect(pond.x + Math.cos(a) * (pond.rx + 14) - 4, pond.y + Math.sin(a) * (pond.ry + 14) - 4, 8, 8); }
     }
     // Beach towels and umbrellas.
     for (const [ux, uy, c] of [[8, 41, "#ff6b6b"], [20, 41.5, "#4dabf7"], [44, 41, "#fcc419"], [56, 41.4, "#9775fa"]]) {
@@ -487,22 +491,36 @@
   const R = 11; // body radius
   function blocked(x, y) {
     for (const [ox, oy] of [[-R, -4], [R, -4], [-R, R], [R, R]]) {
-      if (SOLID.has(at(Math.floor((x + ox) / T), Math.floor((y + oy) / T)))) return true;
+      if (SOLID.has(at(Math.floor((x + ox) / T), Math.floor((y + oy) / T))) || fenceBlocks(x + ox, y + oy)) return true;
     }
     return false;
   }
-  // You can swim: in the sea inside the buoy line, and in the pond (but not into the fountain).
+  // You can swim: in the sea inside the buoy rope and side ropes, and in the pond (but not into the fountain).
+  const inMap = (px, py) => px >= 0 && py >= 0 && px < W * T && py < H * T;
   function swimOK(px, py) {
-    if (py >= 43 * T - 2) return py < 46 * T && px > 1.25 * T && px < (W - 1.25) * T;
-    if (!pond) return false;
-    return Math.hypot(px - pond.x, py - pond.y) > 26; // the grassy corners round the pond are fine too
+    if (!inMap(px, py)) return false;
+    if (py >= 43 * T - 2) return py < 46 * T - 4 && px > 1.25 * T && px < (W - 1.25) * T;
+    if (!pond || py >= 40 * T) return false;
+    // Only the pond's own water tiles in the park, never the fountain.
+    return Math.abs(px - pond.x) < pond.rx + T && Math.abs(py - pond.y) < pond.ry + T && Math.hypot(px - pond.x, py - pond.y) > 26;
   }
   const inPond = (px, py) => pond && Math.hypot((px - pond.x) / pond.rx, (py - pond.y) / pond.ry) < 0.98;
+  // The low fence round the pond has two gaps (north and south) where you can get in.
+  const FENCE_GAPS = [Math.PI / 2, -Math.PI / 2], GAP_W = 0.2;
+  function fenceBlocks(px, py) {
+    if (!pond || py > 30 * T) return false;
+    const fx = (px - pond.x) / (pond.rx + 14), fy = (py - pond.y) / (pond.ry + 14), e = Math.hypot(fx, fy);
+    if (Math.abs(e - 1) * Math.min(pond.rx, pond.ry) > 6) return false;
+    const a = Math.atan2(fy, fx);
+    return !FENCE_GAPS.some(g => { let d = Math.abs(a - g); if (d > Math.PI) d = Math.PI * 2 - d; return d < GAP_W; });
+  }
   function playerBlocked(x, y) {
-    for (const [ox, oy] of [[-R, -4], [R, -4], [-R, R], [R, R]]) {
-      const v = at(Math.floor((x + ox) / T), Math.floor((y + oy) / T));
+    for (const [ox, oy] of [[-R, -4], [R, -4], [-R, R], [R, R], [0, R], [0, -4]]) {
+      const px = x + ox, py = y + oy;
+      if (!inMap(px, py) || fenceBlocks(px, py)) return true;   // the edge of town is solid all round
+      const v = at(Math.floor(px / T), Math.floor(py / T));
       if (!SOLID.has(v)) continue;
-      if (v === WATER && !player.ride && swimOK(x + ox, y + oy)) continue;
+      if (v === WATER && !player.ride && swimOK(px, py)) continue;
       return true;
     }
     return false;
@@ -1501,6 +1519,12 @@
     lightClock += dt;
     const maxV = (little ? 70 : 110) * (settings.level === 3 ? 1.15 : 1);
     for (const c of cars) {
+      // Cars coming up from the south end of a side road wait out of sight until the junction is clear.
+      if (c.hidden) {
+        const clear = lightFor("v") === "green" && !cars.some(o => o !== c && !o.hidden && (() => { const [ox, oy] = carXY(o); return Math.abs(ox - c.lane) < T * 1.6 && oy > 35 * T; })());
+        if (!clear) continue;
+        c.hidden = false; c.pos = 37.4 * T; c.v = 40;
+      }
       const front = c.pos + c.dir * CAR_L / 2;
       let limit = Infinity; // distance we may still drive
       // Red or amber light ahead?
@@ -1512,22 +1536,50 @@
       // Any car whose body is in our path: the one ahead in our lane, or one crossing the junction.
       // Lengths count buses, and the town wraps round, so cars never drive through each other.
       const cL = carLen(c), loop = c.axis === "h" ? W * T + 160 : 37 * T + 80;
+      // The next junction box ahead of our front bumper, and how far away its edge is.
+      let nextBox = null, boxFront = false;
+      { const fr = c.pos + c.dir * cL / 2;
+        for (const r of ROAD_ROWS) for (const k of ROAD_COLS) {
+          const rect = [k * T, r * T, (k + 2) * T, (r + 2) * T];
+          const onRoad = c.axis === "h" ? (c.lane > rect[1] && c.lane < rect[3]) : (c.lane > rect[0] && c.lane < rect[2]);
+          if (!onRoad) continue;
+          const lo = c.axis === "h" ? rect[0] : rect[1], hi = c.axis === "h" ? rect[2] : rect[3];
+          if (fr > lo && fr < hi && (c.dir > 0 ? c.pos < lo : c.pos > hi)) boxFront = true;   // nose already in
+          const d = c.dir > 0 ? lo - fr : fr - hi;
+          if (d > -2 && d < T * 2 && (!nextBox || d < nextBox.d)) nextBox = { d, rect };
+        } }
       for (const o of cars) {
-        if (o === c) continue;
+        if (o === c || o.hidden) continue;
         if (o.axis === c.axis) {
           if (o.lane !== c.lane) continue;
           let d = ((o.pos - c.pos) * c.dir) % loop; if (d < 0) d += loop;
           if (d > 0 && d < T * 5) limit = Math.min(limit, d - cL / 2 - carLen(o) / 2 - 10);
           continue;
         }
-        // Crossing traffic: is the other car's body across our lane, just ahead of us?
         const [ox, oy] = carXY(o), [mx, my] = carXY(c);
+        // Don't drive into a junction that a crossing car is already in (or is about to take on its green light).
+        if (nextBox && !inBox(mx, my) && !boxFront) {
+          const [bx0, by0, bx1, by1] = nextBox.rect, [hw, hh] = carHalf(o);
+          const oInBox = ox + hw > bx0 && ox - hw < bx1 && oy + hh > by0 && oy - hh < by1;
+          const oFront = (o.axis === "h" ? ox : oy) + o.dir * carLen(o) / 2;
+          const oEdge = o.axis === "h" ? (o.dir > 0 ? bx0 : bx1) : (o.dir > 0 ? by0 : by1);
+          const oDist = (oEdge - oFront) * o.dir;
+          const oComing = oDist > -2 && oDist < T * 0.9 && o.v > 20 && lightFor(o.axis) === "green" && lightFor(c.axis) !== "green" && o.lane >= (c.axis === "h" ? bx0 : by0) && o.lane <= (c.axis === "h" ? bx1 : by1);
+          if (oInBox || oComing) limit = Math.min(limit, nextBox.d - 3);
+        }
+        // Crossing traffic: is the other car's body across our lane, just ahead of us?
         const along = (c.axis === "h" ? ox - mx : oy - my) * c.dir, across = Math.abs(c.axis === "h" ? oy - my : ox - mx);
         if (along <= 0 || along > cL / 2 + T * 2.5 || across > CAR_W / 2 + carLen(o) / 2 + 4) continue;
+        if ((inBox(mx, my) || boxFront) && !inBox(ox, oy) && !boxNose(o)) continue;   // we're in the junction first: they wait for us
         // If we block each other, whoever has the green light goes first.
         const back = (o.axis === "h" ? mx - ox : my - oy) * o.dir, backAcross = Math.abs(o.axis === "h" ? my - oy : mx - ox);
         const mutual = back > 0 && back < carLen(o) / 2 + T * 2.5 && backAcross < CAR_W / 2 + cL / 2 + 4;
-        if (mutual && lightFor(c.axis) === "green" && lightFor(o.axis) !== "green") continue;
+        if (mutual) {
+          // Give way to a car already in the junction; otherwise the green light goes first.
+          const meIn = !!inBox(mx, my), oIn = !!inBox(ox, oy);
+          if (meIn && !oIn) continue;
+          if (meIn === oIn && lightFor(c.axis) === "green" && lightFor(o.axis) !== "green") continue;
+        }
         limit = Math.min(limit, along - CAR_W / 2 - cL / 2 - 8);
       }
       // Your car counts too.
@@ -1553,18 +1605,24 @@
       c.pos += c.dir * c.v * dt;
       // Wrap around the town.
       if (c.axis === "h") { if (c.pos > W * T + 80) c.pos = -80; if (c.pos < -80) c.pos = W * T + 80; }
-      else { if (c.pos > 37 * T) c.pos = -80; if (c.pos < -80) c.pos = 37 * T; }
+      else {
+        if (c.pos > 36.6 * T && c.dir > 0) c.pos = -80;                       // drives off the bottom of the side road
+        if (c.pos < -80) { c.pos = 37.4 * T; c.v = 0; c.hidden = true; }       // comes back from the south when it's safe
+      }
     }
   }
 
-  function carHit(x, y, r) { // is a point (with radius) touching any traffic car?
+  function carHit(x, y, r, rw = 0, rh = 0) { // is a point (with radius), or a box of half-size rw x rh, touching any traffic car?
     for (const c of cars) {
+      if (c.hidden) continue;
       const [cx, cy] = carXY(c);
-      const hw = (c.axis === "h" ? CAR_L : CAR_W) / 2 + r, hh = (c.axis === "h" ? CAR_W : CAR_L) / 2 + r;
+      const hw = (c.axis === "h" ? carLen(c) : CAR_W) / 2 + r + rw, hh = (c.axis === "h" ? CAR_W : carLen(c)) / 2 + r + rh;
       if (Math.abs(x - cx) < hw && Math.abs(y - cy) < hh) return true;
     }
     return false;
   }
+  // Your car's footprint as a box, turned with the car.
+  const myCarBox = () => { const c = Math.abs(Math.cos(player.angle)), s2 = Math.abs(Math.sin(player.angle)); return [(CAR_L * c + CAR_W * s2) / 2, (CAR_L * s2 + CAR_W * c) / 2]; };
 
   // Road safety: friendly warnings, praise for using crossings.
   let warnT = 0, praiseT = 0, lastCross = null;
@@ -1594,9 +1652,12 @@
   // ---------- Your own car ----------
   const isDrivable = v => v === ROAD || v === CROSS;
   function canDrive(x, y) {
-    for (const [ox, oy] of [[0, 0], [-14, -14], [14, -14], [-14, 14], [14, 14]])
-      if (!isDrivable(at(Math.floor((x + ox) / T), Math.floor((y + oy) / T)))) return false;
-    return !carHit(x, y, 6);
+    const [bw, bh] = myCarBox();
+    for (const [ox, oy] of [[0, 0], [-bw, -bh], [bw, -bh], [-bw, bh], [bw, bh], [-bw, 0], [bw, 0], [0, -bh], [0, bh]]) {
+      const px = x + ox * 0.9, py = y + oy * 0.9;
+      if (!inMap(px, py) || !isDrivable(at(Math.floor(px / T), Math.floor(py / T)))) return false;
+    }
+    return !carHit(x, y, 3, bw, bh);
   }
   const driveBtn = document.getElementById("drive");
   function refreshDriveBtn() {
@@ -1625,7 +1686,9 @@
         const tx = Math.floor(player.x / T) + i, ty = Math.floor(player.y / T) + j;
         if (!isDrivable(at(tx, ty)) || inBox(tx * T + T / 2, ty * T + T / 2)) continue;
         const px = tx * T + T / 2, py = ty * T + T / 2, d = Math.hypot(px - player.x, py - player.y);
-        if (d < bd && canDrive(px, py)) { bd = d; best = [px, py, ROAD_ROWS.some(r => ty === r || ty === r + 1) ? "h" : "v"]; }
+        const ax = ROAD_ROWS.some(r => ty === r || ty === r + 1) ? "h" : "v";
+        if (!player.inCar) player.angle = ax === "h" ? 0 : Math.PI / 2;
+        if (d < bd && canDrive(px, py)) { bd = d; best = [px, py, ax]; }
       }
       if (!best) { showHint("🚗 Walk next to a road to get in your car."); return; }
       player.inCar = true; player.x = best[0]; player.y = best[1];
@@ -1714,6 +1777,8 @@
     }
   }
   function carLen(c) { return c.bus ? CAR_L * 1.35 : CAR_L; }
+  const carHalf = c => c.axis === "h" ? [carLen(c) / 2, CAR_W / 2] : [CAR_W / 2, carLen(c) / 2];
+  function boxNose(c) { const [x, y] = carXY(c), f = c.dir * carLen(c) / 2; return !!(c.axis === "h" ? inBox(x + f, y) : inBox(x, y + f)); }
   function carAngle(c) { return c.axis === "h" ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2); }
 
   function drawTrafficLights() {
@@ -2012,7 +2077,7 @@
     for (const t of things) {
       if (t.kind) drawTree(t, now);
       else if (t.axis) { const [x, y] = carXY(t); if (x > camX - 80 && x < camX + vw + 80 && y > camY - 80 && y < camY + vh + 80) {
-        ctx.globalAlpha = t.axis === "v" && t.pos > 35.5 * T ? Math.max(0, (37 * T - t.pos) / (1.5 * T)) : 1;
+        ctx.globalAlpha = t.hidden ? 0 : t.axis === "v" && t.dir > 0 && t.pos > 35.6 * T ? Math.max(0, (36.6 * T - t.pos) / T) : 1;
         drawCarShape(x, y, carAngle(t), t.color, { braking: t.v < 20, night: nightK, bus: t.bus }); ctx.globalAlpha = 1; } }
       else if (t.isPet) drawPet(now);
       else if (t.isCat) drawAnimal(lostCat, "cat", false, now, "#ffa94d");
@@ -2114,7 +2179,7 @@
   requestAnimationFrame(frame);
   // Shared with the 3D view (town3d.js) and handy for testing.
   window.SunnyTown = {
-    player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
+    player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, get target() { return target; }, settings,
     canvas2d: canvas, shade,

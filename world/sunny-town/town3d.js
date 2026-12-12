@@ -234,6 +234,10 @@ function setup() {
   const seaNormal = waterNormal.clone(); seaNormal.repeat.set((W + 160) / 2.5, 60 / 2.5);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(W + 160, 60), new THREE.MeshStandardMaterial({ color: 0x235f73, roughness: 0.08, metalness: 0.1, normalMap: seaNormal, normalScale: new THREE.Vector2(0.22, 0.22), transparent: true, opacity: 0.82 }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2, 0.03, 43 + 30);
+  // Sandy sea floor under the whole sea, so the water looks the same past the town's edges.
+  const seabedTex = canvasTex(SW.wetsand); seabedTex.wrapS = seabedTex.wrapT = THREE.RepeatWrapping; seabedTex.repeat.set((W + 160) / 3.2, 60 / 3.2);
+  const seabed = new THREE.Mesh(new THREE.PlaneGeometry(W + 160, 60), lambert(0xffffff, { map: seabedTex, roughness: 1 }));
+  seabed.rotation.x = -Math.PI / 2; seabed.position.set(W / 2, 0.004, 43 + 30); scene.add(seabed);
   sea.receiveShadow = true;
   scene.add(sea);
   // Shallow water near the shore is lighter and clearer.
@@ -842,13 +846,18 @@ function setup() {
     lhBeam.position.y = 5.15; lh.add(lhBeam);
     lh.position.set(-3.5, 0, 44.5); scene.add(lh);
     api.lighthouse = lhBeam;
+    // Roads carry on out of town past each gate, so cars leaving town stay on the road until they are out of sight.
+    const outRoad = lambert(0xffffff, { map: (() => { const t = canvasTex(SW.asphalt); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 0.6); return t; })(), roughness: 0.95 });
+    for (const r of S.ROAD_ROWS) for (const sd of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(5, 2), outRoad); m.rotation.x = -Math.PI / 2; m.position.set(sd < 0 ? -2.5 : W + 2.5, 0.005, r + 1); m.receiveShadow = true; scene.add(m); }
+    for (const c of S.ROAD_COLS) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 5), outRoad); m.rotation.x = -Math.PI / 2; m.position.set(c + 1, 0.005, -2.5); m.receiveShadow = true; scene.add(m); }
+    const onOutRoad = (x, z) => (S.ROAD_ROWS.some(r => Math.abs(z - (r + 1)) < 1.8) && (x < 0.5 || x > W - 0.5)) || (S.ROAD_COLS.some(c => Math.abs(x - (c + 1)) < 1.8) && z < 0.5);
     // Countryside: a thick forest, rolling hills and snowy mountains far away.
     const forest = [];
     for (let i = 0; i < (touch ? 260 : 420); i++) {
       const side = i % 3, d = 1.3 + rnd([i, 3], 1) * 9;
       const along = rnd([i, 7], 2);
       const [x, z] = side === 0 ? [along * (W + 16) - 8, -d] : side === 1 ? [-d, along * 42 - 2] : [W + d, along * 42 - 2];
-      forest.push([x, z, i]);
+      if (!onOutRoad(x, z)) forest.push([x, z, i]);
     }
     instanced(trunkGeo, trunkMat, forest, ([x, z]) => [x, 0, z, 1.1], false);
     instanced(coneGeo, pineMat, forest, ([x, z, i]) => [x, 0.6, z, 1.3 + rnd([x, z], 2) * 0.6, i, greens[i % 3].clone().multiplyScalar(0.75), 1.8 + rnd([x, z], 3)]);
@@ -1133,17 +1142,25 @@ function setup() {
       const rope = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 3.2), ropeM); rope.position.set(x, 0.07, 44.6); scene.add(rope);
       for (let z = 43.4; z < 46.2; z += 0.6) { const f2 = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), floatM); f2.position.set(x, 0.06, z); scene.add(f2); }
     }
+    // Wooden beach fences at both ends of the beach mark the edge of town.
+    for (const x of [0.12, W - 0.12]) {
+      for (let z = 40; z <= 43.01; z += 0.5) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.55, 6), lambert(0xffffff, { map: woodTex })); post.position.set(x, 0.27, z); post.castShadow = true; scene.add(post); }
+      [0.2, 0.42].forEach(h => { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 3), lambert(0xffffff, { map: woodTex })); rail.position.set(x, h, 41.5); rail.castShadow = true; scene.add(rail); });
+    }
     const P2 = S.pond;
     if (P2) {
-      const cx = P2.x / T, cz = P2.y / T, rx = P2.rx / T + 0.35, rz = P2.ry / T + 0.35, posts = [];
-      for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; posts.push([cx + Math.cos(a) * rx, cz + Math.sin(a) * rz, a]); }
+      const cx = P2.x / T, cz = P2.y / T, rx = (P2.rx + 14) / T, rz = (P2.ry + 14) / T, posts = [];
+      const gaps = S.FENCE_GAPS || [], gw = S.GAP_W || 0.2, inGap = a => gaps.some(gp => Math.abs(Math.atan2(Math.sin(a - gp), Math.cos(a - gp))) < gw);
+      for (let i = 0; i < 40; i++) { const a = i / 40 * TAU - Math.PI; if (!inGap(a)) posts.push([cx + Math.cos(a) * rx, cz + Math.sin(a) * rz, a]); }
+      for (const gp of gaps) for (const sd of [-1, 1]) { const a = gp + sd * gw; posts.push([cx + Math.cos(a) * rx, cz + Math.sin(a) * rz, a]); }
       const postGeo = new THREE.CylinderGeometry(0.025, 0.03, 0.32, 6); postGeo.translate(0, 0.16, 0);
       instanced(postGeo, lambert(0xffffff, { map: woodTex }), posts, ([x, z]) => [x, 0, z, 1]);
-      [0.12, 0.26].forEach(h => {
-        const curve = new THREE.EllipseCurve(cx, cz, rx, rz, 0, TAU);
-        const pts3 = curve.getPoints(80).map(p2 => new THREE.Vector3(p2.x, h, p2.y));
-        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts3, true), 120, 0.012, 4, true), lambert(0x7a5636)); tube.castShadow = true; scene.add(tube);
-      });
+      // Rails in two arcs, leaving the north and south gaps open.
+      const arcs = [[-Math.PI / 2 + gw, Math.PI / 2 - gw], [Math.PI / 2 + gw, Math.PI * 1.5 - gw]];
+      [0.12, 0.26].forEach(h => arcs.forEach(([a0, a1]) => {
+        const pts3 = []; for (let i = 0; i <= 40; i++) { const a = a0 + (a1 - a0) * i / 40; pts3.push(new THREE.Vector3(cx + Math.cos(a) * rx, h, cz + Math.sin(a) * rz)); }
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts3), 60, 0.012, 4, false), lambert(0x7a5636)); tube.castShadow = true; scene.add(tube);
+      }));
     }
   }
   const withRipple = m => { const rp = new THREE.Mesh(rippleGeo, rippleMat); rp.position.y = 0.045; rp.visible = false; m.add(rp); m.userData.ripple = rp; return m; };
@@ -1273,7 +1290,7 @@ function setup() {
     S.cars.forEach((c, i) => {
       const [x, y] = S.carXY(c), m = carMeshes[i];
       m.position.set(x / T, 0, y / T); m.rotation.y = -S.carAngle(c);
-      m.visible = !(c.axis === "v" && c.pos > 36.5 * T);
+      m.visible = !c.hidden && !(c.axis === "v" && c.dir > 0 && c.pos > 36.2 * T);
       m.userData.tail.color.set(c.v < 20 ? 0xff2020 : 0x8a1c1c);
       m.userData.wheels.forEach(w => { w.rotation.z -= c.v / T * dt / 0.14; });
     });
