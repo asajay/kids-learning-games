@@ -48,8 +48,12 @@
 
       <div class="menu-view" data-view="main">
         <button class="menu-btn primary" id="start" type="button">▶️ <span id="start-label">Play</span></button>
+        <button class="menu-btn" id="menu-tour" type="button">🧭 Take the tour</button>
         <button class="menu-btn" id="menu-new" type="button">🆕 New game</button>
-        <button class="menu-btn" id="menu-how" type="button">📖 How to play</button>
+        <div class="menu-row">
+          <button class="menu-btn small" id="menu-how" type="button">📖 How to play</button>
+          <button class="menu-btn small" id="menu-theme" type="button">🎨 Colours</button>
+        </div>
         <div class="menu-row">
           <button class="menu-btn small" id="menu-quests" type="button">📜 Quests</button>
           <button class="menu-btn small" id="menu-settings" type="button">⚙️ Settings</button>
@@ -63,11 +67,19 @@
         <ul class="how-list">
           <li><b>Laptop:</b> arrow keys or WASD to walk. <b>E</b> to go into a building, talk, sit on a bench or feed the ducks. Hold <b>Shift</b> to run, <b>Space</b> to jump, <b>C</b> to drive, <b>Esc</b> for this menu.</li>
           <li><b>Phone or tablet:</b> drag the joystick, or tap where you want to go. Tap ✋ to go inside, talk, sit or feed the ducks. 🏃 runs, ⤴️ jumps, ⏸️ opens this menu.</li>
+          <li>🧭 Not sure where to go? Pick <b>Take the tour</b> in this menu.</li>
           <li>💼 Do jobs in shops to earn coins, then buy clothes, a bike or even a car. 🏦 Save coins in the bank.</li>
           <li>🏊 Swim in the sea inside the buoys, or in the pond through the fence gaps.</li>
           <li>🚸 Cross roads at the zebra stripes. 🚦 Cars stop at red lights, and so should you!</li>
         </ul>
         <button class="menu-btn" data-back type="button">← Back</button>
+      </div>
+
+      <div class="menu-view hidden" data-view="theme">
+        <h2>🎨 Pick your colours</h2>
+        <p>Bold colours for menus, buttons and the screen. High contrast is easiest to read.</p>
+        <div id="theme-grid" class="theme-grid"></div>
+        <button class="menu-btn" data-back type="button">← Done</button>
       </div>
 
       <div class="menu-view hidden" data-view="new">
@@ -89,7 +101,9 @@
 
   <script src="town-audio.js"></script>
   <script src="jobs.js"></script>
+  <script src="themes.js"></script>
   <script src="town.js"></script>
+  <script src="tour.js"></script>
   <script type="module" src="town3d.js"></script>
 </body>
 </html>

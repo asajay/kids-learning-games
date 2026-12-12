@@ -71,6 +71,7 @@
     horn: t => { tone(t, 392, 0.25, { type: "square", gain: 0.05 }); tone(t, 494, 0.25, { type: "square", gain: 0.04 }); },
     bell: t => { tone(t, 1760, 1.2, { gain: 0.05 }); tone(t, 2640, 0.8, { gain: 0.02 }); },
     pop: t => tone(t, 600, 0.08, { gain: 0.1, to: 1200 }),
+    whoosh: t => { noise(t, 0.45, { type: "bandpass", freq: 500, q: 0.8, gain: 0.16, attack: 0.12, sweep: 2400 }); tone(t + 0.25, 1568, 0.25, { type: "triangle", gain: 0.05 }); },
     jump: t => { tone(t, 330, 0.18, { type: "triangle", gain: 0.09, to: 660 }); noise(t, 0.06, { type: "lowpass", freq: 600, gain: 0.08 }); },
     land: t => noise(t, 0.08, { type: "lowpass", freq: 500, gain: 0.12 }),
     quack: t => { for (let i = 0; i < 2; i++) { tone(t + i * 0.2, 520, 0.12, { type: "sawtooth", gain: 0.05, to: 380 }); noise(t + i * 0.2, 0.1, { type: "bandpass", freq: 900, gain: 0.05 }); } },
