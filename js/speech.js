@@ -8,8 +8,8 @@
   let last = "";
 
   function enabled() {
-    let v = null;
-    try { v = localStorage.getItem("speech"); } catch {}
+    let v = window.BrainPrefs ? window.BrainPrefs.get("speech") : null;
+    if (!window.BrainPrefs) { try { v = localStorage.getItem("speech"); } catch {} }
     if (v === "on") return true;
     if (v === "off") return false;
     return window.BrainSettings ? window.BrainSettings.get().age === "3-5" : false;
@@ -39,7 +39,9 @@
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(clean(text));
-      u.rate = 0.85; u.pitch = 1.1;
+      const rate = window.BrainPrefs ? window.BrainPrefs.get("voiceRate") : "normal";
+      u.rate = { slow: 0.7, normal: 0.85, fast: 1.05 }[rate] || 0.85;
+      u.pitch = 1.1;
       const voice = speechSynthesis.getVoices().find(v => /^en(-|_)/i.test(v.lang));
       if (voice) u.voice = voice;
       speechSynthesis.speak(u);
@@ -55,32 +57,21 @@
 
   function stop() { try { speechSynthesis.cancel(); } catch {} }
 
-  // Adds a voice on/off switch and a "hear again" button.
+  // Adds a "hear again" button (shown while the voice is on). The voice switch lives in Settings.
   function mount(toggleParent, againParent) {
-    if (!("speechSynthesis" in window)) return;
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "voice-toggle";
+    if (!("speechSynthesis" in window) || !againParent) return;
     const again = document.createElement("button");
     again.type = "button";
     again.className = "voice-again";
     again.textContent = "🔊 Hear again";
-    const refresh = () => {
-      const on = enabled();
-      toggle.textContent = on ? "🔊 Voice on" : "🔇 Voice off";
-      toggle.setAttribute("aria-pressed", on);
-      again.style.display = on ? "" : "none";
-    };
-    toggle.addEventListener("click", () => {
-      const on = !enabled();
-      try { localStorage.setItem("speech", on ? "on" : "off"); } catch {}
-      refresh();
-      if (on && last) say(last); else stop();
-    });
+    const refresh = () => { again.style.display = enabled() ? "" : "none"; };
     again.addEventListener("click", () => say(last));
-    toggleParent && toggleParent.appendChild(toggle);
-    againParent && againParent.appendChild(again);
+    againParent.appendChild(again);
     refresh();
+    window.addEventListener("prefs-change", e => {
+      refresh();
+      if (e.detail.key === "speech") { if (enabled() && last) say(last); else stop(); }
+    });
   }
 
   window.BrainSpeak = { say, choices, stop, mount, enabled, clean };

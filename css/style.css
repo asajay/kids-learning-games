@@ -126,3 +126,26 @@ footer { text-align: center; padding: 24px; opacity: .7; font-size: .9rem; }
 .top { flex-wrap: wrap; gap: 8px; }
 #voice { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 #voice .voice-toggle { font-size: .8rem; padding: 6px 10px; }
+
+/* Settings panel */
+.sp-shade { position: fixed; inset: 0; background: rgba(5,10,30,.6); display: flex; align-items: center; justify-content: center; padding: 12px; z-index: 1000; }
+.sp-panel { background: #fff; color: var(--text); width: min(480px, 100%); max-height: 92vh; overflow-y: auto; border-radius: var(--radius); padding: 20px; text-align: left; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.sp-head { display: flex; justify-content: space-between; align-items: center; }
+.sp-head h2 { font-size: 1.4rem; }
+.sp-close { background: #f1f3f5; border: none; width: 44px; height: 44px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; }
+.sp-who { color: var(--muted); font-size: .9rem; margin: 2px 0 10px; }
+.sp-panel h3 { font-size: 1rem; margin: 16px 0 8px; }
+.sp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; cursor: pointer; }
+.sp-row input[type=checkbox] { width: 24px; height: 24px; accent-color: #f59f00; cursor: pointer; }
+.sp-slider { cursor: default; }
+.sp-slider label { flex: 0 0 auto; }
+.sp-slider input { flex: 1; accent-color: #f59f00; min-width: 0; }
+.sp-slider output { width: 3em; text-align: right; color: var(--muted); }
+.sp-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.sp-panel .chip { color: var(--text); background: #f1f3f5; min-height: 40px; }
+.sp-panel .chip.active { background: #fff3bf; border-color: #f59f00; }
+.sp-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; }
+.sp-foot .btn { background: #e9ecef; color: var(--text); border: none; padding: 12px 16px; border-radius: 12px; cursor: pointer; font-weight: bold; }
+.sp-done { padding: 12px 28px; }
+.chip:focus-visible, .sp-close:focus-visible, .voice-toggle:focus-visible { outline: 3px solid #f59f00; outline-offset: 2px; }
+.hub-tools { display: flex; justify-content: flex-end; max-width: 1100px; margin: -28px auto 8px; }

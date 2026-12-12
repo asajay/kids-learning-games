@@ -48,7 +48,8 @@
     raf = parts.length ? requestAnimationFrame(frame) : (ctx.clearRect(0, 0, canvas.width, canvas.height), null);
   }
 
-  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    (window.BrainPrefs && !window.BrainPrefs.get("confetti"));
 
   window.BrainConfetti = {
     // Small pop from the middle, for level ups and great answers.

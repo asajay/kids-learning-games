@@ -6,9 +6,11 @@
   <title>Maths Sprint · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
   <script src="../../js/settings.js"></script>
+  <script src="../../js/prefs.js"></script>
   <script src="../../js/speech.js"></script>
   <script src="../../js/sound.js"></script>
   <script src="../../js/confetti.js"></script>
+  <script src="../../js/settings-panel.js"></script>
   <style>
     .ms { max-width: 520px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .ms .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -275,7 +277,7 @@
     $("pad").appendChild(ok);
 
     BrainSpeak.mount($("voice"), $("again-slot"));
-    BrainSound.mount($("voice"));
+    BrainPanel.mount($("voice"));
     DURATION = DURATIONS[settings.age];
     $("secs").textContent = `${DURATION} seconds`;
     window.BrainSettings.badge($("age-line"));

@@ -31,3 +31,8 @@ It is on by default for ages 3 to 5, and any player can switch it on or off with
 
 ## Music and sounds
 `js/sound.js` makes sound effects (correct, wrong, level up, timer ticks, game over, new best) and a looping background tune with the Web Audio API, so there are no audio files. Players can switch music and sounds on or off on each game page. `js/confetti.js` adds confetti for level ups, every right answer for ages 3 to 5, and a big party with a celebration tune for a new personal best.
+
+## Player settings
+The ⚙️ Settings panel (`js/settings-panel.js`) on the home page and every game lets each player pick a music track
+(Happy Hop, Calm Garden, Space Adventure, Retro Racer), set music and sound volumes, choose when questions are read
+aloud and how fast, and turn confetti on or off. Settings are saved per nickname on the device (`js/prefs.js`).

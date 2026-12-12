@@ -6,9 +6,11 @@
   <title>Logic Grid · BrainArcade</title>
   <link rel="stylesheet" href="../../css/style.css">
   <script src="../../js/settings.js"></script>
+  <script src="../../js/prefs.js"></script>
   <script src="../../js/speech.js"></script>
   <script src="../../js/sound.js"></script>
   <script src="../../js/confetti.js"></script>
+  <script src="../../js/settings-panel.js"></script>
   <style>
     .lg { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .lg .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -322,7 +324,7 @@
 
     window.BrainSettings.badge($("age-line"));
     BrainSpeak.mount($("voice"), $("again-slot"));
-    BrainSound.mount($("voice"));
+    BrainPanel.mount($("voice"));
     $("h-t").textContent = TIME;
     const nick = store.get("nickname");
     if (nick) $("player").textContent = `👤 ${nick}`;
