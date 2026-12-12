@@ -2366,6 +2366,15 @@
   document.getElementById("menu-how").addEventListener("click", () => menuView("how"));
   document.getElementById("menu-new").addEventListener("click", () => menuView("new"));
   document.getElementById("menu-tour").addEventListener("click", () => { const first = !started; closeMenu(); if (window.TownTour && !(first && !window.TownTour.seen())) window.TownTour.start(); });
+  document.getElementById("menu-gfx").addEventListener("click", () => {
+    const cur = window.SunnyTownGfx ? window.SunnyTownGfx.get() : "low";
+    welcomeEl.querySelectorAll(".gfx-opt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gfx === cur)));
+    menuView("gfx");
+  });
+  welcomeEl.querySelectorAll(".gfx-opt").forEach(b => b.addEventListener("click", () => {
+    if (!window.SunnyTownGfx || b.dataset.gfx === window.SunnyTownGfx.get()) { menuView("main"); return; }
+    storeSave(); window.SunnyTownGfx.set(b.dataset.gfx);   // reloads the town with the new graphics
+  }));
   document.getElementById("menu-theme").addEventListener("click", () => { if (window.TownThemes) window.TownThemes.mountPicker(document.getElementById("theme-grid")); menuView("theme"); });
   welcomeEl.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => menuView("main")));
   document.getElementById("menu-new-yes").addEventListener("click", () => {

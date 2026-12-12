@@ -296,3 +296,7 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
 .eyes-mode #world:active { cursor: grabbing; }
 /* A small dot in the middle of the screen shows where you are looking. */
 .eyes-mode::before { content: ""; position: fixed; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 2px rgba(0,0,0,.35); z-index: 4; pointer-events: none; }
+.gfx-opt { text-align: left; }
+.gfx-opt small { display: block; font-weight: normal; font-size: .85rem; color: var(--t-muted); margin-top: 3px; }
+.gfx-opt[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 0; }
+.menu-row .menu-btn.small { min-width: 0; }

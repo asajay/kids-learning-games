@@ -1,11 +1,19 @@
 // Sunny Town in 3D. The game rules live in town.js; this file only draws the town with Three.js.
 // One tile of the map is one unit in 3D. Map x is 3D x, map y is 3D z, and y points up.
 import * as THREE from "./vendor/three.min.js";
+import { EffectComposer, RenderPass, GTAOPass, UnrealBloomPass, OutputPass, Sky, Water } from "./vendor/three-addons.js";
 
 const S = window.SunnyTown;
 const T = S.T, W = S.W, H = S.H;
 const touch = matchMedia("(pointer: coarse)").matches;
 const VIEW_KEY = "town:view";
+// Graphics quality. Ultra: ambient occlusion, bloom, mirror water on the sea and pond, 4K shadows, extra grass.
+// High: bloom, mirror sea, 2K shadows. Low: the light version for slower phones.
+const GFX_KEY = "town:gfx";
+let GFX = touch ? "high" : "ultra";
+try { const g = localStorage.getItem(GFX_KEY); if (["ultra", "high", "low"].includes(g)) GFX = g; } catch {}
+const ULTRA = GFX === "ultra", HIGH = GFX !== "low";
+window.SunnyTownGfx = { get: () => GFX, set(v) { try { localStorage.setItem(GFX_KEY, v); } catch {} location.reload(); } };
 
 function webglOK() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; }
@@ -24,7 +32,7 @@ function setup() {
   canvas.setAttribute("aria-hidden", "true");
   document.body.insertBefore(canvas, document.getElementById("world"));
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ULTRA ? 2 : HIGH ? (touch ? 1.5 : 1.75) : 1.25));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Film-like colour: highlights roll off softly like a real camera instead of clipping.
@@ -39,12 +47,14 @@ function setup() {
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.2, 160);
   let zoom = 1, eyesWas = false;
+  camera.layers.enable(1);   // layer 1: small grass and flowers (left out of water reflections to keep them fast)
 
   const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x4a5a32, 0.55);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048);
+  const SHADOW = ULTRA ? 4096 : HIGH ? 2048 : 1024;
+  sun.shadow.mapSize.set(SHADOW, SHADOW);
   const sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 60;
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.025; sun.shadow.radius = touch ? 1.5 : 2.5;
   scene.add(sun); scene.add(sun.target);
@@ -86,11 +96,35 @@ function setup() {
   }));
   envScene.add(envSky);
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+  // High and Ultra: a physically based sky (real light scattering, sunsets, drifting clouds) that also lights reflections.
+  let physSky = null, envSkyScene = null, envRT = null;
+  const lastEnvSun = new THREE.Vector3(9, 9, 9);
+  if (HIGH) {
+    physSky = new Sky(); physSky.scale.setScalar(450); physSky.frustumCulled = false; physSky.renderOrder = -10;
+    const u = physSky.material.uniforms;
+    u.turbidity.value = 2.6; u.rayleigh.value = 1.1; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.86;
+    u.cloudCoverage.value = 0.38; u.cloudDensity.value = 0.55; u.cloudElevation.value = 0.55; u.cloudScale.value = 0.00022; u.cloudSpeed.value = 0.00003;
+    // The scattering model is in real-world brightness; scale it to match the rest of the town's lighting.
+    u.skyGain = { value: 0.3 };
+    physSky.material.fragmentShader = ("uniform float skyGain;\n" + physSky.material.fragmentShader).replace("gl_FragColor = vec4( texColor, 1.0 );", "gl_FragColor = vec4( texColor * skyGain, 1.0 );");
+    physSky.material.needsUpdate = true;
+    scene.add(physSky); skyDome.visible = false;
+    envSkyScene = new THREE.Scene();
+    const envSkyMesh = new THREE.Mesh(physSky.geometry, physSky.material); envSkyMesh.scale.setScalar(40); envSkyScene.add(envSkyMesh);
+  }
+  function refreshSkyEnv(sunPos) {
+    if (!physSky || sunPos.distanceTo(lastEnvSun) < 0.03) return;
+    lastEnvSun.copy(sunPos);
+    // Light from the whole sky, without the sun's disc (the sun itself already lights the town directly).
+    const u = physSky.material.uniforms, disc = u.showSunDisc.value; u.showSunDisc.value = 0;
+    const old = envRT; envRT = pmrem.fromScene(envSkyScene, 0.01, 0.1, 100); scene.environment = envRT.texture; if (old) old.dispose();
+    u.showSunDisc.value = disc;
+  }
   scene.environmentIntensity = 0.8;
 
   // Every surface uses physically based shading: rough things scatter light, smooth things reflect it.
   const lambert = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, ...extra });
-  const canvasTex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const canvasTex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = HIGH ? renderer.capabilities.getMaxAnisotropy() : 4; return t; };
   const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
   const hash2 = (x, y, k = 0) => { let h = (x * 374761393 + y * 668265263 + k * 1442695041) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
   // Speckle a canvas with tiny random dots: the grain that makes surfaces look real.
@@ -240,6 +274,21 @@ function setup() {
   seabed.rotation.x = -Math.PI / 2; seabed.position.set(W / 2, 0.004, 43 + 30); scene.add(seabed);
   sea.receiveShadow = true;
   scene.add(sea);
+  // Many small waves in random directions (whole-number frequencies so the pattern tiles with no seams).
+  const WAVES = []; { let sd = 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 40; i++) { const kx = Math.round((r() - 0.5) * 30), ky = Math.round((r() - 0.5) * 30); if (!kx && !ky) continue; WAVES.push([kx, ky, r() * TAU, 1 / Math.pow(Math.hypot(kx, ky), 1.2)]); } }
+  const waterH = (u, v) => { let h = 0; for (const [kx, ky, ph, a] of WAVES) h += Math.sin(TAU * (u * kx + v * ky) + ph) * a; return h; };
+  const mirrorNormals = HIGH ? normalMapFrom(512, waterH, 6) : null;
+  const waters = [];
+  if (HIGH) {
+    const seaW = new Water(new THREE.PlaneGeometry(W + 160, 60), {
+      textureWidth: ULTRA ? 1024 : 512, textureHeight: ULTRA ? 1024 : 512, waterNormals: mirrorNormals,
+      sunDirection: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: 0xfff1dc, waterColor: 0x062d38, distortionScale: 0.9, fog: true,
+    });
+    seaW.material.uniforms.size.value = 2.2;
+    seaW.rotation.x = -Math.PI / 2; seaW.position.set(W / 2, 0.03, 43 + 30);
+    scene.add(seaW); sea.visible = false; waters.push(seaW);
+  }
   // Shallow water near the shore is lighter and clearer.
   const [shc, shg] = mk(4, 64); const shgr = shg.createLinearGradient(0, 0, 0, 64); shgr.addColorStop(0, "rgba(160,200,190,.85)"); shgr.addColorStop(0.15, "rgba(255,255,255,.9)"); shgr.addColorStop(0.25, "rgba(90,160,165,.6)"); shgr.addColorStop(1, "rgba(30,90,110,0)");
   shg.fillStyle = shgr; shg.fillRect(0, 0, 4, 64);
@@ -618,20 +667,20 @@ function setup() {
   for (let y = 0; y < 40; y++) for (let x = 0; x < W; x++) {
     const v = S.at(x, y);
     if (v === TL.G || v === TL.TREE || v === TL.FLOWER) {
-      const n = touch ? 3 : 6;
+      const n = ULTRA ? 11 : HIGH ? (touch ? 4 : 7) : 3;
       for (let i = 0; i < n; i++) tuftSpots.push([x + 0.1 + rnd([x, y], i) * 0.8, y + 0.1 + rnd([x, y], i + 9) * 0.8]);
     }
     if (v === TL.FLOWER) for (let i = 0; i < 5; i++) flowerSpots.push([x + 0.15 + rnd([x, y], i + 20) * 0.7, y + 0.15 + rnd([x, y], i + 30) * 0.7, i]);
   }
   const tuftMat = windy(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }), 0.12, 0.0);
-  instanced(bladeGeo(), tuftMat, tuftSpots, ([x, z]) => [x, 0, z, 0.9 + rnd([x, z], 1) * 0.6, rnd([x, z], 2) * 6], false);
+  instanced(bladeGeo(), tuftMat, tuftSpots, ([x, z]) => [x, 0, z, 0.9 + rnd([x, z], 1) * 0.6, rnd([x, z], 2) * 6], false).layers.set(1);
   const stemGeo = new THREE.CylinderGeometry(0.005, 0.007, 0.22, 4); stemGeo.translate(0, 0.11, 0);
-  instanced(stemGeo, windy(lambert(0x3d5a26), 0.12, 0), flowerSpots, ([x, z]) => [x, 0, z, 1], false);
+  instanced(stemGeo, windy(lambert(0x3d5a26), 0.12, 0), flowerSpots, ([x, z]) => [x, 0, z, 1], false).layers.set(1);
   const petalGeo = new THREE.IcosahedronGeometry(0.035, 1); petalGeo.scale(1, 0.4, 1); petalGeo.translate(0, 0.23, 0);
   const petalCols = ["#c0392b", "#e8c547", "#d98aa6", "#f2efe6", "#8e7cc3", "#e07b39", "#b8325a"].map(c => new THREE.Color(c));
   instanced(petalGeo, windy(lambert(0xffffff, { roughness: 0.6 }), 0.12, 0), flowerSpots, ([x, z, i]) => [x, 0, z, 1.1, i, petalCols[Math.floor(rnd([x, z], 5) * petalCols.length)]], false);
   const centreGeo = new THREE.SphereGeometry(0.012, 5, 3); centreGeo.translate(0, 0.24, 0);
-  instanced(centreGeo, windy(lambert(0x8a6a12), 0.12, 0), flowerSpots, ([x, z]) => [x, 0, z, 1], false);
+  instanced(centreGeo, windy(lambert(0x8a6a12), 0.12, 0), flowerSpots, ([x, z]) => [x, 0, z, 1], false).layers.set(1);
   // Little round bushes beside paths.
   const bushSpots = S.BUSHES;
   instanced(clumpGeo(0.32, 2), foliage(leafTex, 0.03, 0.3), bushSpots, ([x, z]) => [x, 0.2, z, 0.8 + rnd([x, z], 3) * 0.5, rnd([x, z], 4) * 6, tint([x, z], 6), 0.75]);
@@ -750,6 +799,13 @@ function setup() {
     const water = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshStandardMaterial({ color: 0x24402f, roughness: 0.05, metalness: 0.1, normalMap: pondNormal, normalScale: new THREE.Vector2(0.35, 0.35), transparent: true, opacity: 0.9 }));
     water.rotation.x = -Math.PI / 2; water.scale.set(rx - 0.05, rz - 0.05, 1); water.position.set(cx, 0.03, cz);
     water.receiveShadow = true; scene.add(water); api.pondWater = water;
+    if (ULTRA) {
+      const pw = new Water(new THREE.CircleGeometry(1, 64), { textureWidth: 512, textureHeight: 512, waterNormals: mirrorNormals,
+        sunDirection: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: 0xfff1dc, waterColor: 0x10281c, distortionScale: 0.7, fog: true });
+      pw.material.uniforms.size.value = 3;
+      pw.rotation.x = -Math.PI / 2; pw.scale.set(rx - 0.05, rz - 0.05, 1); pw.position.set(cx, 0.032, cz);
+      scene.add(pw); water.visible = false; waters.push(pw);
+    }
     const rocks = [];
     for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2; rocks.push([cx + Math.cos(a) * (rx + 0.05), cz + Math.sin(a) * (rz + 0.05), i]); }
     const rockCols = ["#8a877f", "#a19d93", "#6f6c66", "#9a8c74"].map(c => new THREE.Color(c));
@@ -1246,7 +1302,19 @@ function setup() {
     }
   }
 
+  // Keep it smooth: if frames are slow for a few seconds, draw at a slightly lower resolution (never below 1x).
+  let slowT = 0, fastT = 0, frameAvg = 16;
+  const maxPR = renderer.getPixelRatio();
+  function keepSmooth(ms) {
+    if (document.hidden || ms > 250) return;
+    frameAvg += (ms - frameAvg) * 0.05;
+    const pr = renderer.getPixelRatio();
+    if (frameAvg > 30) { slowT += ms; fastT = 0; } else if (frameAvg < 14) { fastT += ms; slowT = 0; } else { slowT = 0; fastT = 0; }
+    if (slowT > 3000 && pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.25)); resize(); slowT = 0; frameAvg = 20; }
+    else if (fastT > 8000 && pr < maxPR) { renderer.setPixelRatio(Math.min(maxPR, pr + 0.25)); resize(); fastT = 0; }
+  }
   function frame(now) {
+    keepSmooth(now - lastNow);
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
     const p = S.player, save = S.save;
 
@@ -1352,9 +1420,26 @@ function setup() {
     scene.environmentIntensity = 1.05 - night * 0.9;
     renderer.toneMappingExposure = 1.3 - night * 0.05;
     starMat.opacity = Math.max(0, night - 0.3) * 1.2;
+    if (physSky) {
+      // The real sun sets below the horizon in the evening, so the sky turns orange, then deep blue.
+      const se = Math.sin(Math.PI * (h - 5.5) / 13.5), skySun = new THREE.Vector3(Math.cos(az), Math.max(-0.35, se), 0.45).normalize();
+      const u = physSky.material.uniforms;
+      u.sunPosition.value.copy(skySun); u.time.value = now / 1000;
+      u.turbidity.value = 2.6 + dusk * 3; u.rayleigh.value = 1.1 + dusk * 1.4;
+      u.showSunDisc.value = se > -0.05 ? 1 : 0;
+      physSky.position.copy(camera.position);
+      refreshSkyEnv(skySun);
+    }
+    for (const w of waters) {
+      const wu = w.material.uniforms;
+      wu.time.value = now / 1000 * 0.55; wu.sunDirection.value.copy(sunDir);
+      wu.sunColor.value.copy(sun.color).multiplyScalar(Math.max(0.08, 1 - night));
+    }
+    if (bloom) { bloom.strength = 0.1 + night * 0.55; bloom.threshold = 1.8 - night * 1.0; bloom.radius = 0.45 + night * 0.25; }
+    if (physSky) scene.environmentIntensity *= 0.55;
     windowMats.forEach(m => { m.emissiveIntensity = night * 1.1; });
     bulbMat.emissiveIntensity = 0.1 + night * 3;
-    glowMat.opacity = night * 0.75;
+    glowMat.opacity = night * (bloom ? 0.35 : 0.75);
 
     // Camera follows you from above and behind, a bit further on tall phone screens.
     const cv = S.camView && S.camView.ready ? S.camView : { x: p.x, y: p.y, zoom: 1 };
@@ -1365,11 +1450,12 @@ function setup() {
     const want = new THREE.Vector3(fx, dist * 0.86, fz + dist * 0.55);
     if (!camReady) { camPos.copy(want); camReady = true; } else camPos.lerp(want, Math.min(1, dt * 6));
     camera.position.copy(camPos); camera.lookAt(camLook.x, camLook.y, camLook.z - (camPos.z - want.z) * 0);
-    sun.position.set(fx + sunDir.x * 25, sunDir.y * 25, fz + sunDir.z * 25); sun.target.position.set(fx, 0, fz);
+    { const tx = 28 / SHADOW, sx = Math.round(fx / tx) * tx, sz = Math.round(fz / tx) * tx;   // snap to shadow texels so edges don't shimmer
+      sun.position.set(sx + sunDir.x * 25, sunDir.y * 25, sz + sunDir.z * 25); sun.target.position.set(sx, 0, sz); }
     skyDome.position.copy(camera.position); stars.position.copy(camera.position);
     seeU.uPlayer.value.set(fx, 0.4 + (p.jumpZ || 0) * 0.4, fz); seeU.uCam.value.copy(camera.position);
     // Eyes view: the camera sits in your character's head (or the driver's seat) and looks where you face.
-    if (eyes !== eyesWas) { eyesWas = eyes; camera.fov = eyes ? 70 : (innerWidth / innerHeight < 0.8 ? 50 : 42); camera.near = eyes ? 0.03 : 0.2; camera.updateProjectionMatrix(); }
+    if (eyes !== eyesWas) { eyesWas = eyes; camera.fov = eyes ? 70 : (innerWidth / innerHeight < 0.8 ? 50 : 42); camera.near = eyes ? 0.03 : 0.2; camera.updateProjectionMatrix(); scene.fog.density = eyes ? 0.011 : 0.018; }
     if (eyes) {
       const L = S.look, base = p.inCar ? p.angle : (p.yaw ?? Math.PI / 2), yaw = base + L.yaw;
       let h = p.inCar ? 0.6 : p.swimming ? 0.16 : p.sit != null ? 0.56 : 0.8;
@@ -1412,11 +1498,46 @@ function setup() {
       bubbleEl.style.top = `${(1 - v.y) / 2 * innerHeight}px`;
     } else bubbleEl.classList.add("hidden");
 
-    renderer.render(scene, camera);
+    if (physSky) physSky.position.copy(camera.position);
+    if (composer) { if (gtao) aoHide(); composer.render(dt); if (gtao) aoShow(); } else renderer.render(scene, camera);
+  }
+
+  // ---------- The camera's "film": ambient occlusion, bloom and anti-aliasing (High and Ultra) ----------
+  let composer = null, gtao = null, bloom = null;
+  const aoList = [];
+  if (HIGH) {
+    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: ULTRA ? 4 : 2 });
+    composer = new EffectComposer(renderer, rt);
+    composer.addPass(new RenderPass(scene, camera));
+    if (ULTRA) {
+      // Ambient occlusion: soft contact shadows where walls meet the ground, under cars, benches and trees.
+      gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+      gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = 1.0;
+      gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.0, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1, rings: 2, samples: 16 });
+      composer.addPass(gtao);
+    }
+    bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.16, 0.5, 0.93);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+  }
+  // See-through things (leaves, glass, labels, faded buildings) are left out of the occlusion pass so they don't cast grey boxes.
+  function aoHide() {
+    if (!aoList.length) scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; if (o.isSprite || o.isPoints || ms.some(m => m.alphaTest > 0 || m.transparent)) aoList.push(o); });
+    for (const o of aoList) { const ms = Array.isArray(o.material) ? o.material : [o.material]; o.userData.aoVis = o.visible; if (o.isSprite || o.isPoints || ms.some(m => m.alphaTest > 0 || m.opacity < 0.99)) o.visible = false; }
+    // Hide them only while the occlusion pass draws its depth and normals.
+    gtao.enabled = true;
+  }
+  function aoShow() { for (const o of aoList) o.visible = o.userData.aoVis; }
+  if (gtao) {
+    // The scene is drawn normally by the first pass; only the occlusion pass sees the hidden list.
+    const rp = composer.passes[0], origRender = rp.render.bind(rp);
+    rp.render = (...a) => { aoShow(); origRender(...a); for (const o of aoList) { const ms = Array.isArray(o.material) ? o.material : [o.material]; if (o.isSprite || o.isPoints || ms.some(m => m.alphaTest > 0 || m.opacity < 0.99)) o.visible = false; } };
   }
 
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false);
+    if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
     camera.aspect = innerWidth / innerHeight;
     camera.fov = eyesWas ? 70 : camera.aspect < 0.8 ? 50 : 42;
     camera.updateProjectionMatrix();

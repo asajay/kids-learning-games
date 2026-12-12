@@ -53,6 +53,7 @@
         <div class="menu-row">
           <button class="menu-btn small" id="menu-how" type="button">📖 How to play</button>
           <button class="menu-btn small" id="menu-theme" type="button">🎨 Colours</button>
+          <button class="menu-btn small" id="menu-gfx" type="button">🖼️ Graphics</button>
         </div>
         <div class="menu-row">
           <button class="menu-btn small" id="menu-quests" type="button">📜 Quests</button>
@@ -81,6 +82,15 @@
         <p>Bold colours for menus, buttons and the screen. High contrast is easiest to read.</p>
         <div id="theme-grid" class="theme-grid"></div>
         <button class="menu-btn" data-back type="button">← Done</button>
+      </div>
+
+      <div class="menu-view hidden" data-view="gfx">
+        <h2>🖼️ Graphics</h2>
+        <p>Pick how good the 3D town looks. If the game feels slow, choose a lower setting.</p>
+        <button class="menu-btn gfx-opt" data-gfx="ultra" type="button">💎 Ultra<small>Soft contact shadows, glowing lights, mirror-like sea and pond, extra grass, sharpest shadows. Best on laptops and computers.</small></button>
+        <button class="menu-btn gfx-opt" data-gfx="high" type="button">✨ High<small>Glowing lights, mirror-like sea, realistic sky. Good for newer phones and tablets.</small></button>
+        <button class="menu-btn gfx-opt" data-gfx="low" type="button">⚡ Low<small>The fastest look, for older phones.</small></button>
+        <button class="menu-btn" data-back type="button">← Back</button>
       </div>
 
       <div class="menu-view hidden" data-view="new">
