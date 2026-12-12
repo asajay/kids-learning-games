@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="../../css/style.css">
   <script src="../../js/settings.js"></script>
   <script src="../../js/speech.js"></script>
+  <script src="../../js/sound.js"></script>
   <style>
     .ms { max-width: 520px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .ms .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -177,6 +178,7 @@
       answered++;
       if (Number(raw) === current[1]) {
         correct++; streak++;
+        BrainSound.play(streak > 0 && streak % 5 === 0 ? "levelup" : "correct");
         const bonus = Math.min(streak - 1, 5) * 2;
         score += 10 + bonus;
         $("fb").className = "feedback good";
@@ -184,6 +186,7 @@
       } else {
         missed.push([current[0], raw, current[1]]);
         streak = 0;
+        BrainSound.play("wrong");
         $("fb").className = "feedback bad";
         $("fb").textContent = `Not quite: ${current[0]} = ${current[1]}`;
       }
@@ -193,6 +196,7 @@
 
     function skip() {
       missed.push([current[0], "skipped", current[1]]);
+      BrainSound.play("skip");
       streak = 0;
       $("fb").className = "feedback";
       $("fb").textContent = `${current[0]} = ${current[1]}`;
@@ -208,10 +212,12 @@
       $("fb").textContent = "";
       updateStats();
       nextQuestion();
+      BrainSound.begin();
       clearInterval(timer);
       timer = setInterval(() => {
         timeLeft--;
         updateStats();
+        if (timeLeft > 0 && timeLeft <= 5) BrainSound.play("tick");
         if (timeLeft <= 0) finish();
       }, 1000);
     }
@@ -228,8 +234,10 @@
       if (score > best) {
         store.set(`best:${GAME_ID}`, score);
         $("best-end").innerHTML = '<span class="new-best">🏆 New personal best!</span>';
+        BrainSound.end(true);
       } else {
         $("best-end").textContent = `Your best: ${best}`;
+        BrainSound.end(false);
       }
       const list = $("review");
       list.innerHTML = "";
@@ -266,6 +274,7 @@
     $("pad").appendChild(ok);
 
     BrainSpeak.mount($("voice"), $("again-slot"));
+    BrainSound.mount($("voice"));
     DURATION = DURATIONS[settings.age];
     $("secs").textContent = `${DURATION} seconds`;
     window.BrainSettings.badge($("age-line"));

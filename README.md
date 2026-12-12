@@ -28,3 +28,6 @@ Settings live in `js/settings.js`; each game adjusts its questions, word sizes a
 ## Read aloud
 `js/speech.js` reads questions, answer choices and feedback aloud with the browser's built-in voice.
 It is on by default for ages 3 to 5, and any player can switch it on or off with the Voice button.
+
+## Music and sounds
+`js/sound.js` makes sound effects (correct, wrong, level up, timer ticks, game over, new best) and a looping background tune with the Web Audio API, so there are no audio files. Players can switch music and sounds on or off on each game page.

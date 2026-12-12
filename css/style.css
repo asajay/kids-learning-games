@@ -121,3 +121,8 @@ footer { text-align: center; padding: 24px; opacity: .7; font-size: .9rem; }
 .voice-toggle, .voice-again { background: rgba(255,255,255,.12); color: inherit; border: none; padding: 8px 12px; border-radius: 999px; cursor: pointer; font-size: .9rem; }
 .voice-again { background: #f1f3f5; color: var(--text); margin: 0 auto 12px; display: block; }
 .panel .voice-again { font-size: 1rem; padding: 10px 16px; }
+
+/* Top bar controls on game pages */
+.top { flex-wrap: wrap; gap: 8px; }
+#voice { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+#voice .voice-toggle { font-size: .8rem; padding: 6px 10px; }

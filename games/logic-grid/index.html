@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="../../css/style.css">
   <script src="../../js/settings.js"></script>
   <script src="../../js/speech.js"></script>
+  <script src="../../js/sound.js"></script>
   <style>
     .lg { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .lg .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -244,6 +245,7 @@
       timer = setInterval(() => {
         tLeft--;
         $("bar").style.width = (tLeft / (TIME * 4) * 100) + "%";
+        if (tLeft > 0 && tLeft <= 20 && tLeft % 4 === 0) BrainSound.play("tick");
         if (tLeft <= 0) answer(null, null);
       }, 250);
     }
@@ -258,11 +260,13 @@
         const speed = Math.ceil(tLeft / 4);
         const pts = 10 * level + speed;
         score += pts; solved++;
+        BrainSound.play(level % 5 === 0 ? "levelup" : "correct");
         ex.className = "explain good";
         ex.textContent = `Correct! +${pts}. ${puzzle.explain}`;
       } else {
         if (btn) btn.classList.add("wrong");
         lives--;
+        BrainSound.play("wrong");
         ex.className = "explain bad";
         ex.textContent = `${choice === null ? "Time's up!" : "Not this time."} The answer is ${puzzle.answer}. ${puzzle.explain}`;
       }
@@ -290,6 +294,7 @@
       $("game").classList.remove("hidden");
       render();
       startTimer();
+      BrainSound.begin();
     }
 
     function finish() {
@@ -302,8 +307,10 @@
       if (score > best) {
         store.set(`best:${GAME_ID}`, score);
         $("best-end").innerHTML = '<span class="new-best">🏆 New personal best!</span>';
+        BrainSound.end(true);
       } else {
         $("best-end").textContent = `Your best: ${best}`;
+        BrainSound.end(false);
       }
       window.dispatchEvent(new CustomEvent("game-over", { detail: { game: GAME_ID, score } }));
     }
@@ -314,6 +321,7 @@
 
     window.BrainSettings.badge($("age-line"));
     BrainSpeak.mount($("voice"), $("again-slot"));
+    BrainSound.mount($("voice"));
     $("h-t").textContent = TIME;
     const nick = store.get("nickname");
     if (nick) $("player").textContent = `👤 ${nick}`;
