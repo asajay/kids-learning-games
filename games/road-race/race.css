@@ -162,3 +162,7 @@ th { color: var(--muted); font-weight: normal; }
   .touch .gas { height: 108px; }
 }
 @media (max-height: 520px) { .banner { top: 64px; } .touch button { height: 70px; } .touch .gas { height: 90px; } }
+#tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#tools .fs-btn { margin-left: 0; }
+.topline .back { white-space: nowrap; }
+@media (max-width: 400px) { #tools .voice-toggle { font-size: .8rem; padding: 6px 9px; } }

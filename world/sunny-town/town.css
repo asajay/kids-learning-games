@@ -281,3 +281,13 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
 .town-body[data-theme="contrast"] .theme-card { border-color: #fff; }
 .town-body[data-theme="contrast"] .theme-card[aria-pressed="true"] { border-color: #ffe600; box-shadow: 0 0 0 3px #ffe600; }
 .touring .hint-bubble, .touring .bubble3d { display: none !important; }
+
+/* Keep the top bar on one line on small phones (room for the full screen button). */
+@media (max-width: 560px) {
+  .hud-stats { gap: 3px; font-size: .82rem; }
+  .hud-stats span { padding: 4px 6px; }
+  .hud-tools { gap: 2px; }
+  .hud-tools .voice-toggle { padding: 5px 6px; }
+  .hud-tools .fs-btn { margin-left: 0; }
+}
+@media (max-width: 370px) { .hud-stats { font-size: .74rem; } .hud-stats span { padding: 3px 5px; } }
