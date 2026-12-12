@@ -356,6 +356,20 @@
       g.fillStyle = "#2f7d32"; g.fillRect(ex, y * T, 9, T); g.fillStyle = "#37a03c"; g.beginPath(); g.arc(ex + 4.5, y * T + 10, 6, 0, Math.PI * 2); g.arc(ex + 4.5, y * T + 30, 6, 0, Math.PI * 2); g.fill();
     }
 
+    // Closed iron gates between stone pillars where each road meets the town's edge (cars turn round before them).
+    const gate2d = (x0, y0, x1, y1) => {   // a gate across the road from (x0,y0) to (x1,y1), along one edge
+      const horiz = y0 === y1, len = horiz ? x1 - x0 : y1 - y0;
+      g.save(); g.translate(x0, y0); if (!horiz) g.transform(0, 1, 1, 0, 0, 0);
+      g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 2, len, 8);
+      g.strokeStyle = "#2b2f36"; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 3); g.lineTo(len, 3); g.moveTo(0, 8); g.lineTo(len, 8); g.stroke();
+      g.lineWidth = 2; g.beginPath(); for (let k = 6; k < len; k += 7) { g.moveTo(k, 0); g.lineTo(k, 11); } g.stroke();
+      g.fillStyle = "#fcc419"; g.beginPath(); g.arc(len / 2, 5.5, 4, 0, Math.PI * 2); g.fill();
+      for (const px of [-6, len - 6]) { g.fillStyle = "#adb5bd"; g.fillRect(px, -3, 12, 17); g.fillStyle = "#6c757d"; g.fillRect(px, -3, 12, 4); g.strokeStyle = "#495057"; g.lineWidth = 1; g.strokeRect(px + .5, -2.5, 11, 16); }
+      g.restore();
+    };
+    for (const r of ROAD_ROWS) { gate2d(1, r * T, 1, (r + 2) * T); gate2d(W * T - 12, r * T, W * T - 12, (r + 2) * T); }
+    for (const c of ROAD_COLS) gate2d(c * T, 1, (c + 2) * T, 1);
+
     // Road centre lines.
     g.fillStyle = "#ffd43b";
     for (const r of ROAD_ROWS) for (let x = 0; x < W; x++)
@@ -1502,11 +1516,26 @@
     const perLane = little ? 1 : settings.ageIndex >= 3 ? 3 : 2;
     let ci = 0;
     for (const r of ROAD_ROWS) for (const [lane, dir] of [[r, 1], [r + 1, -1]]) for (let i = 0; i < perLane; i++)
-      cars.push({ axis: "h", dir, lane: lane * T + T / 2, pos: ((i + hash(r, lane, 3)) / perLane) * W * T, v: 0, color: CAR_COLORS[ci++ % CAR_COLORS.length], honk: 0, bus: ci % 7 === 0 });
+      cars.push({ axis: "h", dir, lane: lane * T + T / 2, pos: (3 + ((i + hash(r, lane, 3)) / perLane) * (W - 6)) * T, v: 0, color: CAR_COLORS[ci++ % CAR_COLORS.length], honk: 0, bus: ci % 7 === 0 });
     for (const c of ROAD_COLS) for (const [lane, dir] of [[c, -1], [c + 1, 1]]) for (let i = 0; i < Math.max(1, perLane - 1); i++)
-      cars.push({ axis: "v", dir, lane: lane * T + T / 2, pos: ((i + hash(c, lane, 4)) / Math.max(1, perLane - 1)) * 36 * T, v: 0, color: CAR_COLORS[ci++ % CAR_COLORS.length], honk: 0 });
+      cars.push({ axis: "v", dir, lane: lane * T + T / 2, pos: (3 + ((i + hash(c, lane, 4)) / Math.max(1, perLane - 1)) * 31) * T, v: 0, color: CAR_COLORS[ci++ % CAR_COLORS.length], honk: 0 });
+    // Nobody starts on top of anybody else, or inside a junction.
+    const boxOf = c => { const [x, y] = carXY(c), [hw, hh] = carHalf(c); return [x - hw - 8, y - hh - 8, x + hw + 8, y + hh + 8]; };
+    const hits = (a, b2) => a[0] < b2[2] && a[2] > b2[0] && a[1] < b2[3] && a[3] > b2[1];
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      for (let tries = 0; tries < 80; tries++) {
+        const bx = boxOf(c), [x, y] = carXY(c);
+        if (!inBox(x, y) && !cars.slice(0, i).some(o => hits(bx, boxOf(o)))) break;
+        c.pos += c.dir * T * 0.5;
+        if (c.axis === "h" ? c.pos > (W - 3) * T || c.pos < 3 * T : c.pos > 34 * T || c.pos < 3 * T) c.pos = c.axis === "h" ? (c.dir > 0 ? 3 * T : (W - 3) * T) : (c.dir > 0 ? 3 * T : 34 * T);
+      }
+    }
   }
-  const carXY = c => c.axis === "h" ? [c.pos, c.lane] : [c.lane, c.pos];
+  // A turning car follows a half circle from its lane into the other lane.
+  const TURN_R = T / 2;
+  function turnXY(tr) { const a = Math.PI * tr.s, k = -Math.cos(a), f = Math.sin(a); return [tr.cx + TURN_R * (tr.nx * k + tr.hx * f), tr.cy + TURN_R * (tr.ny * k + tr.hy * f)]; }
+  const carXY = c => c.turn ? turnXY(c.turn) : c.axis === "h" ? [c.pos, c.lane] : [c.lane, c.pos];
   // Where a car must stop for a red light: the near edge of the zebra crossing before each crossroads.
   function stopLines(c) {
     const out = [];
@@ -1524,12 +1553,10 @@
     lightClock += dt;
     const maxV = (little ? 70 : 110) * (settings.level === 3 ? 1.15 : 1);
     for (const c of cars) {
-      // Cars coming up from the south end of a side road wait out of sight until the junction is clear.
-      if (c.hidden) {
-        const clear = lightFor("v") === "green" && !cars.some(o => o !== c && !o.hidden && (() => { const [ox, oy] = carXY(o); return Math.abs(ox - c.lane) < T * 1.6 && oy > 35 * T; })());
-        if (!clear) continue;
-        c.hidden = false; c.pos = 37.4 * T; c.v = 40;
-      }
+      // Cars never leave town: at each gate (and at the beach road) they make a U-turn into the other lane.
+      if (c.turn) { driveTurn(c, dt); continue; }
+      { const sp = turnSpot(c);
+        if (sp && (c.pos - sp.at) * c.dir >= 0) { if (canTurn(c, sp)) { startTurn(c, sp); driveTurn(c, dt); } else { c.v = 0; } continue; } }
       const front = c.pos + c.dir * CAR_L / 2;
       let limit = Infinity; // distance we may still drive
       // Red or amber light ahead?
@@ -1540,7 +1567,7 @@
       }
       // Any car whose body is in our path: the one ahead in our lane, or one crossing the junction.
       // Lengths count buses, and the town wraps round, so cars never drive through each other.
-      const cL = carLen(c), loop = c.axis === "h" ? W * T + 160 : 37 * T + 80;
+      const cL = carLen(c);
       // The next junction box ahead of our front bumper, and how far away its edge is.
       let nextBox = null, boxFront = false;
       { const fr = c.pos + c.dir * cL / 2;
@@ -1554,10 +1581,10 @@
           if (d > -2 && d < T * 2 && (!nextBox || d < nextBox.d)) nextBox = { d, rect };
         } }
       for (const o of cars) {
-        if (o === c || o.hidden) continue;
-        if (o.axis === c.axis) {
+        if (o === c) continue;
+        if (o.axis === c.axis && !o.turn) {
           if (o.lane !== c.lane) continue;
-          let d = ((o.pos - c.pos) * c.dir) % loop; if (d < 0) d += loop;
+          const d = (o.pos - c.pos) * c.dir;
           if (d > 0 && d < T * 5) limit = Math.min(limit, d - cL / 2 - carLen(o) / 2 - 10);
           continue;
         }
@@ -1570,7 +1597,13 @@
           const oEdge = o.axis === "h" ? (o.dir > 0 ? bx0 : bx1) : (o.dir > 0 ? by0 : by1);
           const oDist = (oEdge - oFront) * o.dir;
           const oComing = oDist > -2 && oDist < T * 0.9 && o.v > 20 && lightFor(o.axis) === "green" && lightFor(c.axis) !== "green" && o.lane >= (c.axis === "h" ? bx0 : by0) && o.lane <= (c.axis === "h" ? bx1 : by1);
-          if (oInBox || oComing) limit = Math.min(limit, nextBox.d - 3);
+          if (oInBox || oComing) limit = Math.min(limit, nextBox.d - 14);   // wait a little back, so a car turning round in the junction has room
+        }
+        // A car making a U-turn ahead of us: wait for it.
+        if (o.turn) {
+          const along = (c.axis === "h" ? ox - mx : oy - my) * c.dir, across = Math.abs(c.axis === "h" ? oy - my : ox - mx);
+          if (along > 0 && along < cL / 2 + T * 2.5 && across < CAR_W / 2 + carLen(o) / 2 + 4) limit = Math.min(limit, along - cL / 2 - carLen(o) / 2 - 8);
+          continue;
         }
         // Crossing traffic: is the other car's body across our lane, just ahead of us?
         const along = (c.axis === "h" ? ox - mx : oy - my) * c.dir, across = Math.abs(c.axis === "h" ? oy - my : ox - mx);
@@ -1608,20 +1641,79 @@
       c.v += Math.max(-260 * dt, Math.min(120 * dt, want - c.v));
       if (c.v < 0) c.v = 0;
       c.pos += c.dir * c.v * dt;
-      // Wrap around the town.
-      if (c.axis === "h") { if (c.pos > W * T + 80) c.pos = -80; if (c.pos < -80) c.pos = W * T + 80; }
-      else {
-        if (c.pos > 36.6 * T && c.dir > 0) c.pos = -80;                       // drives off the bottom of the side road
-        if (c.pos < -80) { c.pos = 37.4 * T; c.v = 0; c.hidden = true; }       // comes back from the south when it's safe
+    }
+  }
+
+  // Where a car turns round: just inside each gate (east, west and north ends), and in the beach-road junction
+  // at the bottom of each side road. Cars never drive through a gate.
+  const TURN_IN = 2.2 * T;
+  function turnSpot(c) {
+    let lane2, at, cx, cy;
+    if (c.axis === "h") {
+      lane2 = c.lane + (c.dir > 0 ? T : -T);
+      at = c.dir > 0 ? W * T - TURN_IN : TURN_IN;
+      cx = at; cy = (c.lane + lane2) / 2;
+      return { at, cx, cy, hx: c.dir, hy: 0, nx: 0, ny: Math.sign(lane2 - c.lane), lane2 };
+    }
+    lane2 = c.lane + (c.dir < 0 ? T : -T);
+    at = c.dir < 0 ? TURN_IN : 36.8 * T;
+    cx = (c.lane + lane2) / 2; cy = at;
+    return { at, cx, cy, hx: 0, hy: c.dir, nx: Math.sign(lane2 - c.lane), ny: 0, lane2 };
+  }
+  // Only turn when the space is free: nobody else turning here, the other lane clear near the turn,
+  // and (in the beach junction) no beach-road car in the way.
+  // The box a car sweeps while it turns (worked out from its corners along the half circle).
+  function turnBounds(c, sp) {
+    const L = carLen(c) / 2, Wd = CAR_W / 2, tr = { s: 0, ...sp };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k <= 20; k++) {
+      tr.s = k / 20;
+      const [x, y] = turnXY(tr), a = Math.PI * tr.s;
+      const fx = tr.nx * Math.sin(a) + tr.hx * Math.cos(a), fy = tr.ny * Math.sin(a) + tr.hy * Math.cos(a);
+      for (const [u, v] of [[L, Wd], [L, -Wd], [-L, Wd], [-L, -Wd]]) {
+        const px = x + fx * u - fy * v, py = y + fy * u + fx * v;
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
       }
+    }
+    return [x0, y0, x1, y1];
+  }
+  function canTurn(c, sp) {
+    const [bx0, by0, bx1, by1] = turnBounds(c, sp), M = 4;
+    const R = T * 1.15;
+    for (const o of cars) {
+      if (o === c) continue;
+      if (o.turn && Math.hypot(o.turn.cx - sp.cx, o.turn.cy - sp.cy) < T) return false;
+      if (o.axis === c.axis && o.lane === c.lane && !o.turn && (o.pos - c.pos) * c.dir < 0) continue;   // queued behind us
+      const [ox, oy] = carXY(o), [hw, hh] = carHalf(o);
+      if (ox + hw > bx0 - M && ox - hw < bx1 + M && oy + hh > by0 - M && oy - hh < by1 + M) return false;
+      // A car in the other lane coming up to the turn spot from behind.
+      if (o.axis === c.axis && o.lane === sp.lane2 && !o.turn) { const d = (sp.at - o.pos) * -c.dir; if (d > 0 && d < T * 3) return false; }
+    }
+    if (player.inCar && Math.abs(player.x - sp.cx) < R + CAR_L / 2 && Math.abs(player.y - sp.cy) < R + CAR_L / 2) return false;
+    for (const who of [player, ...NPCS]) if (!(who === player && player.inCar) && Math.abs(who.x - sp.cx) < R && Math.abs(who.y - sp.cy) < R) return false;
+    return true;
+  }
+  function startTurn(c, sp) { c.turn = { s: 0, cx: sp.cx, cy: sp.cy, hx: sp.hx, hy: sp.hy, nx: sp.nx, ny: sp.ny, lane2: sp.lane2 }; c.v = Math.min(c.v, 40); }
+  function driveTurn(c, dt) {
+    const tr = c.turn, arc = Math.PI * TURN_R;
+    // Stop for anyone stepping into the turning space.
+    const [x, y] = carXY(c);
+    let blocked = false;
+    for (const who of [player, ...NPCS]) { if (who === player && player.inCar) continue; if (Math.hypot(who.x - x, who.y - y) < carLen(c) / 2 + 10) { blocked = true; if (who === player && c.honk <= 0) { c.honk = 4; roadWarning(); } } }
+    if (player.inCar && Math.hypot(player.x - x, player.y - y) < carLen(c) / 2 + CAR_L / 2 + 6) blocked = true;
+    c.honk -= dt;
+    const want = blocked ? 0 : 42;
+    c.v += Math.max(-260 * dt, Math.min(90 * dt, want - c.v)); if (c.v < 0) c.v = 0;
+    tr.s = Math.min(1, tr.s + c.v * dt / arc);
+    if (tr.s >= 1) {
+      c.lane = tr.lane2; c.dir = -c.dir; c.pos = c.axis === "h" ? tr.cx : tr.cy; c.turn = null;
     }
   }
 
   function carHit(x, y, r, rw = 0, rh = 0) { // is a point (with radius), or a box of half-size rw x rh, touching any traffic car?
     for (const c of cars) {
-      if (c.hidden) continue;
-      const [cx, cy] = carXY(c);
-      const hw = (c.axis === "h" ? carLen(c) : CAR_W) / 2 + r + rw, hh = (c.axis === "h" ? CAR_W : carLen(c)) / 2 + r + rh;
+      const [cx, cy] = carXY(c), [hw0, hh0] = carHalf(c);
+      const hw = hw0 + r + rw, hh = hh0 + r + rh;
       if (Math.abs(x - cx) < hw && Math.abs(y - cy) < hh) return true;
     }
     return false;
@@ -1782,9 +1874,9 @@
     }
   }
   function carLen(c) { return c.bus ? CAR_L * 1.35 : CAR_L; }
-  const carHalf = c => c.axis === "h" ? [carLen(c) / 2, CAR_W / 2] : [CAR_W / 2, carLen(c) / 2];
-  function boxNose(c) { const [x, y] = carXY(c), f = c.dir * carLen(c) / 2; return !!(c.axis === "h" ? inBox(x + f, y) : inBox(x, y + f)); }
-  function carAngle(c) { return c.axis === "h" ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2); }
+  const carHalf = c => c.turn ? [carLen(c) / 2, carLen(c) / 2] : c.axis === "h" ? [carLen(c) / 2, CAR_W / 2] : [CAR_W / 2, carLen(c) / 2];
+  function boxNose(c) { if (c.turn) return true; const [x, y] = carXY(c), f = c.dir * carLen(c) / 2; return !!(c.axis === "h" ? inBox(x + f, y) : inBox(x, y + f)); }
+  function carAngle(c) { if (c.turn) { const a = Math.PI * c.turn.s, t = c.turn; return Math.atan2(t.ny * Math.sin(a) + t.hy * Math.cos(a), t.nx * Math.sin(a) + t.hx * Math.cos(a)); } return c.axis === "h" ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2); }
 
   function drawTrafficLights() {
     for (const r of ROAD_ROWS) for (const c of ROAD_COLS) {
@@ -2103,7 +2195,7 @@
     for (const t of things) {
       if (t.kind) drawTree(t, now);
       else if (t.axis) { const [x, y] = carXY(t); if (x > camX - 80 && x < camX + vw + 80 && y > camY - 80 && y < camY + vh + 80) {
-        ctx.globalAlpha = t.hidden ? 0 : t.axis === "v" && t.dir > 0 && t.pos > 35.6 * T ? Math.max(0, (36.6 * T - t.pos) / T) : 1;
+        ctx.globalAlpha = 1;
         drawCarShape(x, y, carAngle(t), t.color, { braking: t.v < 20, night: nightK, bus: t.bus }); ctx.globalAlpha = 1; } }
       else if (t.isPet) drawPet(now);
       else if (t.isCat) drawAnimal(lostCat, "cat", false, now, "#ffa94d");

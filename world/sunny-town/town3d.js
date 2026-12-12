@@ -815,6 +815,7 @@ function setup() {
     // Stone gates where roads leave town, with a welcome sign.
     const gateStone = lambert(0xffffff, { map: (() => { const [c, g] = mk(64, 128); facade(g, 64, 128, "stone", {}); return canvasTex(c); })() }), gateTop = lambert(0x4a4f57);
     const gates = [];
+    const ironMat = lambert(0x24282e, { metalness: 0.7, roughness: 0.45 }), gateBarGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.9, 6), gateTipGeo = new THREE.ConeGeometry(0.05, 0.14, 6), gateRailGeo = new THREE.BoxGeometry(2.05, 0.06, 0.06);
     for (const r of S.ROAD_ROWS) { gates.push([0, r + 1, Math.PI / 2]); gates.push([W, r + 1, Math.PI / 2]); }
     for (const c of S.ROAD_COLS) gates.push([c + 1, 0, 0]);
     for (const [gx, gz, rot] of gates) {
@@ -825,6 +826,10 @@ function setup() {
       });
       const beam = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.3, 0.3), gateStone); beam.position.y = 2.45; beam.castShadow = true; g.add(beam);
       const sign = labelSprite("🌞 Sunny Town", 0.6, "#4a3a28", "#f3e7cf"); sign.position.y = 3.05; g.add(sign);
+      // The gate is closed: iron bars between the pillars. Cars turn round before it.
+      for (let bx = -0.98; bx <= 0.981; bx += 0.14) { const bar = new THREE.Mesh(gateBarGeo, ironMat); bar.position.set(bx, 0.95, 0); bar.castShadow = true; g.add(bar); const tip = new THREE.Mesh(gateTipGeo, ironMat); tip.position.set(bx, 1.95, 0); g.add(tip); }
+      for (const ry of [0.25, 1.15, 1.7]) { const rail = new THREE.Mesh(gateRailGeo, ironMat); rail.position.y = ry; g.add(rail); }
+      const crest = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), lambert(0xfcc419, { metalness: 0.6, roughness: 0.35, side: THREE.DoubleSide })); crest.position.set(0, 1.43, 0); g.add(crest);
       g.position.set(gx, 0, gz); g.rotation.y = rot; scene.add(g);
     }
     // Buoys in the sea mark where you can swim.
@@ -1290,7 +1295,7 @@ function setup() {
     S.cars.forEach((c, i) => {
       const [x, y] = S.carXY(c), m = carMeshes[i];
       m.position.set(x / T, 0, y / T); m.rotation.y = -S.carAngle(c);
-      m.visible = !c.hidden && !(c.axis === "v" && c.dir > 0 && c.pos > 36.2 * T);
+      m.visible = true;
       m.userData.tail.color.set(c.v < 20 ? 0xff2020 : 0x8a1c1c);
       m.userData.wheels.forEach(w => { w.rotation.z -= c.v / T * dt / 0.14; });
     });
