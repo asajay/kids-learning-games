@@ -64,6 +64,7 @@
       choiceRow("Voice speed", "voiceRate", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]],
         () => window.BrainSpeak && (window.BrainSpeak.enabled() ? window.BrainSpeak.say("This is how fast I talk.") : null)),
       el("section", {}, [el("h3", { text: "🎉 Celebrations" }), toggleRow("Confetti", "confetti")]),
+      ...extras.map(fn => fn(el)),
       el("div", { class: "sp-foot" }, [reset, done]),
     ]);
     const shade = el("div", { class: "sp-shade" }, [panel]);
@@ -76,6 +77,10 @@
     document.addEventListener("keydown", onKey);
     return shade;
   }
+
+  // A game can add its own sections (Sunny Town adds Graphics and Colours): addSection(el => element).
+  const extras = [];
+  function addSection(fn) { extras.push(fn); }
 
   let opener = null;
   function open() {
@@ -92,5 +97,5 @@
     parent.appendChild(b);
   }
 
-  window.BrainPanel = { open, mount };
+  window.BrainPanel = { open, mount, addSection };
 })();
