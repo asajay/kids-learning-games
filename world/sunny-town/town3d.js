@@ -232,7 +232,7 @@ function setup() {
   scene.add(skirt);
   // The sea: deep blue-green water with moving ripples that catch the sun and mirror the sky.
   const seaNormal = waterNormal.clone(); seaNormal.repeat.set((W + 160) / 2.5, 60 / 2.5);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(W + 160, 60), new THREE.MeshStandardMaterial({ color: 0x235f73, roughness: 0.08, metalness: 0.1, normalMap: seaNormal, normalScale: new THREE.Vector2(0.22, 0.22), transparent: true, opacity: 0.93 }));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(W + 160, 60), new THREE.MeshStandardMaterial({ color: 0x235f73, roughness: 0.08, metalness: 0.1, normalMap: seaNormal, normalScale: new THREE.Vector2(0.22, 0.22), transparent: true, opacity: 0.82 }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2, 0.03, 43 + 30);
   sea.receiveShadow = true;
   scene.add(sea);
@@ -629,8 +629,7 @@ function setup() {
   const centreGeo = new THREE.SphereGeometry(0.012, 5, 3); centreGeo.translate(0, 0.24, 0);
   instanced(centreGeo, windy(lambert(0x8a6a12), 0.12, 0), flowerSpots, ([x, z]) => [x, 0, z, 1], false);
   // Little round bushes beside paths.
-  const bushSpots = [];
-  for (let y = 1; y < 39; y++) for (let x = 1; x < W - 1; x++) if (S.at(x, y) === TL.G && rnd([x, y], 40) < 0.07) bushSpots.push([x + 0.5, y + 0.5]);
+  const bushSpots = S.BUSHES;
   instanced(clumpGeo(0.32, 2), foliage(leafTex, 0.03, 0.3), bushSpots, ([x, z]) => [x, 0.2, z, 0.8 + rnd([x, z], 3) * 0.5, rnd([x, z], 4) * 6, tint([x, z], 6), 0.75]);
 
   // ---------- Kerbs: raised pavement edges along every road ----------
@@ -925,7 +924,7 @@ function setup() {
     const torso = new THREE.Mesh(female ? torsoGeoF : torsoGeoM, shirt); torso.scale.set(1.18, 1, 0.74); torso.castShadow = true; body.add(torso);
     const neck = new THREE.Mesh(neckGeo, skin); neck.scale.set(1.2, 1, 1.2); body.add(neck);
     // Arms: shoulder -> elbow -> forearm -> hand. Long sleeves for some people.
-    const longSleeve = (o.name || "you").length % 2 === 0;
+    const longSleeve = !o.swim && (o.name || "you").length % 2 === 0;
     const arms = [-1, 1].map(sd => {
       const sh = new THREE.Group(); sh.position.set(sd * (female ? 0.118 : 0.138), 0.8, 0); sh.rotation.z = sd * 0.08;
       const ua = new THREE.Mesh(upperArmGeo, shirt); ua.scale.set(1.25, 1, 1.25); ua.castShadow = true; sh.add(ua);
@@ -956,6 +955,7 @@ function setup() {
     if (style === "long") { const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.09, 4, 10), hairM); back.position.set(0, -0.04, -0.03); back.scale.set(1.05, 1, 0.5); head.add(back); }
     if (style === "bun") { const bun = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), hairM); bun.position.set(0, 0.06, -0.05); head.add(bun); }
     if (style === "spiky") { const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 1), hairM); top.scale.set(0.95, 0.55, 1); top.position.set(0, 0.05, -0.005); head.add(top); }
+    if (o.cap) { const sc2 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 10, 0, TAU, 0, Math.PI * 0.6), lambert(o.cap, { roughness: 0.3 })); sc2.scale.set(0.95, 1.1, 1.05); sc2.position.y = 0.004; head.add(sc2); }
     if (o.hat) {
       const hm = lambert(muted(o.hat, 0.2), { map: clothTex });
       const crown = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 10, 0, TAU, 0, Math.PI / 2), hm); crown.scale.set(0.95, 0.75, 1.05); crown.position.y = 0.035; head.add(crown);
@@ -1099,6 +1099,52 @@ function setup() {
   }
 
   const npcMeshes = S.NPCS.map(n => { const m = n.dog ? makeAnimal("dog") : makePerson(n); m.userData.npc = n; scene.add(m); return m; });
+  // Swimmers: their bodies sit low in the water, with a ripple ring round them.
+  const rippleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
+  const rippleGeo = new THREE.RingGeometry(0.18, 0.24, 24); rippleGeo.rotateX(-Math.PI / 2);
+  const swimMeshes = (S.SWIMMERS || []).map(sw => {
+    const m = makePerson({ ...sw, pants: sw.shirt });
+    m.children.forEach(ch => { if (ch.geometry === csGeo) ch.visible = false; });
+    const rp = new THREE.Mesh(rippleGeo, rippleMat); rp.position.y = 0.045; m.add(rp); m.userData.ripple = rp;
+    scene.add(m); return m;
+  });
+  function placeSwimmer(m, sw, dt, now) {
+    m.position.set(sw.x / T, 0, sw.y / T);
+    m.rotation.y = lerpAngle(m.rotation.y, faceAngle(sw.dir), Math.min(1, dt * 4));
+    const u = m.userData, sc = u.body.scale.y, t = sw.step;
+    if (sw.moving) { // front crawl: body flat at the surface, arms windmill, legs kick
+      u.body.rotation.x = 1.25; u.body.position.y = -0.22 * sc + Math.sin(t * 2) * 0.01; u.body.position.z = -0.45 * sc;
+      for (let i = 0; i < 2; i++) { u.arms[i].sh.rotation.x = -(t * 1.6 + i * Math.PI) % TAU; u.arms[i].elbow.rotation.x = -0.3; u.legs[i].hip.rotation.x = Math.sin(t * 5 + i * Math.PI) * 0.3; u.legs[i].knee.rotation.x = 0.2; }
+      u.head.rotation.x = -0.9;
+    } else { // treading water: upright, shoulders at the surface
+      u.body.rotation.x = 0.1; u.body.position.y = -0.74 * sc + Math.sin(now / 500 + t) * 0.012; u.body.position.z = 0;
+      for (let i = 0; i < 2; i++) { u.arms[i].sh.rotation.x = -0.4; u.arms[i].sh.rotation.z = (i ? 1 : -1) * (0.9 + Math.sin(now / 400 + t) * 0.3); u.arms[i].elbow.rotation.x = -0.4; u.legs[i].hip.rotation.x = Math.sin(now / 300 + i * Math.PI) * 0.4; u.legs[i].knee.rotation.x = 0.6; }
+      u.head.rotation.x = 0;
+    }
+    if (sw.moving) for (let i = 0; i < 2; i++) u.arms[i].sh.rotation.z = (i ? 1 : -1) * 0.08;
+    const rs = 1 + ((now / 900 + t) % 1) * 0.8; u.ripple.scale.set(rs * (sw.moving ? 1.6 : 1.2), 1, rs * (sw.moving ? 1.6 : 1.2)); u.ripple.material.opacity = 0.35;
+    u.ripple.position.y = 0.045 - u.body.position.y * 0; 
+  }
+  // Swimming-area side ropes back to the beach, and a low wooden fence round the pond.
+  {
+    const ropeM = lambert(0xf1ede4), floatM = lambert(0xd63a2f, { roughness: 0.5 });
+    for (const x of [1, W - 1]) {
+      const rope = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 3.2), ropeM); rope.position.set(x, 0.07, 44.6); scene.add(rope);
+      for (let z = 43.4; z < 46.2; z += 0.6) { const f2 = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), floatM); f2.position.set(x, 0.06, z); scene.add(f2); }
+    }
+    const P2 = S.pond;
+    if (P2) {
+      const cx = P2.x / T, cz = P2.y / T, rx = P2.rx / T + 0.35, rz = P2.ry / T + 0.35, posts = [];
+      for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; posts.push([cx + Math.cos(a) * rx, cz + Math.sin(a) * rz, a]); }
+      const postGeo = new THREE.CylinderGeometry(0.025, 0.03, 0.32, 6); postGeo.translate(0, 0.16, 0);
+      instanced(postGeo, lambert(0xffffff, { map: woodTex }), posts, ([x, z]) => [x, 0, z, 1]);
+      [0.12, 0.26].forEach(h => {
+        const curve = new THREE.EllipseCurve(cx, cz, rx, rz, 0, TAU);
+        const pts3 = curve.getPoints(80).map(p2 => new THREE.Vector3(p2.x, h, p2.y));
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts3, true), 120, 0.012, 4, true), lambert(0x7a5636)); tube.castShadow = true; scene.add(tube);
+      });
+    }
+  }
   let playerMesh = makePerson(S.player); scene.add(playerMesh);
   let rideMesh = null, rideSeen = null;
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 4), new THREE.MeshBasicMaterial({ color: 0xffd43b }));
@@ -1203,6 +1249,7 @@ function setup() {
 
     // Townsfolk.
     S.NPCS.forEach((n, i) => placeWalker(npcMeshes[i], n, dt));
+    (S.SWIMMERS || []).forEach((sw, i) => placeSwimmer(swimMeshes[i], sw, dt, now));
     // Pet and the lost kitten.
     if (save.pet && save.pet.type !== petType) { if (petMesh) scene.remove(petMesh); petMesh = makeAnimal(save.pet.type); scene.add(petMesh); petType = save.pet.type; }
     if (petMesh) {

@@ -376,6 +376,22 @@
       g.fillStyle = "#a0673a"; for (let i = 0; i < 3; i++) g.fillRect(bx, by + 6 + i * 6, 46, 4);
       g.fillStyle = "#495057"; g.fillRect(bx + 2, by + 22, 3, 6); g.fillRect(bx + 41, by + 22, 3, 6);
     }
+    // Bushes.
+    for (const [bx, by] of BUSHES) {
+      const x = bx * T, y = by * T;
+      g.fillStyle = "rgba(0,0,0,.22)"; g.beginPath(); g.ellipse(x + 3, y + 9, 16, 7, 0, 0, Math.PI * 2); g.fill();
+      for (const [ox, oy, r, c] of [[-7, 2, 10, "#2f6b2a"], [7, 2, 10, "#2f6b2a"], [0, -4, 12, "#3d8a34"], [-3, -7, 6, "#5aa84a"]]) { g.fillStyle = c; g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill(); }
+    }
+    // Swimming area: a rope of red and white buoys, with side ropes back to the beach.
+    g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(1 * T, 43 * T); g.lineTo(1 * T, 46.2 * T); g.lineTo((W - 1) * T, 46.2 * T); g.lineTo((W - 1) * T, 43 * T); g.stroke();
+    for (let x = 1; x < W; x += 2) { g.fillStyle = (x / 2 | 0) % 2 ? "#fff" : "#e03131"; g.beginPath(); g.arc(x * T, 46.2 * T, 6, 0, Math.PI * 2); g.fill(); }
+    for (const x of [1, W - 1]) for (let y = 43.5; y < 46.2; y += 0.9) { g.fillStyle = "#e03131"; g.beginPath(); g.arc(x * T, y * T, 5, 0, Math.PI * 2); g.fill(); }
+    // A low wooden fence round the pond.
+    if (pond) {
+      g.strokeStyle = "#8a5a2b"; g.lineWidth = 3; g.beginPath(); g.ellipse(pond.x, pond.y, pond.rx + 14, pond.ry + 14, 0, 0, Math.PI * 2); g.stroke();
+      for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; g.fillStyle = "#6b4423"; g.fillRect(pond.x + Math.cos(a) * (pond.rx + 14) - 2.5, pond.y + Math.sin(a) * (pond.ry + 14) - 2.5, 5, 5); }
+    }
     // Beach towels and umbrellas.
     for (const [ux, uy, c] of [[8, 41, "#ff6b6b"], [20, 41.5, "#4dabf7"], [44, 41, "#fcc419"], [56, 41.4, "#9775fa"]]) {
       const bx = ux * T + 40, by = uy * T + 22;
@@ -477,7 +493,7 @@
   }
   function moveBy(o, dx, dy) {
     let moved = false;
-    const hit = (x, y) => blocked(x, y) || (o === player ? carHit(x, y, 6) && !carHit(o.x, o.y, 6) : isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))));
+    const hit = (x, y) => blocked(x, y) || (o === player ? carHit(x, y, 6) && !carHit(o.x, o.y, 6) : isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))) || (!o.dog && o.hx != null && bushAt(x, y)));
     if (dx && !hit(o.x + dx, o.y)) { o.x += dx; moved = true; }
     if (dy && !hit(o.x, o.y + dy)) { o.y += dy; moved = true; }
     if (Math.abs(dx) > Math.abs(dy)) o.dir = dx > 0 ? 1 : 3; else if (dy) o.dir = dy > 0 ? 2 : 0;
@@ -536,6 +552,81 @@
     if (!save.jumped) { save.jumped = true; showHint("⤴️ Boing! Press Space or tap ⤴️ to jump."); }
   }
   const JUMP_T = 0.6;
+  // ---------- More townsfolk, spread over every block ----------
+  const FOLK_NAMES = ["Asha", "Ben", "Chen", "Dina", "Eli", "Fatima", "Gus", "Hana", "Ivan", "Jade", "Kofi", "Lena", "Malik", "Nora", "Oscar", "Pia", "Quinn", "Ravi", "Sofia", "Theo",
+    "Uma", "Victor", "Wren", "Yusuf", "Zoe", "Arjun", "Bea", "Carlos", "Daisy", "Emre", "Freya", "Hugo"];
+  const FOLK_LINES = [
+    ["Lovely day for a walk!", "I walk 10,000 steps a day. That's a lot of counting!"],
+    ["Did you know? Bees visit flowers to make honey.", "The park pond has three ducks. Have you fed them?"],
+    ["I'm going to the Supermarket. Apples are on my list.", "Always make a shopping list. It helps you save money!"],
+    ["Hello! I just moved to Sunny Town.", "The Town Hall is the big building with columns."],
+    ["Drink water when you play outside. It keeps you strong!", "Sunscreen helps protect your skin at the beach."],
+    ["Wave at the bus driver! They always wave back.", "Green means go, red means stop, amber means get ready to stop."],
+    ["I love sitting on the benches and watching the clouds.", "That cloud looks like a rabbit!"],
+    ["Recycling helps the planet. Paper, glass and plastic go in different bins.", "Pick up litter and the town stays beautiful."],
+    ["The sea is salty, but the pond water is fresh.", "Swim between the buoys. That's where the lifeguard can see you."],
+    ["Reading is like travelling without leaving your chair!", "The library has books about dinosaurs, space and the sea."],
+  ];
+  const SHIRTS = ["#4c6ef5", "#e8590c", "#2b8a3e", "#c2255c", "#f59f00", "#1098ad", "#7048e8", "#495057", "#d6336c", "#5c940d", "#e64980", "#228be6", "#fab005", "#868e96"];
+  const SKINS = ["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#ffdbac", "#a0522d"], HAIRS = ["#212529", "#5c3b1e", "#e8590c", "#adb5bd", "#f2d16b", "#7f4f24"];
+  const PANTS = ["#2f3b52", "#364fc7", "#495057", "#5f3dc4", "#343a40", "#7f4f24", "#0b7285"];
+  function addTownsfolk() {
+    const want = touchMode ? 16 : 30;
+    const spots = [];
+    for (let y = 1; y < 42; y++) for (let x = 1; x < W - 1; x++) {
+      const v = at(x, y);
+      if ((v === G || v === PATH || v === SAND) && !npcBad(x * T + 20, y * T + 20) && hash(x, y, 123) < 0.5) spots.push([x, y]);
+    }
+    for (let i = 0; i < want && spots.length; i++) {
+      const pick = spots.splice(Math.floor(hash(i, 7, 321) * spots.length), 1)[0];
+      // keep people apart a little
+      for (let k = spots.length - 1; k >= 0; k--) if (Math.abs(spots[k][0] - pick[0]) + Math.abs(spots[k][1] - pick[1]) < 4) spots.splice(k, 1);
+      const nm = FOLK_NAMES[i % FOLK_NAMES.length], h = k => hash(i, k, 55);
+      const x = pick[0] * T + 20, y = pick[1] * T + 20;
+      NPCS.push({ name: nm, x, y, hx: x, hy: y, tx: x, ty: y, dir: 2, step: 0, wait: 1 + h(1) * 3, li: 0,
+        shirt: SHIRTS[Math.floor(h(2) * SHIRTS.length)], skin: SKINS[Math.floor(h(3) * SKINS.length)], hair: HAIRS[Math.floor(h(4) * HAIRS.length)],
+        pants: PANTS[Math.floor(h(5) * PANTS.length)], hat: h(6) < 0.15 ? SHIRTS[Math.floor(h(7) * SHIRTS.length)] : undefined,
+        small: h(8) < 0.22, range: 1.3 + h(9) * 0.8, pitch: 0.8 + h(10) * 0.6, lines: FOLK_LINES[i % FOLK_LINES.length], folk: true });
+    }
+  }
+  // ---------- Swimmers in the sea (inside the buoys) and in the park pond ----------
+  const SWIMMERS = [];
+  const SEA_ZONE = { x0: 1.5 * T, x1: (W - 1.5) * T, y0: 43.5 * T, y1: 45.8 * T };
+  function swimTarget(sw) {
+    if (sw.zone === "sea") { sw.tx = Math.max(SEA_ZONE.x0, Math.min(SEA_ZONE.x1, sw.x + (Math.random() - 0.5) * T * 8)); sw.ty = SEA_ZONE.y0 + Math.random() * (SEA_ZONE.y1 - SEA_ZONE.y0); }
+    else { const a = Math.random() * Math.PI * 2, r = 0.38 + Math.random() * 0.3; sw.tx = pond.x + Math.cos(a) * pond.rx * r; sw.ty = pond.y + Math.sin(a) * pond.ry * r; }
+  }
+  function setupSwimmers() {
+    const n = touchMode ? 6 : 10;
+    for (let i = 0; i < n; i++) {
+      const zone = i < 2 && pond ? "pond" : "sea", h = k => hash(i, k, 77);
+      const sw = { name: "Swimmer", zone, x: 0, y: 0, tx: 0, ty: 0, dir: 2, step: h(1) * 6, wait: h(2) * 3, moving: false, swim: true,
+        shirt: ["#e03131", "#1c7ed6", "#f08c00", "#2f9e44", "#ae3ec9", "#0ca678"][Math.floor(h(3) * 6)], skin: SKINS[Math.floor(h(4) * SKINS.length)], hair: HAIRS[Math.floor(h(5) * HAIRS.length)],
+        cap: h(6) < 0.4 ? ["#fab005", "#ffffff", "#e64980"][Math.floor(h(7) * 3)] : null, small: h(8) < 0.3 };
+      if (zone === "sea") { sw.x = SEA_ZONE.x0 + h(9) * (SEA_ZONE.x1 - SEA_ZONE.x0); sw.y = SEA_ZONE.y0 + h(10) * (SEA_ZONE.y1 - SEA_ZONE.y0); }
+      else { const a = i * 3; sw.x = pond.x + Math.cos(a) * pond.rx * 0.55; sw.y = pond.y + Math.sin(a) * pond.ry * 0.55; }
+      sw.tx = sw.x; sw.ty = sw.y;
+      SWIMMERS.push(sw);
+    }
+  }
+  function updateSwimmers(dt) {
+    for (const sw of SWIMMERS) {
+      sw.step += dt * (sw.moving ? 4 : 2);
+      const dx = sw.tx - sw.x, dy = sw.ty - sw.y, d = Math.hypot(dx, dy);
+      if (d > 3) { const sp = 26 * dt; sw.x += dx / d * Math.min(d, sp); sw.y += dy / d * Math.min(d, sp); sw.moving = true; sw.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); if (Math.random() < dt * 3) puff(sw.x, sw.y + 6, "ripple"); }
+      else { sw.moving = false; sw.wait -= dt; if (sw.wait <= 0) { swimTarget(sw); sw.wait = 1 + Math.random() * 4; } }
+    }
+  }
+  function drawSwimmer(sw, now) {
+    const x = sw.x, y = sw.y, bob = Math.sin(now / 400 + sw.step) * 1.2, s = sw.small ? 0.8 : 1;
+    ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(x, y + 4, 15 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
+    // Shoulders and arms doing front crawl (or treading water).
+    ctx.fillStyle = sw.shirt; ctx.beginPath(); ctx.ellipse(x, y + 1 + bob, 9 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
+    const a = Math.sin(sw.step * 1.6) * (sw.moving ? 9 : 4);
+    ctx.fillStyle = sw.skin; ctx.beginPath(); ctx.arc(x - 10 * s, y + bob - a * 0.5, 3 * s, 0, Math.PI * 2); ctx.arc(x + 10 * s, y + bob + a * 0.5, 3 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y - 5 * s + bob, 7 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = sw.cap || sw.hair; ctx.beginPath(); ctx.arc(x, y - 7 * s + bob, 7.2 * s, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+  }
   // Park benches (tile positions), shared with the 3D view.
   // Two-seat benches in the park, on pavements and along the beach (tile positions, kept only where they fit).
   const BENCH_SPOTS = [[17, 20], [23, 20], [13.5, 15], [27.5, 15], [19, 11], [23.5, 11], [13.3, 18], [27.6, 18],
@@ -553,6 +644,37 @@
     }
   }
   const freeSeat = b => b.seats.findIndex(st => !st.by);
+  // Round bushes on lawns (shared with the 3D view). Townsfolk walk around them.
+  const BUSHES = [], bushSet = new Set();
+  function setupBushes() {
+    const benchTile = new Set(BENCHES.flatMap(b => [-1, 0, 1].map(k => `${Math.floor(b.x / T + k * 0.6)},${Math.floor(b.y / T)}`)));
+    for (let y = 1; y < 39; y++) for (let x = 1; x < W - 1; x++) {
+      if (at(x, y) !== G || hash(x, y, 40) > 0.07 || benchTile.has(`${x},${y}`) || benchTile.has(`${x},${y - 1}`)) continue;
+      let near = false; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const v = at(x + i, y + j); if (v === PATH || v === DOOR || isRoad(v)) near = true; }
+      if (near) continue;
+      BUSHES.push([x + 0.5, y + 0.5]); bushSet.add(`${x},${y}`);
+    }
+  }
+  const bushAt = (x, y) => { const tx = Math.floor(x / T), ty = Math.floor(y / T); return bushSet.has(`${tx},${ty}`) && Math.hypot(x - (tx + 0.5) * T, y - (ty + 0.5) * T) < T * 0.48; };
+  // Where townsfolk can stand: not in trees, water, buildings, bushes or on the road.
+  const npcBad = (x, y) => blocked(x, y) || isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))) || bushAt(x, y);
+  // A straight walk with nothing in the way?
+  function clearWalk(x0, y0, x1, y1) {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8);
+    for (let i = 1; i <= n; i++) if (npcBad(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
+    return true;
+  }
+  // Pick somewhere near home that this person can actually walk to.
+  function npcWanderTarget(n) {
+    for (let k = 0; k < 12; k++) {
+      const tx = n.hx + (Math.random() - 0.5) * T * 5 * (n.range || 1), ty = n.hy + (Math.random() - 0.5) * T * 3 * (n.range || 1);
+      if (clearWalk(n.x, n.y, tx, ty)) { n.tx = tx; n.ty = ty; return true; }
+    }
+    // Nowhere straight from here: head back towards home a little.
+    const hx = n.x + (n.hx - n.x) * 0.3, hy = n.y + (n.hy - n.y) * 0.3;
+    if (clearWalk(n.x, n.y, hx, hy)) { n.tx = hx; n.ty = hy; return true; }
+    n.tx = n.x; n.ty = n.y; return false;
+  }
   function sitDown(i) {
     const b = BENCHES[i], k = freeSeat(b);
     if (k < 0) { showHint("🪑 This bench is full. Try another one!"); return; }
@@ -573,7 +695,7 @@
   function npcStand(n) { const st = BENCHES[n.sit].seats[n.seat]; if (st && st.by === n) st.by = null; n.sit = null; n.y += T * 0.55; n.tx = n.x; n.ty = n.y; n.wait = 1; }
   function npcPickBench(n) {
     let best = null, bd = T * 9;
-    BENCHES.forEach((b, i) => { const k = freeSeat(b), d = Math.hypot(b.x - n.hx, b.y - n.hy); if (k >= 0 && d < bd && !NPCS.some(m => m.benchGoal && m.benchGoal.b === i && m.benchGoal.k === k)) { bd = d; best = { b: i, k }; } });
+    BENCHES.forEach((b, i) => { const k = freeSeat(b), d = Math.hypot(b.x - n.hx, b.y - n.hy); if (k >= 0 && d < bd && !NPCS.some(m => m.benchGoal && m.benchGoal.b === i && m.benchGoal.k === k) && clearWalk(n.x, n.y, b.seats[k].x, b.y + T * 0.55)) { bd = d; best = { b: i, k }; } });
     if (!best) return false;
     const st = BENCHES[best.b].seats[best.k];
     n.benchGoal = best; n.goalT = 25; n.tx = st.x; n.ty = st.y + T * 0.55;
@@ -1363,11 +1485,32 @@
         const d = (s - front) * c.dir;
         if (d > -2 && d < T * 3 && (light === "red" || d > T * 0.8)) limit = Math.min(limit, d);
       }
-      // Car ahead in the same lane.
+      // Any car whose body is in our path: the one ahead in our lane, or one crossing the junction.
+      // Lengths count buses, and the town wraps round, so cars never drive through each other.
+      const cL = carLen(c), loop = c.axis === "h" ? W * T + 160 : 37 * T + 80;
       for (const o of cars) {
-        if (o === c || o.axis !== c.axis || o.lane !== c.lane) continue;
-        const d = (o.pos - c.pos) * c.dir;
-        if (d > 0 && d < T * 4) limit = Math.min(limit, d - CAR_L - 10);
+        if (o === c) continue;
+        if (o.axis === c.axis) {
+          if (o.lane !== c.lane) continue;
+          let d = ((o.pos - c.pos) * c.dir) % loop; if (d < 0) d += loop;
+          if (d > 0 && d < T * 5) limit = Math.min(limit, d - cL / 2 - carLen(o) / 2 - 10);
+          continue;
+        }
+        // Crossing traffic: is the other car's body across our lane, just ahead of us?
+        const [ox, oy] = carXY(o), [mx, my] = carXY(c);
+        const along = (c.axis === "h" ? ox - mx : oy - my) * c.dir, across = Math.abs(c.axis === "h" ? oy - my : ox - mx);
+        if (along <= 0 || along > cL / 2 + T * 2.5 || across > CAR_W / 2 + carLen(o) / 2 + 4) continue;
+        // If we block each other, whoever has the green light goes first.
+        const back = (o.axis === "h" ? mx - ox : my - oy) * o.dir, backAcross = Math.abs(o.axis === "h" ? my - oy : mx - ox);
+        const mutual = back > 0 && back < carLen(o) / 2 + T * 2.5 && backAcross < CAR_W / 2 + cL / 2 + 4;
+        if (mutual && lightFor(c.axis) === "green" && lightFor(o.axis) !== "green") continue;
+        limit = Math.min(limit, along - CAR_W / 2 - cL / 2 - 8);
+      }
+      // Your car counts too.
+      if (player.inCar) {
+        const [mx, my] = carXY(c);
+        const along = (c.axis === "h" ? player.x - mx : player.y - my) * c.dir, across = Math.abs(c.axis === "h" ? player.y - my : player.x - mx);
+        if (along > 0 && along < cL / 2 + T * 2.5 && across < CAR_W + 4) limit = Math.min(limit, along - cL / 2 - CAR_L / 2 - 8);
       }
       // People (and your car) in front: always stop. Cars never bump into anyone.
       const [cx, cy] = carXY(c);
@@ -1545,6 +1688,7 @@
       ctx.restore();
     }
   }
+  function carLen(c) { return c.bus ? CAR_L * 1.35 : CAR_L; }
   function carAngle(c) { return c.axis === "h" ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2); }
 
   function drawTrafficLights() {
@@ -1593,6 +1737,7 @@
     if (player.jump > 0) { player.jump = Math.max(0, player.jump - dt); player.jumpZ = Math.sin(Math.PI * (1 - player.jump / JUMP_T)); if (player.jump === 0) { player.jumpZ = 0; TownAudio.play("land"); puff(player.x, player.y + 11, "dust", 3); } }
     player.throwT = Math.max(0, (player.throwT || 0) - dt);
     updateDucks(dt, performance.now());
+    updateSwimmers(dt);
     let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0) + stick.x;
     let dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0) + stick.y;
     if (!dx && !dy && target) {
@@ -1639,12 +1784,12 @@
         const s = (n.dog ? 70 : 45) * dt;
         const moved = moveBy(n, ddx / d * s, ddy / d * s);
         n.moving = moved; n.step += dt * 10;
-        if (!moved) { n.tx = n.x; n.ty = n.y; n.benchGoal = null; }
+        if (!moved) { n.benchGoal = null; npcWanderTarget(n); n.wait = 0.4 + Math.random(); }
       } else {
         n.moving = false;
         if (n.wait <= 0 && !n.dog && !n.benchGoal && Math.random() < 0.3 && npcPickBench(n)) n.wait = 0;
         else if (n.wait <= 0) {
-          n.tx = n.hx + (Math.random() - 0.5) * T * 5 * (n.range || 1); n.ty = n.hy + (Math.random() - 0.5) * T * 3 * (n.range || 1);
+          npcWanderTarget(n);
           n.wait = 1.5 + Math.random() * 3;
         }
       }
@@ -1799,6 +1944,7 @@
     }
 
     // Ducks paddling round the pond.
+    for (const sw of SWIMMERS) if (sw.x > camX - 30 && sw.x < camX + vw + 30 && sw.y > camY - 30 && sw.y < camY + vh + 30) drawSwimmer(sw, now);
     if (pond && feed.t > 0) { // crumbs floating where you threw them
       ctx.fillStyle = "#e9c46a";
       for (let i = 0; i < 9; i++) { const cx = feed.x + Math.cos(i * 2.4) * (6 + i * 1.5), cy = feed.y + Math.sin(i * 2.4) * (4 + i); if (i < feed.t * 1.6) ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3); }
@@ -1905,12 +2051,15 @@
   applyLook();
   buildMap();
   setupBenches();
+  setupBushes();
   renderMap();
+  addTownsfolk();
+  setupSwimmers();
   spawnCars();
   fixQuestSpots();
   // Make sure nobody starts inside a tree or on a road.
   for (const n of NPCS) {
-    const bad = (x, y) => blocked(x, y) || isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T)));
+    const bad = npcBad;
     if (!bad(n.x, n.y)) continue;
     search: for (let r = 1; r < 5; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
       const x = n.x + i * T / 2, y = n.y + j * T / 2;
@@ -1926,7 +2075,7 @@
   requestAnimationFrame(frame);
   // Shared with the 3D view (town3d.js) and handy for testing.
   window.SunnyTown = {
-    player, save, BENCHES, ducks, feed, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
+    player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, get target() { return target; }, settings,
     canvas2d: canvas, shade,
