@@ -1820,6 +1820,7 @@
   let last = performance.now(), saveTimer = 0, bumpT = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (camFocus.on) { for (const k in keys) keys[k] = false; target = null; stick.x = 0; stick.y = 0; }
     if (!panelOpen()) update(dt);
     draw(now);
     requestAnimationFrame(frame);
@@ -2008,8 +2009,28 @@
     ctx.restore();
   }
 
+  // Camera focus: normally the player; the intro tour points it at places around town.
+  const camFocus = { on: false, x: 0, y: 0, zoom: 1 };
+  const camView = { x: 0, y: 0, zoom: 1, ready: false };
+  let camBack = false, camT = 0;
+  function updateCamView(now) {
+    const dt = Math.min(0.1, camT ? (now - camT) / 1000 : 0); camT = now;
+    const tg = camFocus.on ? camFocus : player, tz = camFocus.on ? camFocus.zoom : 1;
+    if (!camView.ready) { camView.x = tg.x; camView.y = tg.y; camView.ready = true; }
+    if (camFocus.on || camBack) {
+      const k = Math.min(1, dt * 2.6);
+      camView.x += (tg.x - camView.x) * k; camView.y += (tg.y - camView.y) * k; camView.zoom += (tz - camView.zoom) * k;
+      if (!camFocus.on && Math.hypot(tg.x - camView.x, tg.y - camView.y) < 6 && Math.abs(camView.zoom - 1) < 0.02) camBack = false;
+    } else { camView.x = tg.x; camView.y = tg.y; camView.zoom = 1; }
+  }
+  function setCamFocus(f) {
+    if (f) { camFocus.on = true; camFocus.x = f.x; camFocus.y = f.y; camFocus.zoom = f.zoom || 1; }
+    else if (camFocus.on) { camFocus.on = false; camBack = true; }
+  }
+
   let cleared2D = false;
   function draw(now) {
+    updateCamView(now);
     if (window.SunnyTown3D && window.SunnyTown3D.active) {
       if (!cleared2D) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); cleared2D = true; }
       window.SunnyTown3D.frame(now);
@@ -2018,8 +2039,8 @@
     }
     cleared2D = false;
     const vw = innerWidth / scale, vh = innerHeight / scale;
-    camX = Math.max(0, Math.min(W * T - vw, player.x - vw / 2));
-    camY = Math.max(0, Math.min(H * T - vh, player.y - vh / 2));
+    camX = Math.max(0, Math.min(W * T - vw, camView.x - vw / 2));
+    camY = Math.max(0, Math.min(H * T - vh, camView.y - vh / 2));
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, -camX * dpr * scale, -camY * dpr * scale);
     ctx.imageSmoothingEnabled = true;
     // Only copy the part of the map that is on screen.
@@ -2160,6 +2181,7 @@
     document.getElementById("menu-view").textContent = vb && !vb.classList.contains("hidden") ? (vb.textContent.includes("2D") ? "🗺️ Switch to 2D" : "🎥 Switch to 3D") : "🗺️ 2D only";
   }
   function openMenu() {
+    if (window.TownTour && window.TownTour.active) window.TownTour.end(false);
     if (!placeEl.classList.contains("hidden")) closePlace();
     for (const k in keys) keys[k] = false;
     target = null; storeSave();
@@ -2174,6 +2196,7 @@
       started = true;
       TownAudio.play("bell");
       window.BrainSound && window.BrainSound.begin();
+      if (window.TownTour && !window.TownTour.seen()) { setTimeout(() => window.TownTour.start(), 300); return; }
       say("Welcome to Sunny Town! Walk around, go into buildings and say hello to people.");
     }
     canvas.focus();
@@ -2182,6 +2205,8 @@
   document.getElementById("pause-btn").addEventListener("click", openMenu);
   document.getElementById("menu-how").addEventListener("click", () => menuView("how"));
   document.getElementById("menu-new").addEventListener("click", () => menuView("new"));
+  document.getElementById("menu-tour").addEventListener("click", () => { const first = !started; closeMenu(); if (window.TownTour && !(first && !window.TownTour.seen())) window.TownTour.start(); });
+  document.getElementById("menu-theme").addEventListener("click", () => { if (window.TownThemes) window.TownThemes.mountPicker(document.getElementById("theme-grid")); menuView("theme"); });
   welcomeEl.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => menuView("main")));
   document.getElementById("menu-new-yes").addEventListener("click", () => {
     try { localStorage.removeItem(SAVE_KEY); } catch {}
@@ -2228,6 +2253,6 @@
     player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, get target() { return target; }, settings,
-    canvas2d: canvas, shade,
+    canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, refreshMenu: () => refreshMenu(), get started() { return started; }, nick, SAVE_KEY,
   };
 })();
