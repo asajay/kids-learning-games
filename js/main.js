@@ -7,7 +7,7 @@ const GAMES = [
   { id: "logic-grid", title: "Logic Grid", subject: "logic", icon: "🧩",
     desc: "Crack pattern and sequence puzzles that get harder every level.", ready: true },
   { id: "science-dash", title: "Science Quiz Dash", subject: "science", icon: "🔬",
-    desc: "Race through questions on space, the human body and nature.", ready: false },
+    desc: "Race through questions on space, the human body and nature.", ready: true },
 ];
 
 const BLOCKED = ["fuck","shit","bitch","ass","dick","sex","porn","bastard","damn","crap","idiot","stupid"];

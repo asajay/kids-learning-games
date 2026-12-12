@@ -13,6 +13,7 @@
   --radius: 18px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); }
 body {
   font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
   background: radial-gradient(circle at top, var(--bg2), var(--bg) 70%) fixed;

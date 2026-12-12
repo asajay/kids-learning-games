@@ -2,7 +2,7 @@
 
 Free learning games for ages 12 to 14, built with plain HTML, CSS and JavaScript.
 
-## Games (planned)
+## Games
 - Maths Sprint: 60-second mental maths
 - Word Builder: make words from scrambled letters
 - Logic Grid: pattern and sequence puzzles
