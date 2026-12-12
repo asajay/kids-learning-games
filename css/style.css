@@ -166,3 +166,4 @@ footer { text-align: center; padding: 24px; opacity: .7; font-size: .9rem; }
 .world-body h3 { font-size: 1.5rem; }
 .world-body p { color: var(--muted); }
 .world-body .play { align-self: flex-start; }
+.race-card .world-art { background: linear-gradient(135deg, #ff922b, #e8590c); }
