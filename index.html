@@ -2,11 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script data-version="1af973a3bf">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "1af973a3bf";
+    if (!window.fetch || location.protocol === "file:") return;
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.v || d.v === v) return;
+      var k = "reloaded-for:" + d.v; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.set("v", d.v); location.replace(u.href);
+    }).catch(function () {});
+  })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BrainArcade · Learning Games</title>
   <meta name="claude:search" content="BrainArcade is a game hub of learning games for ages 3 to 14. Players save a nickname, choose their age group and level, filter games by subject such as maths, words, logic and science, and pick a game card to play. Bright colourful cards on a deep blue background, like a kids arcade menu.">
   <meta name="description" content="Free learning games for ages 3 to 14: maths, words, logic and science.">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=627497ae70">
 </head>
 <body>
   <header class="hero">
@@ -66,14 +76,14 @@
     <p>Made for curious minds aged 3 to 14. No sign up, no ads, no personal data.</p>
   </footer>
 
-  <script src="js/nickname.js"></script>
-  <script src="js/settings.js"></script>
-  <script src="js/prefs.js"></script>
-  <script src="js/speech.js"></script>
-  <script src="js/sound.js"></script>
-  <script src="js/confetti.js"></script>
-  <script src="js/settings-panel.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/nickname.js?v=71f574a0d1"></script>
+  <script src="js/settings.js?v=18db115bc3"></script>
+  <script src="js/prefs.js?v=66f3681a94"></script>
+  <script src="js/speech.js?v=33a20e6ea4"></script>
+  <script src="js/sound.js?v=fb252bd5f5"></script>
+  <script src="js/confetti.js?v=c7b79e0800"></script>
+  <script src="js/settings-panel.js?v=d000011f05"></script>
+  <script src="js/main.js?v=f155411fd2"></script>
   <script>BrainPanel.mount(document.getElementById("hub-tools"));</script>
 </body>
 </html>

@@ -2,9 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script data-version="1af973a3bf">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "1af973a3bf";
+    if (!window.fetch || location.protocol === "file:") return;
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.v || d.v === v) return;
+      var k = "reloaded-for:" + d.v; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.set("v", d.v); location.replace(u.href);
+    }).catch(function () {});
+  })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Leaderboards · BrainArcade</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=627497ae70">
 </head>
 <body>
   <div class="lb-page">
@@ -24,8 +34,8 @@
       </div>
     </div>
   </div>
-  <script src="js/nickname.js"></script>
-  <script src="js/settings.js"></script>
+  <script src="js/nickname.js?v=71f574a0d1"></script>
+  <script src="js/settings.js?v=18db115bc3"></script>
   <script type="module">
     import { GAMES, renderList, backend, boardId } from "./js/leaderboard.js";
     const S = window.BrainSettings;

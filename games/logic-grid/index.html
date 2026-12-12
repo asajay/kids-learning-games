@@ -2,15 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script data-version="1af973a3bf">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "1af973a3bf";
+    if (!window.fetch || location.protocol === "file:") return;
+    fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.v || d.v === v) return;
+      var k = "reloaded-for:" + d.v; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.set("v", d.v); location.replace(u.href);
+    }).catch(function () {});
+  })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Logic Grid · BrainArcade</title>
-  <link rel="stylesheet" href="../../css/style.css">
-  <script src="../../js/settings.js"></script>
-  <script src="../../js/prefs.js"></script>
-  <script src="../../js/speech.js"></script>
-  <script src="../../js/sound.js"></script>
-  <script src="../../js/confetti.js"></script>
-  <script src="../../js/settings-panel.js"></script>
+  <link rel="stylesheet" href="../../css/style.css?v=627497ae70">
+  <script src="../../js/settings.js?v=18db115bc3"></script>
+  <script src="../../js/prefs.js?v=66f3681a94"></script>
+  <script src="../../js/speech.js?v=33a20e6ea4"></script>
+  <script src="../../js/sound.js?v=fb252bd5f5"></script>
+  <script src="../../js/confetti.js?v=c7b79e0800"></script>
+  <script src="../../js/settings-panel.js?v=d000011f05"></script>
   <style>
     .lg { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
     .lg .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
@@ -332,7 +342,7 @@
     if (best) $("best-start").textContent = `🏆 Your best: ${best}`;
   }
   </script>
-  <script src="../../js/nickname.js"></script>
-  <script type="module" src="../../js/leaderboard.js"></script>
+  <script src="../../js/nickname.js?v=71f574a0d1"></script>
+  <script type="module" src="../../js/leaderboard.js?v=fc70251dca"></script>
 </body>
 </html>
