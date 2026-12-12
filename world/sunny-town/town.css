@@ -97,3 +97,23 @@
   font-weight: bold; font-size: 1rem; background: #ff6b6b; color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.35); cursor: pointer;
 }
 body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
+/* Bank, home and pets */
+#place-text { white-space: pre-line; }
+.bank-bal { display: flex; gap: 10px; margin-bottom: 10px; }
+.bank-bal > div { flex: 1; background: #f1f3f5; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; }
+.bank-bal span { color: var(--muted); font-size: .9rem; }
+.bank-bal b { font-size: 1.8rem; color: var(--text); }
+.bank-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.bank-row .btn-town { flex: 1; padding: 10px 6px; font-size: .95rem; }
+.btn-town:disabled { opacity: .5; cursor: default; }
+.goal { background: #fff9db; border-radius: 14px; padding: 10px; margin-top: 8px; color: var(--text); }
+.goal small { color: var(--muted); }
+.goal-bar { height: 12px; background: #e9ecef; border-radius: 6px; overflow: hidden; margin: 6px 0 4px; }
+.goal-bar div { height: 100%; background: linear-gradient(90deg, #fab005, #40c057); }
+.goal-pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+.chip-town { border: 2px solid #dee2e6; background: #fff; border-radius: 999px; padding: 5px 10px; cursor: pointer; font-size: .9rem; }
+.chip-town.on { border-color: #fab005; background: #fff3bf; font-weight: bold; }
+.room { border-radius: 14px; overflow: hidden; margin: 8px 0; border: 3px solid #e9ecef; }
+.room-wall { background: repeating-linear-gradient(90deg, #fff0f6 0 20px, #ffe3ec 20px 40px); font-size: 1.8rem; padding: 10px; min-height: 56px; }
+.room-floor { background: repeating-linear-gradient(90deg, #d9a066 0 30px, #c98f55 30px 60px); font-size: 2rem; padding: 8px; min-height: 56px; letter-spacing: 4px; }
+.room small { display: block; padding: 6px; color: var(--muted); }

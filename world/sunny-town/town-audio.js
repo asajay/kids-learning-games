@@ -71,6 +71,7 @@
     horn: t => { tone(t, 392, 0.25, { type: "square", gain: 0.05 }); tone(t, 494, 0.25, { type: "square", gain: 0.04 }); },
     bell: t => { tone(t, 1760, 1.2, { gain: 0.05 }); tone(t, 2640, 0.8, { gain: 0.02 }); },
     pop: t => tone(t, 600, 0.08, { gain: 0.1, to: 1200 }),
+    meow: t => { tone(t, 700, 0.15, { type: "triangle", gain: 0.08, to: 1100 }); tone(t + 0.15, 1100, 0.3, { type: "triangle", gain: 0.07, to: 600 }); },
   };
 
   // Each person has their own little talking voice made of blips.

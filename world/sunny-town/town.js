@@ -520,7 +520,7 @@
   function act(thing) {
     if (player.inCar && !thing) { showHint("🚗 Get out of the car first (press C or tap Get out)."); return; }
     thing = thing || nearest();
-    if (!thing) return;
+    if (!thing) { if (save.pet && Math.hypot(pet.x - player.x, pet.y - player.y) < T * 2) petTalk(); return; }
     if (thing.place) openPlace(thing.place);
     else if (thing.npc) talk(thing.npc);
   }
@@ -584,15 +584,9 @@
     const job = window.TownJobs.JOBS[p.id], shop = window.TownJobs.SHOPS[p.id];
     let spoken = `${p.name}. ${p.text}`;
 
-    if (p.id === "home") {
-      const b = el("button", "btn-town", "😴 Sleep till morning");
-      b.addEventListener("click", () => {
-        save.day++; save.minutes = 7 * 60; storeSave(); updateHud(); TownAudio.play("sleep");
-        textEl.textContent = `Good morning! It is day ${save.day}. Sleeping well helps your brain learn and your body grow.`;
-        say(textEl.textContent);
-      });
-      box.appendChild(b);
-    } else if ((job || shop) && !isOpen()) {
+    if (p.id === "home") homeUI(box, textEl);
+    else if (p.id === "bank") bankUI(box);
+    else if ((job || shop) && !isOpen()) {
       const s = el("p", "closed-note");
       s.innerHTML = `<b>🌙 Closed for the night.</b> Shops and jobs open from 7 am to 8 pm. Go home and sleep, then come back in the morning!`;
       box.appendChild(s);
@@ -618,8 +612,9 @@
     if (!save.owned) save.owned = {};
     for (const it of items) {
       const row = el("div", "shop-item");
-      const owned = save.owned[it.id];
-      const using = (it.kind === "shirt" && save.shirt === it.value) || (it.kind === "hat" && save.hat === it.value) || (it.kind === "ride" && save.ride === it.id) || it.kind === "car";
+      const owned = save.owned[it.id] || it.price === 0;
+      const using = (it.kind === "shirt" && save.shirt === it.value) || (it.kind === "hat" && save.hat === it.value) || (it.kind === "ride" && save.ride === it.id) || it.kind === "car" || it.kind === "furniture"
+        || (it.kind === "pet" && save.pet && save.pet.type === it.value) || (it.kind === "paint" && (save.paint || "#ffd6e0") === it.value);
       row.appendChild(el("span", "shop-icon", it.icon));
       const info = el("span", "shop-info");
       info.appendChild(el("b", "", it.name));
@@ -628,7 +623,7 @@
       let b;
       if (it.soon) { b = el("button", "buy", "Soon"); b.disabled = true; }
       else if (owned && it.kind !== "treat") {
-        b = el("button", "buy owned", it.kind === "car" ? "✓ Yours" : using ? "✓ Using" : "Use");
+        b = el("button", "buy owned", it.kind === "car" || it.kind === "furniture" ? "✓ Yours" : it.kind === "pet" ? (using ? "✓ With you" : "Walk") : using ? "✓ Using" : "Use");
         b.disabled = using;
         b.addEventListener("click", () => { equip(it); showPlaceMenu(p); });
       } else {
@@ -649,13 +644,17 @@
     save.coins -= it.price;
     TownAudio.play("coin");
     let msg;
-    if (it.kind === "treat") {
+    if (it.kind === "petfood") {
+      if (!save.pet) { save.coins += it.price; msg = "You don't have a pet yet. Adopt one first!"; }
+      else { save.pet.food = Math.min(100, (save.pet.food ?? 100) + 50); pet.hearts = 1.6; TownAudio.play(PET_SOUND[save.pet.type]); msg = `${save.pet.name} munches the food happily! Pets need food and water every day.`; }
+    } else if (it.kind === "treat") {
       msg = `Yum! You bought a ${it.name.toLowerCase()} for ${it.price} coins. You have ${save.coins} left.`;
       puff(player.x, player.y - 30, "spark", 10);
     } else {
       save.owned[it.id] = true; equip(it);
       if (it.kind === "car") refreshDriveBtn();
       msg = `You bought the ${it.name.toLowerCase()} for ${it.price} coins. You have ${save.coins} coins left.`;
+      if (it.kind === "pet") msg += ` Say hello to ${save.pet.name}! Pets need food, play and love every day.`;
       if (settings.ageIndex >= 2) msg += saveTip();
       starBurst(player.x, player.y - 30);
     }
@@ -671,6 +670,8 @@
     if (it.kind === "shirt") save.shirt = it.value;
     if (it.kind === "hat") save.hat = it.value;
     if (it.kind === "ride") save.ride = it.id;
+    if (it.kind === "pet" && (!save.pet || save.pet.type !== it.value)) { save.pet = { type: it.value, name: { dog: "Biscuit", cat: "Whiskers", bunny: "Hoppy" }[it.value], food: 100 }; petPlace(); }
+    if (it.kind === "paint") { save.paint = it.value; repaintHome(it.value); }
     applyLook(); storeSave();
   }
   function applyLook() {
@@ -893,6 +894,149 @@
     lines.forEach((l, i) => ctx.fillText(l, n.x, by + 24 + i * 18));
   }
 
+  // ---------- New day: bank interest, bills and hungry pets ----------
+  function interestRate() { return settings.ageIndex >= 3 ? 0.05 : 0.1; }
+  function newDay() {
+    save.day++;
+    const lines = [];
+    const bank = save.bank || 0;
+    if (bank > 0) {
+      const gain = Math.max(1, Math.floor(bank * interestRate()));
+      save.bank = bank + gain;
+      lines.push(`🏦 Your savings grew by ${gain} coin${gain === 1 ? "" : "s"} overnight. That is interest!`);
+    }
+    if (settings.ageIndex >= 3) { // older players pay a small daily bill
+      const bill = 1 + (settings.level || 2);
+      if (save.coins >= bill) { save.coins -= bill; lines.push(`💡 You paid ${bill} coins for electricity and water. Grown-ups budget for bills like this.`); }
+      else if ((save.bank || 0) >= bill) { save.bank -= bill; lines.push(`💡 Your ${bill} coin bill was paid from your savings. Good thing you saved!`); }
+      else lines.push("💡 You couldn't pay today's bill. Try to keep a few coins for bills.");
+    }
+    if (save.pet) save.pet.food = Math.max(0, (save.pet.food ?? 100) - 25);
+    return lines;
+  }
+
+  // ---------- Bank ----------
+  function bankUI(box) {
+    const wrap = el("div", "bank");
+    const bal = el("div", "bank-bal");
+    bal.innerHTML = `<div><span>👛 Wallet</span><b>${save.coins}</b></div><div><span>🏦 Savings</span><b>${save.bank || 0}</b></div>`;
+    wrap.appendChild(bal);
+    const move = (amt, toBank) => {
+      if (toBank) { amt = Math.min(amt, save.coins); save.coins -= amt; save.bank = (save.bank || 0) + amt; }
+      else { amt = Math.min(amt, save.bank || 0); save.bank -= amt; save.coins += amt; }
+      if (amt > 0) TownAudio.play("coin");
+      if (toBank && amt > 0 && !save.firstSave) { save.firstSave = true; save.stars++; showHint("⭐ Your first savings! +1 Town Star"); starBurst(player.x, player.y - 30); }
+      updateHud(); storeSave(); showPlaceMenu(currentPlace);
+    };
+    const row1 = el("div", "bank-row"), row2 = el("div", "bank-row");
+    [[5, "Save 5"], [10, "Save 10"], [Infinity, "Save all"]].forEach(([a, l]) => { const b = el("button", "btn-town", l); b.disabled = !save.coins; b.onclick = () => move(a, true); row1.appendChild(b); });
+    [[5, "Take 5"], [Infinity, "Take all"]].forEach(([a, l]) => { const b = el("button", "btn-town alt", l); b.disabled = !save.bank; b.onclick = () => move(a, false); row2.appendChild(b); });
+    wrap.appendChild(row1); wrap.appendChild(row2);
+    const rate = interestRate(), next = save.bank ? Math.max(1, Math.floor(save.bank * rate)) : 0;
+    const lesson = settings.ageIndex <= 1
+      ? "Coins in the bank grow a little bit every night. Wait and watch them grow!"
+      : settings.ageIndex <= 2
+        ? `The bank adds ${rate * 100}% to your savings every night. That's called interest.`
+        : `You earn ${rate * 100}% interest each night. Next morning's interest also earns interest. That's compound interest, and it is why saving early helps!`;
+    wrap.appendChild(el("p", "tip", `💡 ${lesson}${next ? ` Tomorrow you'll get +${next}.` : ""}`));
+    // Savings goal.
+    const goals = [...window.TownJobs.SHOPS.garage, ...window.TownJobs.SHOPS.clothes, ...window.TownJobs.SHOPS.home, ...window.TownJobs.SHOPS.pets]
+      .filter(i => i.price >= 30 && !(save.owned && save.owned[i.id]));
+    if (goals.length) {
+      const g = goals.find(i => i.id === save.goal) || null;
+      const gw = el("div", "goal");
+      if (g) {
+        const have = save.coins + (save.bank || 0), pct = Math.min(100, Math.round(have / g.price * 100));
+        gw.innerHTML = `<b>🎯 Saving for: ${g.icon} ${g.name}</b><div class="goal-bar"><div style="width:${pct}%"></div></div><small>${have} of ${g.price} coins${have >= g.price ? " · You can buy it now!" : ` · ${g.price - have} to go`}</small>`;
+      } else gw.innerHTML = "<b>🎯 Pick something to save for:</b>";
+      const sel = el("div", "goal-pick");
+      goals.slice(0, 6).forEach(i => { const b = el("button", "chip-town" + (i.id === save.goal ? " on" : ""), `${i.icon} ${i.price}`); b.title = i.name; b.onclick = () => { save.goal = i.id; storeSave(); showPlaceMenu(currentPlace); }; sel.appendChild(b); });
+      gw.appendChild(sel);
+      wrap.appendChild(gw);
+    }
+    box.appendChild(wrap);
+  }
+
+  // ---------- Home ----------
+  function homeUI(box, textEl) {
+    const sleep = el("button", "btn-town", "😴 Sleep till morning");
+    sleep.addEventListener("click", () => {
+      const lines = newDay();
+      save.minutes = 7 * 60; storeSave(); updateHud(); TownAudio.play("sleep");
+      showPlaceMenu(currentPlace);
+      const msg = `☀️ Good morning! It is day ${save.day}. Sleeping well helps your brain learn.` + (lines.length ? "\n" + lines.join("\n") : "");
+      document.getElementById("place-text").textContent = msg;
+      say(msg);
+    });
+    box.appendChild(sleep);
+    const room = el("div", "room");
+    const owned = window.TownJobs.SHOPS.home.filter(i => i.kind === "furniture" && save.owned && save.owned[i.id]);
+    room.appendChild(el("div", "room-wall", owned.filter(i => ["home-art", "home-books"].includes(i.id)).map(i => i.icon).join(" ") || "🪟"));
+    room.appendChild(el("div", "room-floor", owned.filter(i => !["home-art", "home-books"].includes(i.id)).map(i => i.icon).join(" ") + (save.pet ? " " + PET_ICON[save.pet.type] : "")));
+    if (!owned.length) room.appendChild(el("small", "", "Your room is empty. Buy furniture below!"));
+    box.appendChild(room);
+    box.appendChild(shopList(currentPlace, window.TownJobs.SHOPS.home));
+  }
+
+  // ---------- Pets ----------
+  const PET_ICON = { dog: "🐶", cat: "🐱", bunny: "🐰" };
+  const PET_SOUND = { dog: "bark", cat: "meow", bunny: "pop" };
+  const pet = { x: 0, y: 0, dir: 2, step: 0, moving: false, hop: 0, hearts: 0 };
+  function petPlace() { pet.x = player.x - 26; pet.y = player.y + 6; }
+  function updatePet(dt) {
+    if (!save.pet) return;
+    if (player.inCar) { petPlace(); return; }
+    const tx = player.x + (player.dir === 1 ? -30 : player.dir === 3 ? 30 : 0), ty = player.y + (player.dir === 0 ? 28 : player.dir === 2 ? -22 : 4);
+    const dx = tx - pet.x, dy = ty - pet.y, d = Math.hypot(dx, dy);
+    if (d > T * 8) petPlace();
+    else if (d > 14) {
+      const sp = Math.min(d * 4, 320) * dt;
+      pet.x += dx / d * sp; pet.y += dy / d * sp; pet.moving = true; pet.step += dt * 14;
+      pet.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    } else pet.moving = false;
+    pet.hop = Math.max(0, pet.hop - dt);
+    pet.hearts = Math.max(0, pet.hearts - dt);
+    save.pet.food = Math.max(0, (save.pet.food ?? 100) - dt * 0.12);
+  }
+  function petTalk() {
+    pet.hop = 0.6; pet.hearts = 1.6;
+    TownAudio.play(PET_SOUND[save.pet.type]);
+    const hungry = save.pet.food < 30;
+    showHint(hungry ? `${PET_ICON[save.pet.type]} Your pet is hungry! Buy pet food at the Pet Shop.` : `${PET_ICON[save.pet.type]} ${save.pet.name} loves you! ❤️`);
+  }
+  function drawPet(now) {
+    if (!save.pet || player.inCar) return;
+    const t = save.pet.type, x = pet.x, hopY = pet.hop > 0 ? -Math.sin(pet.hop / 0.6 * Math.PI) * 14 : (t === "bunny" && pet.moving ? -Math.abs(Math.sin(pet.step * 0.7)) * 8 : 0), y = pet.y + hopY;
+    if (t === "dog") { drawPerson({ ...pet, y, dog: true }); }
+    else {
+      const s = pet.dir === 3 ? -1 : 1, col = t === "cat" ? "#868e96" : "#f8f9fa", dark = t === "cat" ? "#495057" : "#ffc9c9";
+      ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(x, pet.y + 10, 10, 4, 0, 0, Math.PI * 2); ctx.fill();
+      if (t === "cat") { ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 9 * s, y + 2); ctx.quadraticCurveTo(x - 18 * s, y - 2, x - 15 * s, y - 12 + Math.sin(now / 300) * 2); ctx.stroke(); }
+      else { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x - 10 * s, y + 1, 4, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y + 2, 11, 7, 0, 0, Math.PI * 2); ctx.fill();
+      const hx = x + 9 * s;
+      ctx.beginPath(); ctx.arc(hx, y - 5, 7, 0, Math.PI * 2); ctx.fill();
+      if (t === "cat") { ctx.beginPath(); ctx.moveTo(hx - 6, y - 8); ctx.lineTo(hx - 4, y - 16); ctx.lineTo(hx - 1, y - 10); ctx.moveTo(hx + 6, y - 8); ctx.lineTo(hx + 4, y - 16); ctx.lineTo(hx + 1, y - 10); ctx.fill(); }
+      else { ctx.beginPath(); ctx.ellipse(hx - 3, y - 17, 2.6, 8, -0.2, 0, Math.PI * 2); ctx.ellipse(hx + 3, y - 17, 2.6, 8, 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(hx - 3, y - 17, 1.2, 5, -0.2, 0, Math.PI * 2); ctx.ellipse(hx + 3, y - 17, 1.2, 5, 0.2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(hx + 2.5 * s, y - 6, 1.4, 0, Math.PI * 2); ctx.arc(hx - 1.5 * s, y - 6, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f783ac"; ctx.beginPath(); ctx.arc(hx + 4 * s, y - 3, 1.3, 0, Math.PI * 2); ctx.fill();
+    }
+    if (pet.hearts > 0) { ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.globalAlpha = Math.min(1, pet.hearts); ctx.fillText("❤️", x, y - 28 - (1.6 - pet.hearts) * 16); ctx.globalAlpha = 1; }
+    else if (save.pet.food < 30) {
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x + 12, y - 30, 11, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(x + 4, y - 17, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "13px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("🦴", x + 12, y - 30); ctx.textBaseline = "alphabetic";
+    }
+  }
+  function repaintHome(color) {
+    const home = PLACES.find(p => p.id === "home");
+    home.wall = color; home.lights = [];
+    const g = mapCanvas.getContext("2d");
+    for (let y = home.y - 1; y <= home.y + home.h; y++) for (let x = home.x - 1; x <= home.x + home.w; x++) { const v = at(x, y); drawTile(g, x, y, v === BUILD || v === DOOR ? G : v); }
+    drawBuilding(g, home);
+    miniBase = null;
+  }
+
   // ---------- Traffic: cars, traffic lights and road safety ----------
   // Sunny Town drives on the left. Eastbound cars use the top lane, westbound the bottom lane,
   // southbound the right-hand lane and northbound the left-hand lane.
@@ -949,7 +1093,7 @@
       }
       // People (and your car) in front: always stop. Cars never bump into anyone.
       const [cx, cy] = carXY(c);
-      for (const who of [player, ...NPCS]) {
+      for (const who of save.pet && !player.inCar ? [player, pet, ...NPCS] : [player, ...NPCS]) {
         const along = (c.axis === "h" ? who.x - cx : who.y - cy) * c.dir, across = Math.abs(c.axis === "h" ? who.y - cy : who.x - cx);
         const width = who === player && player.inCar ? CAR_W : T * 0.75;
         if (along > 0 && along < CAR_L / 2 + T * 2.2 && across < width) {
@@ -1228,7 +1372,8 @@
       road: isRoad(at(Math.floor(ptx), Math.floor(pty))) ? 1 : 0, nightAmt: nightAlpha() / 0.55,
     });
     save.minutes += dt * 2; // one game minute every half second
-    if (save.minutes >= 1440) { save.minutes -= 1440; save.day++; }
+    if (save.minutes >= 1440) { save.minutes -= 1440; const lines = newDay(); if (lines.length) showHint(lines[0], 5000); }
+    updatePet(dt);
 
     const near = player.inCar ? null : nearest();
     const actBtn = document.getElementById("act");
@@ -1368,6 +1513,7 @@
     // People, cars and trees, drawn top to bottom so nearer things overlap.
     const things = [...NPCS, ...cars];
     if (!player.inCar) things.push(player);
+    if (save.pet && !player.inCar) things.push({ isPet: true, y: pet.y });
     else things.push({ isPlayerCar: true, y: player.y });
     for (const t of treeList) if (t.x > camX - 40 && t.x < camX + vw + 40 && t.y > camY - 10 && t.y < camY + vh + 80) things.push(t);
     things.sort((a, b) => (a.axis ? carXY(a)[1] : a.y) - (b.axis ? carXY(b)[1] : b.y));
@@ -1377,6 +1523,7 @@
       else if (t.axis) { const [x, y] = carXY(t); if (x > camX - 80 && x < camX + vw + 80 && y > camY - 80 && y < camY + vh + 80) {
         ctx.globalAlpha = t.axis === "v" && t.pos > 35.5 * T ? Math.max(0, (37 * T - t.pos) / (1.5 * T)) : 1;
         drawCarShape(x, y, carAngle(t), t.color, { braking: t.v < 20, night: nightK, bus: t.bus }); ctx.globalAlpha = 1; } }
+      else if (t.isPet) drawPet(now);
       else if (t.isPlayerCar) drawCarShape(player.x, player.y, player.angle, "#ff6b6b", { driver: true, night: nightK, braking: player.carV < 5 });
       else drawPerson(t, now);
     }
@@ -1453,6 +1600,8 @@
   renderMap();
   spawnCars();
   refreshDriveBtn();
+  if (save.paint) repaintHome(save.paint);
+  petPlace();
   makeFlies();
   resize();
   updateHud();
