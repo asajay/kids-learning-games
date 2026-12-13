@@ -349,7 +349,7 @@
     const p = player, m = p.model;
     if (p.vehicle) return;
     m.visible = true;
-    m.position.set(p.x, p.y, p.z); m.rotation.y = p.yaw;
+    m.position.set(p.x, p.y, p.z); m.rotation.set(0, p.yaw, 0);
     const fighting = MC.fight && MC.fight.pose && MC.fight.pose();
     const st = { phase: p.phase, move: p.move, run: p.run, headYaw: clamp(p.headYaw, -1.2, 1.2), headPitch: p.headPitch, air: !p.onGround && p.mode === "walk" && p.vy !== 0 };
     if (p.mode === "sit") st.mode = "sit";
@@ -478,7 +478,7 @@
     if (!player.vehicle && player.mode === "walk") { const b = nearestBench(); if (b) { best = { label: "E: Sit on the bench", use: () => sitDown(b) }; bd = Math.hypot(b.x - player.x, b.z - player.z); } }
     for (const it of MC.interactables) { const d = it.dist(player); if (d < bd) { bd = d; best = it; } }
     setPrompt(best && player.mode !== "sit" ? best.label : "");
-    if (input.act) { input.act = false; if (best && player.mode !== "sit") best.use(); }
+    if (input.act && !player.vehicle) { input.act = false; if (best && player.mode !== "sit") best.use(); }
     updatePlayer(dt, t);
     for (const s of MC.systems) s.update && s.update(dt, t);
     input.punch = input.kick = false;

@@ -253,6 +253,15 @@
     }
   }
   MC.Batch = Batch;
+  // Join a group's direct child meshes into one mesh per material (far fewer draw calls for cars and props).
+  MC.joinChildren = function (group) {
+    const B = new Batch(), kids = group.children.filter(o => o.isMesh && !o.userData.keep);
+    if (kids.length < 2) return;
+    for (const m of kids) { m.updateMatrix(); B.add(m.material.uuid, m.material, m.geometry, m.matrix); group.remove(m); }
+    const before = group.children.length;
+    B.build(group, true);
+    for (let i = before; i < group.children.length; i++) { const m = group.children[i]; m.matrixAutoUpdate = true; m.castShadow = true; }
+  };
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
   MC.mtx = function (x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) {
     _e.set(rx, ry, rz, "YXZ"); _q.setFromEuler(_e); _p.set(x, y, z); _s.set(sx, sy, sz);
