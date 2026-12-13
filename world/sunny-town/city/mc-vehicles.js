@@ -411,6 +411,7 @@
     const pop = $("popup");
     let msg = `STUNT! ${t.toFixed(1)} s in the air`;
     if (t > bestAir) { bestAir = t; MC.ls.set("metro:bestAir", t.toFixed(2)); msg += " · NEW BEST"; }
+    if (MC.track) MC.track("air", t);
     pop.textContent = msg; pop.classList.add("show"); clearTimeout(stunt.t); stunt.t = setTimeout(() => pop.classList.remove("show"), 1800);
   }
   const beamGeo = new THREE.PlaneGeometry(4.4, 12).rotateX(-Math.PI / 2).translate(0, 0, 8.2);

@@ -30,6 +30,8 @@
     opts.forEach(([label, fn, style], i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = `${i + 1}. ${label}`; if (style) b.style.cssText = style; b.addEventListener("click", () => { MC.sfx("click"); fn(); }); box.appendChild(b); });
   }
   function closePanel() { panel.hidden = true; panelKind = null; }
+  MC.panel = { open: openPanel, close: closePanel, get kind() { return panelKind; }, get el() { return panel; } };
+  MC.track = MC.track || (() => {});
   addEventListener("keydown", e => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase();
@@ -62,7 +64,7 @@
       const add = Math.min(100 - v.fuel, 14 * dt, MC.cash / 0.5);
       v.fuel += add; MC.addCash(-add * 0.5);
       MC.toast(`Filling up... ${Math.floor(v.fuel)}%  (💵 ${Math.floor(MC.cash)})`, 600);
-      if (v.fuel >= 99.5) { v.fuel = 100; MC.toast("Tank full! Drive safe.", 2000); chaChing(); }
+      if (v.fuel >= 99.5) { v.fuel = 100; MC.toast("Tank full! Drive safe.", 2000); chaChing(); MC.track("fuel"); }
     } else updateFuel.broke = false;
   }
 
@@ -79,7 +81,7 @@
       ...COLOURS.map(([name, c]) => [name, () => {
         if (MC.cash < 60) { $("shop-text").textContent = "Sorry, that's $60. Earn some cash with a taxi job (J)."; return; }
         MC.addCash(-60); v.color = c; const pm = v.mesh.userData.paint; if (pm) pm.color.setHex(c);
-        closePanel(); popup(`FRESH PAINT: ${name.toUpperCase()}`); chaChing();
+        closePanel(); popup(`FRESH PAINT: ${name.toUpperCase()}`); chaChing(); MC.track("paint");
       }, `background:#${new THREE.Color(c).getHexString()};color:${c === 0xf1f3f5 || c === 0xc0c4c8 || c === 0xc9a227 ? "#111" : "#fff"}`]),
       ["No thanks", closePanel],
     ]);
@@ -108,6 +110,7 @@
       opts.push(["🏁 Checkpoint race", () => { closePanel(); if (!v) return MC.toast("Get on a vehicle first: car, motorbike or cycle."); startRace(); }]);
     }
     if (usesFuel(v) && v.fuel < 40) opts.push(["🔧 Roadside help: +40% fuel ($40)", () => { closePanel(); if (MC.cash < 40) return MC.toast("You need $40 for roadside help."); MC.addCash(-40); v.fuel = Math.min(100, v.fuel + 40); MC.toast("A mechanic tops you up. +40% fuel."); chaChing(); }]);
+    if (MC.questsMenu) opts.push([`⭐ Quests (${MC.questsDone()}/${MC.questCount()})`, () => MC.questsMenu()]);
     opts.push(["Where's the petrol station?", () => { $("shop-text").textContent = "West side of the city, on the corner by the beach road. The paint shop is right next to it. Drive into a pump bay and stop to fill up."; }]);
     opts.push(["Close", closePanel]);
     const best = Number(MC.ls.get("metro:raceBest", "0"));
@@ -190,7 +193,7 @@
         line.hidden = false; line.textContent = `🚕 Drop off ${job.name} · ${Math.round(d)} m ${arrowTo(s.x, s.z)} · ⏱ ${left > 0 ? Math.ceil(left) + " s" : "late"}`;
         if (d < 7 && Math.abs(v.speed) < 1.5) {
           const pay = left > 0 ? job.fare + Math.round(left) : Math.round(job.fare * 0.6);
-          MC.addCash(pay); chaChing(); popup(`FARE +$${pay}${left > 0 ? " · ON TIME!" : ""}`);
+          MC.addCash(pay); chaChing(); popup(`FARE +$${pay}${left > 0 ? " · ON TIME!" : ""}`); MC.track("taxi");
           const pax = job.pax; pax.position.set(s.px, W.ground(s.px, s.pz), s.pz); pax.rotation.y = s.face + Math.PI; scene.add(pax);
           job.stage = "done"; job.dropT = 3; mk1.visible = false; line.hidden = true;
         }
@@ -209,7 +212,7 @@
         if (job.k >= job.pts.length) {
           const best = Number(MC.ls.get("metro:raceBest", "0")), tm = job.t, prize = Math.max(25, Math.round(220 - tm * 1.6));
           const nb = !best || tm < best; if (nb) MC.ls.set("metro:raceBest", tm.toFixed(2));
-          MC.addCash(prize); chaChing(); popup(`FINISH! ${tm.toFixed(1)} s · +$${prize}${nb ? " · NEW BEST" : ""}`, 3000);
+          MC.addCash(prize); chaChing(); popup(`FINISH! ${tm.toFixed(1)} s · +$${prize}${nb ? " · NEW BEST" : ""}`, 3000); MC.track("race");
           endJob(null);
         } else { place(mk1, ...job.pts[job.k]); if (job.pts[job.k + 1]) place(mk2, ...job.pts[job.k + 1]); else mk2.visible = false; }
       }

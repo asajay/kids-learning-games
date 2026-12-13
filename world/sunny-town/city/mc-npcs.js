@@ -297,8 +297,8 @@
   function knockOut(n) {
     n.state = "ko"; n.act = 0; n.koT = 10; n.hostile = false; n.hp = 0;
     const st = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, depthTest: true, transparent: true })); st.scale.set(0.8, 0.8, 1); scene.add(st); n.stars = st;
-    if (n.type === "gang" && gang.every(g => g.state === "ko")) { popup("GANG DEFEATED!"); }
-    else if (n.spar) { popup("YOU WIN THE SPAR!"); n.spar = false; }
+    if (n.type === "gang" && gang.every(g => g.state === "ko")) { popup("GANG DEFEATED!"); if (MC.track) MC.track("gang"); }
+    else if (n.spar) { popup("YOU WIN THE SPAR!"); n.spar = false; if (MC.track) MC.track("spar"); }
     else popup("KNOCKOUT!");
   }
   function popup(text) { const pop = $("popup"); pop.textContent = text; pop.classList.add("show"); clearTimeout(popup.t); popup.t = setTimeout(() => pop.classList.remove("show"), 1600); }
