@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="9d8f95243a">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "9d8f95243a";
+  <script data-version="0f7bf7d247">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "0f7bf7d247";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -96,7 +96,12 @@
           <button class="chip" data-gfx="medium" type="button">✨ Medium</button>
           <button class="chip" data-gfx="high" type="button">💎 High</button>
         </div>
-        <p class="mc-small">Frame rate (30 is cooler and saves battery)</p>
+        <p class="mc-small">🔋 Battery saver: the coolest, quietest way to play. Locks 30 fps, lowers sharpness, shadows, crowds and view distance (on top of the level above). The game reloads.</p>
+        <div class="mc-chips">
+          <button class="chip" data-saver="0" type="button">⚡ Off</button>
+          <button class="chip" data-saver="1" type="button">🔋 On</button>
+        </div>
+        <p class="mc-small">Frame rate cap (30 is cooler and saves battery)</p>
         <div class="mc-chips">
           <button class="chip" data-fps="30" type="button">30 fps</button>
           <button class="chip" data-fps="60" type="button">60 fps</button>
@@ -131,15 +136,15 @@
 
   <script>BrainPanel.mount(document.getElementById("mc-tools"));</script>
   <script type="module" src="city/three-global.js?v=25d5a29bca"></script>
-  <script defer src="city/mc-core.js?v=bb9c407c11"></script>
+  <script defer src="city/mc-core.js?v=2fe1f1a6b6"></script>
   <script defer src="city/mc-world.js?v=11def7b576"></script>
   <script defer src="city/mc-details.js?v=515db63235"></script>
   <script defer src="city/mc-people.js?v=032ea24108"></script>
-  <script defer src="city/mc-game.js?v=b0f091c630"></script>
+  <script defer src="city/mc-game.js?v=7ca4f2d972"></script>
   <script defer src="city/mc-vehicles.js?v=d820a5f909"></script>
   <script defer src="city/mc-npcs.js?v=db1fb5bba3"></script>
   <script defer src="city/mc-missions.js?v=0fd0a0bfbc"></script>
-  <script defer src="city/mc-weather.js?v=382974981c"></script>
+  <script defer src="city/mc-weather.js?v=5549769b22"></script>
   <script defer src="city/mc-life.js?v=b8cc73fb6e"></script>
 </body>
 </html>
