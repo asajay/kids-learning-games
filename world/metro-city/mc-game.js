@@ -1,0 +1,525 @@
+// Metro City game: renderer, sky and water, the player (walk, run, jump, sit, swim), the camera with head look,
+// ducks, minimap, menus and the main loop. Other systems (vehicles, people, fights) plug in through MC.systems.
+(function () {
+  const MC = window.MC, THREE = MC.THREE, W = MC.W, P = MC.People, Q = MC.Q;
+  const { clamp, lerp, damp, wrapAngle } = MC;
+  const $ = id => document.getElementById(id);
+  MC.systems = MC.systems || [];
+
+  // ---------- Age gate: Metro City is for the 16 to 18+ group only. ----------
+  const settings = window.BrainSettings ? window.BrainSettings.get() : { older: false };
+  if (!settings.older) { $("age-lock").hidden = false; $("menu").hidden = true; return; }
+
+  function webglOK() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } }
+  if (!webglOK()) { $("menu-msg").textContent = "Your browser can't show 3D graphics (WebGL is off), so Metro City can't run here."; $("play-btn").disabled = true; return; }
+
+  // ---------- Renderer, scene, camera ----------
+  const canvas = $("view");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Q.pr);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  if (Q.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; }
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2200);
+  MC.scene = scene; MC.camera = camera; MC.renderer = renderer;
+
+  // Sky dome: gradient with a soft sun glow. Also baked into an environment map for reflections.
+  const SUN_DIR = new THREE.Vector3(0.45, 0.62, -0.64).normalize();
+  const HORIZON = new THREE.Color(0xcfe3f2);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x3d7cc9) }, hor: { value: HORIZON }, sun: { value: SUN_DIR } },
+    vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+    fragmentShader: "uniform vec3 top; uniform vec3 hor; uniform vec3 sun; varying vec3 vD; void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55)); if (vD.y < 0.0) c = mix(hor, vec3(0.55,0.62,0.66), clamp(-vD.y*4.0,0.0,1.0)); float s = max(dot(normalize(vD), sun), 0.0); c += vec3(1.0,0.9,0.7) * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.25); gl_FragColor = vec4(c, 1.0); }",
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), skyMat);
+  sky.renderOrder = -10; sky.frustumCulled = false;
+  {
+    const pm = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6f7a68 }));
+    ground.position.y = -5; envScene.add(ground);
+    scene.environment = pm.fromScene(envScene, 0.02).texture;
+    scene.environmentIntensity = 0.7;
+    pm.dispose();
+  }
+  scene.add(sky);
+  scene.fog = new THREE.Fog(HORIZON, Q.draw * 0.35, Q.draw);
+  scene.background = HORIZON;
+
+  const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x7a6a4a, 1.0); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+  scene.add(sun); scene.add(sun.target);
+  if (Q.shadows) {
+    sun.castShadow = true; sun.shadow.mapSize.set(Q.shadows, Q.shadows);
+    const s = Q.shadows >= 2048 ? 70 : 55; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 400 });
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  }
+
+  // ---------- The world ----------
+  W.build(scene);
+  // Far mountains stay visible through the fog as a blue haze.
+  scene.traverse(o => { if (o.isMesh && /mountain/.test(o.name)) { o.material = o.material.clone(); o.material.fog = false; o.material.color.set(0x8fa9bd); } });
+
+  // Sea and pond water: shiny, moving ripples, see-through near the shore.
+  const seaMat = new THREE.MeshStandardMaterial({ color: 0x1b6a86, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86, normalMap: MC.T.waterN, normalScale: new THREE.Vector2(0.55, 0.55) });
+  seaMat.normalMap.repeat.set(160, 120);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 2400).rotateX(-Math.PI / 2), seaMat);
+  sea.position.set(0, W.SEA_Y, W.SHORE - 0.5 + 1200); sea.receiveShadow = true; scene.add(sea);
+  const pondTex = MC.T.waterN.clone(); pondTex.repeat.set(4, 4); pondTex.needsUpdate = true;
+  const pondMat = new THREE.MeshStandardMaterial({ color: 0x2f6650, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.88, normalMap: pondTex, normalScale: new THREE.Vector2(0.4, 0.4) });
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(W.POND.r + 0.02, 64).rotateX(-Math.PI / 2), pondMat);
+  pond.position.set(W.POND.x, W.POND.y, W.POND.z); pond.receiveShadow = true; scene.add(pond);
+  // Foam where waves meet the sand.
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1.4).rotateX(-Math.PI / 2), foamMat);
+  foam.position.set(0, W.SEA_Y + 0.02, W.SHORE + 0.3); scene.add(foam);
+
+  // Blinking red lights on top of the towers.
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2020, fog: false });
+  const beacons = W.beacons.map(p => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), beaconMat); m.position.copy(p); scene.add(m); return m; });
+
+  // ---------- Ducks on the pond ----------
+  const ducks = [];
+  for (let i = 0; i < 9; i++) {
+    const d = P.duck(); d.userData.a = MC.rand() * 6.28; d.userData.r = MC.rr(3, 10.5); d.userData.sp = MC.rr(0.12, 0.3) * (MC.rand() < 0.5 ? 1 : -1);
+    d.userData.flee = 0; d.position.set(W.POND.x, W.POND.y, W.POND.z); scene.add(d); ducks.push(d);
+  }
+  function updateDucks(dt, t) {
+    for (const d of ducks) {
+      const u = d.userData;
+      const px = player.x - W.POND.x, pz = player.z - W.POND.z, dx = d.position.x - player.x, dz = d.position.z - player.z, dist = Math.hypot(dx, dz);
+      if (dist < 2.6 && player.mode === "swim") { u.flee = 1.5; }
+      u.flee = Math.max(0, u.flee - dt);
+      let x = d.position.x, z = d.position.z, nx, nz;
+      if (u.flee > 0) { const k = 1.6 * dt / Math.max(dist, 0.1); nx = x + dx * k; nz = z + dz * k; if (MC.rand() < 0.01) sfx("quack"); }
+      else { u.a += u.sp * dt / Math.max(u.r, 2) * 3; nx = W.POND.x + Math.cos(u.a) * u.r; nz = W.POND.z + Math.sin(u.a) * u.r; nx = lerp(x, nx, Math.min(1, dt * 1.5)); nz = lerp(z, nz, Math.min(1, dt * 1.5)); }
+      // Ducks stay well inside the pond.
+      const rr = Math.hypot(nx - W.POND.x, nz - W.POND.z), maxR = W.POND.r - 1.6;
+      if (rr > maxR) { nx = W.POND.x + (nx - W.POND.x) * maxR / rr; nz = W.POND.z + (nz - W.POND.z) * maxR / rr; }
+      const mvx = nx - x, mvz = nz - z;
+      if (mvx * mvx + mvz * mvz > 1e-6) d.rotation.y = Math.atan2(mvx, mvz);
+      d.position.set(nx, W.POND.y + Math.sin(t * 2 + u.a) * 0.015, nz);
+      u.head.position.y = 0.25 + Math.sin(t * 3 + u.a * 2) * 0.01;
+      void px; void pz;
+    }
+  }
+
+  // ---------- Sound (Web Audio, no files) ----------
+  let actx = null, master = null;
+  function audio() {
+    if (actx) return actx;
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); master = actx.createGain(); master.connect(actx.destination); } catch { return null; }
+    const pref = window.BrainPrefs; master.gain.value = pref ? (pref.get("sfx") ? (pref.get("sfxVol") ?? 70) / 100 : 0) : 0.7;
+    // Waves: looping filtered noise, louder near the beach.
+    const buf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    const src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500;
+    waveGain = actx.createGain(); waveGain.gain.value = 0;
+    src.connect(lp); lp.connect(waveGain); waveGain.connect(master); src.start();
+    MC.noiseBuf = buf;
+    return actx;
+  }
+  let waveGain = null;
+  MC.audio = () => audio() && { ctx: actx, out: master };
+  function sfx(name) {
+    const a = audio(); if (!a || master.gain.value === 0) return;
+    const t = a.currentTime;
+    const tone = (f0, f1, dur, type = "sine", vol = 0.3) => { const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur); };
+    const noise = (dur, freq, vol = 0.4, type = "lowpass") => { const s = a.createBufferSource(); s.buffer = MC.noiseBuf; const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur); };
+    if (name === "jump") tone(220, 380, 0.15, "triangle", 0.12);
+    else if (name === "land") noise(0.12, 300, 0.25);
+    else if (name === "splash") { noise(0.5, 1400, 0.4, "bandpass"); noise(0.3, 400, 0.3); }
+    else if (name === "stroke") noise(0.25, 900, 0.08, "bandpass");
+    else if (name === "quack") { tone(520, 300, 0.12, "sawtooth", 0.08); setTimeout(() => sfx("quack2"), 140); }
+    else if (name === "quack2") tone(480, 280, 0.1, "sawtooth", 0.06);
+    else if (name === "sit") noise(0.15, 250, 0.15);
+    else if (name === "punch") { noise(0.12, 600, 0.5); tone(140, 60, 0.12, "sine", 0.4); }
+    else if (name === "whoosh") noise(0.18, 1800, 0.12, "bandpass");
+    else if (name === "hurt") tone(300, 150, 0.2, "square", 0.08);
+    else if (name === "click") tone(800, 800, 0.05, "square", 0.05);
+    else if (name === "horn") { tone(392, 392, 0.35, "sawtooth", 0.12); tone(330, 330, 0.35, "sawtooth", 0.1); }
+  }
+  MC.sfx = sfx;
+
+  // ---------- Player ----------
+  const PR = 0.35;           // body radius
+  const STEP = 0.55;         // highest step you can walk up
+  const player = MC.player = {
+    x: 0, z: 30, y: W.PLAZA, vy: 0, yaw: Math.PI, headYaw: 0, headPitch: 0,
+    mode: "walk", onGround: true, run: false, phase: 0, move: 0, sitOn: null, vehicle: null,
+    hp: 100, maxHp: 100, model: null, airT: 0,
+  };
+  player.model = P.make({ female: false, skin: 0xd9a47a, hair: 0x1e1a17, shirt: 0x1c2541, pants: 0x2b2b2b, style: "short", jacket: 0x3a506b, shoes: 0xf1f3f5 });
+  scene.add(player.model);
+  // Start on the plaza by the downtown towers, facing the park road.
+  { const b = W.blockOf("towers"); player.x = b.x0 + 2.5; player.z = b.z1 - 2.5; player.yaw = -Math.PI / 2; player.y = W.PLAZA; }
+
+  // Collision move for any round thing. Returns true if it moved the full way.
+  MC.tryMove = function (e, dx, dz, r, step, opts = {}) {
+    const dist = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(dist / 0.25));
+    let ok = true;
+    for (let i = 0; i < n; i++) {
+      for (const axis of [0, 1]) {
+        const nx = e.x + (axis === 0 ? dx / n : 0), nz = e.z + (axis === 1 ? dz / n : 0);
+        if (axis === 0 && !dx) continue; if (axis === 1 && !dz) continue;
+        if (W.hits(nx, nz, r) || (opts.extra && opts.extra(nx, nz))) { ok = false; continue; }
+        const g = W.ground(nx, nz);
+        if (g - e.y > step) { ok = false; continue; }
+        if (opts.noWater) { const w = W.water(nx, nz); if (w !== null && w - g > opts.noWater) { ok = false; continue; } }
+        e.x = nx; e.z = nz;
+      }
+    }
+    // Belt and braces: never outside the map, whatever happens.
+    e.x = clamp(e.x, -W.LIMIT + r, W.LIMIT - r); e.z = clamp(e.z, -W.LIMIT + r, W.SEA_LIMIT - r);
+    return ok;
+  };
+  // If something ends up inside a wall (e.g. landing from a jump), move it to the nearest free spot.
+  MC.unstick = function (e, r) {
+    if (!W.hits(e.x, e.z, r)) return;
+    for (let rad = 0.3; rad < 12; rad += 0.3) for (let a = 0; a < 6.28; a += 0.4) {
+      const x = e.x + Math.cos(a) * rad, z = e.z + Math.sin(a) * rad;
+      if (!W.hits(x, z, r) && Math.abs(W.ground(x, z) - e.y) < 1.5) { e.x = x; e.z = z; return; }
+    }
+  };
+
+  // ---------- Input ----------
+  const keys = new Set();
+  const input = MC.input = { fwd: 0, turn: 0, lookX: 0, lookY: 0, run: false, jump: false, act: false, punch: false, kick: false, block: false };
+  let runToggle = false;
+  addEventListener("keydown", e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === "escape") { if (!$("menu").hidden) { if (started) resume(); } else pause(); return; }
+    if (paused) return;
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+    if (!keys.has(k)) {
+      if (k === " ") input.jump = true;
+      if (k === "e") input.act = true;
+      if (k === "f") input.punch = true;
+      if (k === "g") input.kick = true;
+      if (k === "c") { player.headYaw = 0; player.headPitch = 0; }
+      if (k === "v") camDist = camDist > 3.5 ? 2.7 : 5.5;
+      if (k === "m") toggleMap();
+    }
+    keys.add(k);
+  });
+  addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+  addEventListener("blur", () => keys.clear());
+  // Mouse look: click the game to lock the pointer, then move the mouse to turn your head.
+  canvas.addEventListener("click", () => { if (!MC.touch && started && !paused && canvas.requestPointerLock) canvas.requestPointerLock(); });
+  let dragging = false, lastX = 0, lastY = 0;
+  addEventListener("mousemove", e => {
+    if (paused) return;
+    if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
+    else if (dragging) { look(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY; }
+  });
+  canvas.addEventListener("mousedown", e => { if (e.button === 2 || document.pointerLockElement !== canvas) { dragging = true; lastX = e.clientX; lastY = e.clientY; } });
+  addEventListener("mouseup", () => dragging = false);
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("wheel", e => { camDist = clamp(camDist + Math.sign(e.deltaY) * 0.5, 1.8, 7); e.preventDefault(); }, { passive: false });
+  function look(mx, my) {
+    const s = 0.0026 * MC.sens;
+    player.headYaw -= mx * s; player.headPitch = clamp(player.headPitch - my * s, -0.95, 1.05);
+  }
+  // Touch: left stick moves and turns, drag on the right side looks around, buttons for actions.
+  const stick = $("stick"), knob = stick.querySelector(".knob");
+  let stickId = null, stickV = { x: 0, y: 0 }, lookId = null, lookLast = null;
+  if (MC.touch) document.body.classList.add("touch");
+  stick.addEventListener("touchstart", e => { const t = e.changedTouches[0]; stickId = t.identifier; moveStick(t); e.preventDefault(); }, { passive: false });
+  addEventListener("touchmove", e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === stickId) moveStick(t);
+      else if (t.identifier === lookId && lookLast) { look((t.clientX - lookLast.x) * 1.4, (t.clientY - lookLast.y) * 1.4); lookLast = { x: t.clientX, y: t.clientY }; }
+    }
+  }, { passive: false });
+  addEventListener("touchend", e => { for (const t of e.changedTouches) { if (t.identifier === stickId) { stickId = null; stickV = { x: 0, y: 0 }; knob.style.transform = ""; } if (t.identifier === lookId) { lookId = null; lookLast = null; } } });
+  canvas.addEventListener("touchstart", e => { const t = e.changedTouches[0]; if (t.clientX > innerWidth * 0.35 && lookId === null) { lookId = t.identifier; lookLast = { x: t.clientX, y: t.clientY }; } }, { passive: true });
+  function moveStick(t) {
+    const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = (t.clientX - cx) / (r.width / 2), dy = (t.clientY - cy) / (r.height / 2); const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    stickV = { x: dx, y: dy }; knob.style.transform = `translate(${dx * 36}px, ${dy * 36}px)`;
+  }
+  const tap = (id, fn) => { const b = $(id); if (!b) return; b.addEventListener("touchstart", e => { e.preventDefault(); fn(true); }, { passive: false }); b.addEventListener("touchend", e => { e.preventDefault(); fn(false); }, { passive: false }); b.addEventListener("click", () => fn(true)); };
+  tap("btn-jump", d => { if (d) input.jump = true; });
+  tap("btn-act", d => { if (d) input.act = true; });
+  tap("btn-run", d => { if (d) { runToggle = !runToggle; $("btn-run").classList.toggle("on", runToggle); } });
+  tap("btn-punch", d => { if (d) input.punch = true; });
+  tap("btn-kick", d => { if (d) input.kick = true; });
+  function readInput() {
+    const k = c => keys.has(c);
+    input.fwd = (k("w") ? 1 : 0) - (k("s") ? 1 : 0) - stickV.y;
+    input.turn = (k("a") ? 1 : 0) - (k("d") ? 1 : 0) - stickV.x;
+    input.fwd = clamp(input.fwd, -1, 1); input.turn = clamp(input.turn, -1, 1);
+    input.lookX = (k("arrowleft") ? 1 : 0) - (k("arrowright") ? 1 : 0);
+    input.lookY = (k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0);
+    input.run = k("shift") || runToggle || Math.hypot(stickV.x, stickV.y) > 0.92;
+    input.block = k("b");
+  }
+
+  // ---------- Prompts and messages ----------
+  let toastT = 0;
+  function toast(msg, ms = 2600) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); toastT = ms / 1000; }
+  MC.toast = toast;
+  let promptText = "";
+  function setPrompt(text) { if (text === promptText) return; promptText = text; const p = $("prompt"); p.textContent = text; p.classList.toggle("show", !!text); $("btn-act").classList.toggle("ready", !!text); }
+  // Interactables: systems can register things the player can use with E. Each: { dist(player) -> metres|Infinity, label, use() }
+  MC.interactables = [];
+
+  // ---------- Player update ----------
+  function nearestBench() {
+    let best = null, bd = 1.7;
+    for (const b of W.benches) { const d = Math.hypot(b.x - player.x, b.z - player.z); if (d < bd && !b.taken) { bd = d; best = b; } }
+    return best;
+  }
+  function sitDown(b) {
+    player.mode = "sit"; player.sitOn = b; b.taken = true;
+    player.x = b.x + Math.sin(b.yaw) * 0.1; player.z = b.z + Math.cos(b.yaw) * 0.1; player.yaw = b.yaw; player.headYaw = 0;
+    player.y = W.ground(b.x, b.z); sfx("sit");
+    toast("Sitting on the bench. Move to stand up.");
+  }
+  function standUp() {
+    const b = player.sitOn; b.taken = false; player.sitOn = null; player.mode = "walk";
+    for (const d of [0.95, 1.2, -0.95, -1.2]) {
+      const x = b.x + Math.sin(b.yaw) * d, z = b.z + Math.cos(b.yaw) * d;
+      if (!W.hits(x, z, PR)) { player.x = x; player.z = z; break; }
+    }
+    player.y = W.ground(player.x, player.z);
+  }
+
+  let landT = 0;
+  function updatePlayer(dt, t) {
+    if (player.vehicle) return;   // the vehicle system drives
+    const p = player, inp = input;
+    // Head look from arrow keys.
+    p.headYaw += inp.lookX * 1.9 * dt; p.headPitch = clamp(p.headPitch + inp.lookY * 1.3 * dt, -0.95, 1.05);
+
+    if (p.mode === "sit") {
+      if (Math.abs(inp.fwd) > 0.2 || Math.abs(inp.turn) > 0.2 || inp.jump) { standUp(); inp.jump = false; }
+      else { p.headYaw = clamp(p.headYaw, -1.4, 1.4); p.move = 0; return; }
+    }
+    const swim = p.mode === "swim";
+    const wade = !swim && (() => { const w = W.water(p.x, p.z); return w !== null && w - W.ground(p.x, p.z) > 0.35; })();
+    // Turning: A/D turn the body; while walking, the body also turns toward where the head looks.
+    p.yaw += inp.turn * (swim ? 1.6 : 2.4) * dt;
+    if (Math.abs(inp.fwd) > 0.1) { const k = Math.min(1, dt * 3.2), d = p.headYaw * k; p.yaw += d; p.headYaw -= d; }
+    // Standing still: the head turns up to ~75 degrees, after that the body turns with it.
+    const lim = 1.3;
+    if (p.headYaw > lim) { p.yaw += p.headYaw - lim; p.headYaw = lim; } else if (p.headYaw < -lim) { p.yaw += p.headYaw + lim; p.headYaw = -lim; }
+    p.yaw = wrapAngle(p.yaw);
+
+    const speed = swim ? (inp.run ? 2.6 : 1.5) : wade ? (inp.run ? 2.6 : 1.4) : inp.run ? 6.2 : 2.3;
+    const f = inp.fwd * (inp.fwd < 0 ? 0.65 : 1);
+    if (MC.fight && MC.fight.busy()) { /* can't walk mid-punch */ }
+    else {
+      const dx = Math.sin(p.yaw) * f * speed * dt, dz = Math.cos(p.yaw) * f * speed * dt;
+      if (dx || dz) MC.tryMove(p, dx, dz, PR, p.onGround || swim ? STEP : STEP + 0.3, { extra: MC.dynamicHit });
+    }
+    p.move = damp(p.move, Math.min(1, Math.abs(f)), 10, dt);
+    p.run = inp.run && Math.abs(f) > 0.1;
+    p.phase += dt * (swim ? 3 : (p.run ? 10.5 : 6.2)) * Math.max(0.15, p.move);
+
+    // Vertical: ground, water, jumping.
+    const g = W.ground(p.x, p.z), w = W.water(p.x, p.z), depth = w === null ? 0 : w - g;
+    if (depth > 1.15) {
+      if (!swim) { p.mode = "swim"; sfx("splash"); p.vy = 0; toast("Swimming. W to swim, Shift to swim faster.", 2000); }
+      p.y = damp(p.y, w - 1.25 + Math.sin(t * 2.2) * 0.04, 6, dt); p.onGround = false; p.vy = 0;
+      if (p.move > 0.3 && Math.floor(p.phase / Math.PI) !== Math.floor((p.phase - dt * 3) / Math.PI)) sfx("stroke");
+      inp.jump = false;
+    } else {
+      if (swim) { p.mode = "walk"; p.y = Math.max(p.y, g); p.onGround = true; }
+      if (p.onGround) {
+        if (g < p.y - 0.35) { p.onGround = false; p.vy = 0; }
+        else p.y = g;
+        if (inp.jump && !wade) { p.vy = 5.4; p.onGround = false; sfx("jump"); }
+      }
+      if (!p.onGround) {
+        p.vy -= 15 * dt; p.y += p.vy * dt;
+        if (p.y <= g) { p.y = g; if (p.vy < -4) { sfx("land"); landT = 0.2; } p.vy = 0; p.onGround = true; }
+      }
+    }
+    inp.jump = false;
+    MC.unstick(p, PR);
+  }
+
+  function placePlayerModel(dt) {
+    const p = player, m = p.model;
+    if (p.vehicle) return;
+    m.visible = true;
+    m.position.set(p.x, p.y, p.z); m.rotation.set(0, p.yaw, 0);
+    const fighting = MC.fight && MC.fight.pose && MC.fight.pose();
+    const st = { phase: p.phase, move: p.move, run: p.run, headYaw: clamp(p.headYaw, -1.2, 1.2), headPitch: p.headPitch, air: !p.onGround && p.mode === "walk" && p.vy !== 0 };
+    if (p.mode === "sit") st.mode = "sit";
+    else if (p.mode === "swim") st.mode = p.move > 0.15 ? "swim" : "tread";
+    else if (fighting) Object.assign(st, fighting);
+    P.pose(m, st);
+    if (p.mode === "swim") { const w = W.water(p.x, p.z) ?? p.y + 1.25; m.position.y = st.mode === "tread" ? w - 1.56 : w - 0.66; }
+    if (p.mode === "sit") { m.position.y = p.y; }
+  }
+
+  // ---------- Camera: behind and a little above the eyes, turning with the head ----------
+  let camDist = 2.7;
+  const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmpV = new THREE.Vector3();
+  let camInit = false, shake = 0;
+  MC.shake = v => { shake = Math.max(shake, v); };
+  function updateCamera(dt) {
+    const p = player, v = p.vehicle;
+    let ex, ey, ez, yaw, dist, up;
+    if (v) { ex = v.x; ez = v.z; ey = v.y + v.def.eye; yaw = v.yaw + p.headYaw; dist = v.def.cam * (camDist / 2.7); up = v.def.camUp; }
+    else {
+      ex = p.x; ez = p.z;
+      ey = p.mode === "sit" ? p.y + 1.15 : p.mode === "swim" ? W.water(p.x, p.z) + 0.25 : p.y + 1.66;
+      yaw = p.yaw + p.headYaw; dist = camDist; up = 0.42;
+    }
+    const pitch = p.headPitch * (v ? 0.6 : 1);
+    const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
+    // Keep the camera out of walls: shorten the boom if a building is in the way.
+    const hd = dist * Math.cos(pitch);
+    const free = W.rayClear(ex, ez, -Math.sin(yaw), -Math.cos(yaw), hd + 0.4, ey - dy * dist);
+    const k = clamp((free - 0.4) / Math.max(hd, 0.01), 0.15, 1);
+    let cx = ex - dx * dist * k, cy = ey - dy * dist * k + up, cz = ez - dz * dist * k;
+    const gy = W.ground(cx, cz) + 0.3; if (cy < gy) cy = gy;
+    const wy = W.water(cx, cz); if (wy !== null && cy < wy + 0.25) cy = wy + 0.25;
+    tmpV.set(cx, cy, cz);
+    if (!camInit) { camPos.copy(tmpV); camInit = true; }
+    else camPos.lerp(tmpV, 1 - Math.exp(-(v ? 10 : 18) * dt));
+    camera.position.copy(camPos);
+    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
+    camLook.set(ex + dx * 30, ey + dy * 30, ez + dz * 30);
+    camera.lookAt(camLook);
+    // Underwater tint.
+    const under = wy !== null && camera.position.y < wy;
+    $("underwater").classList.toggle("show", under);
+  }
+
+  // ---------- Minimap ----------
+  const mm = $("minimap"), mg = mm.getContext("2d");
+  const BASE = document.createElement("canvas"); BASE.width = BASE.height = 512;
+  const S = 512 / 520;   // pixels per metre (map covers -260..260)
+  const toMap = (x, z) => [(x + 260) * S, (z + 260) * S];
+  {
+    const g = BASE.getContext("2d");
+    g.fillStyle = "#5c8f3c"; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = "#3a8fb7"; const [, sy] = toMap(0, W.SHORE); g.fillRect(0, sy, 512, 512 - sy);
+    g.fillStyle = "#e3cf9f"; const [, by] = toMap(0, W.BEACH); g.fillRect(0, by, 512, sy - by);
+    g.fillStyle = "#6b6f74"; { const [x0, y0] = toMap(-235, -233); g.fillRect(x0, y0, 470 * S, 30 * S); }
+    g.fillStyle = "#555a60";
+    for (const z of W.ZR) { const [x0, y] = toMap(-216, z); g.fillRect(x0, y - 6 * S, 432 * S, 12 * S); }
+    for (const x of W.XR) { const [xx, y0] = toMap(x, -156); g.fillRect(xx - 6 * S, y0, 12 * S, 327 * S); }
+    const COL = { towers: "#8aa4c0", office: "#a7b4c2", apartments: "#c9b79c", shops: "#d9a066", mall: "#9775fa", hotel: "#94d82d", police: "#4263eb", showroom: "#ffd43b", warehouse: "#868e96", park: "#69db7c", stunt: "#ff922b", gym: "#e8590c", beachfront: "#f1e2b8" };
+    for (const b of W.blocks) { const [x, y] = toMap(b.x0, b.z0); g.fillStyle = COL[b.type] || "#adb5bd"; g.fillRect(x, y, b.w * S, b.d * S); }
+    g.fillStyle = "#3a8fb7"; { const [x, y] = toMap(W.POND.x, W.POND.z); g.beginPath(); g.arc(x, y, W.POND.r * S, 0, 6.3); g.fill(); }
+    g.strokeStyle = "#ff6b00"; g.lineWidth = 2; { const [, y] = toMap(0, W.SEA_LIMIT); g.setLineDash([4, 3]); g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); g.setLineDash([]); }
+    g.strokeStyle = "#f8f9fa"; g.lineWidth = 3; { const [x0, y0] = toMap(-250, -250); const [x1, y1] = toMap(250, W.BEACH); g.beginPath(); g.moveTo(x0, y1); g.lineTo(x0, y0); g.lineTo(x1, y0); g.lineTo(x1, y1); g.stroke(); }
+    g.font = "bold 13px Arial"; g.textAlign = "center"; g.fillStyle = "#fff"; g.strokeStyle = "rgba(0,0,0,.6)"; g.lineWidth = 3;
+    const ICON = { airport: "✈", police: "🚓", showroom: "🏍", park: "🦆", stunt: "⛰", warehouse: "⚠" };
+    for (const [k, s] of Object.entries(W.spots)) { const [x, y] = toMap(s.x, s.z); g.font = "16px Arial"; g.fillText(ICON[k] || "•", x, y); }
+  }
+  let mapBig = false, mapT = 0;
+  function toggleMap() { mapBig = !mapBig; mm.classList.toggle("big", mapBig); }
+  mm.addEventListener("click", toggleMap);
+  MC.mapMarkers = [];   // systems push {x,z,color} each frame
+  function drawMap() {
+    const w = mm.width, h = mm.height;
+    const p = player.vehicle || player;
+    mg.save(); mg.clearRect(0, 0, w, h);
+    if (mapBig) mg.drawImage(BASE, 0, 0, w, h);
+    else { const [px, py] = toMap(p.x, p.z), span = 150; mg.drawImage(BASE, px - span / 2, py - span / 2, span, span, 0, 0, w, h); }
+    const toScreen = (x, z) => { const [mx, my] = toMap(x, z); if (mapBig) return [mx * w / 512, my * h / 512]; const [px, py] = toMap(p.x, p.z); return [(mx - px) * w / 150 + w / 2, (my - py) * h / 150 + h / 2]; };
+    for (const mk of MC.mapMarkers) { const [x, y] = toScreen(mk.x, mk.z); mg.fillStyle = mk.color; mg.beginPath(); mg.arc(x, y, mk.r || 3, 0, 6.3); mg.fill(); }
+    const [x, y] = toScreen(p.x, p.z), yaw = (player.vehicle ? player.vehicle.yaw : player.yaw);
+    mg.translate(x, y); mg.rotate(-yaw + Math.PI);
+    mg.fillStyle = "#fff"; mg.strokeStyle = "#e03131"; mg.lineWidth = 2;
+    mg.beginPath(); mg.moveTo(0, -8); mg.lineTo(6, 6); mg.lineTo(0, 3); mg.lineTo(-6, 6); mg.closePath(); mg.fill(); mg.stroke();
+    mg.restore();
+  }
+
+  // ---------- Menus ----------
+  let started = false, paused = true;
+  function syncMenu() {
+    document.querySelectorAll("[data-gfx]").forEach(b => b.classList.toggle("active", b.dataset.gfx === MC.GFX));
+    document.querySelectorAll("[data-fps]").forEach(b => b.classList.toggle("active", Number(b.dataset.fps) === MC.fps));
+    $("sens").value = MC.sens;
+    $("play-btn").textContent = started ? "Resume" : "Play";
+  }
+  document.querySelectorAll("[data-gfx]").forEach(b => b.addEventListener("click", () => { if (b.dataset.gfx !== MC.GFX) MC.setGfx(b.dataset.gfx); }));
+  document.querySelectorAll("[data-fps]").forEach(b => b.addEventListener("click", () => { MC.setFps(Number(b.dataset.fps)); syncMenu(); }));
+  $("sens").addEventListener("input", e => { MC.sens = Number(e.target.value); MC.ls.set("metro:sens", String(MC.sens)); });
+  $("play-btn").addEventListener("click", resume);
+  $("pause-btn").addEventListener("click", pause);
+  function resume() { started = true; paused = false; $("menu").hidden = true; audio(); if (actx && actx.state === "suspended") actx.resume(); last = performance.now(); }
+  function pause() { paused = true; $("menu").hidden = false; syncMenu(); if (document.pointerLockElement) document.exitPointerLock(); }
+  syncMenu();
+  $("menu-msg").textContent = "";
+
+  // ---------- Resize ----------
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const s = mapBig ? Math.min(w, h) * 0.8 : (MC.touch ? 120 : 170);
+    mm.width = mm.height = Math.round(s);
+  }
+  addEventListener("resize", resize); resize();
+  new MutationObserver(resize).observe(mm, { attributes: true, attributeFilter: ["class"] });
+
+  // ---------- Main loop ----------
+  let last = performance.now(), frameNo = 0, avgMs = 16, slowT = 0, prNow = Q.pr;
+  const clock = { t: 0 };
+  MC.clock = clock;
+  function update(dt) {
+    clock.t += dt;
+    const t = clock.t;
+    readInput();
+    // E: use the nearest thing (bench, vehicle, person...).
+    let best = null, bd = Infinity;
+    if (!player.vehicle && player.mode === "walk") { const b = nearestBench(); if (b) { best = { label: "E: Sit on the bench", use: () => sitDown(b) }; bd = Math.hypot(b.x - player.x, b.z - player.z); } }
+    for (const it of MC.interactables) { const d = it.dist(player); if (d < bd) { bd = d; best = it; } }
+    setPrompt(best && player.mode !== "sit" ? best.label : "");
+    if (input.act && !player.vehicle) { input.act = false; if (best && player.mode !== "sit") best.use(); }
+    updatePlayer(dt, t);
+    for (const s of MC.systems) s.update && s.update(dt, t);
+    input.punch = input.kick = false;
+    placePlayerModel(dt);
+    updateDucks(dt, t);
+    updateCamera(dt);
+    // Water ripples drift, foam breathes, beacons blink.
+    seaMat.normalMap.offset.set(t * 0.004, t * 0.009); pondTex.offset.set(t * 0.01, -t * 0.006);
+    foamMat.opacity = 0.25 + Math.sin(t * 0.9) * 0.18; foam.position.z = W.SHORE + 0.2 + Math.sin(t * 0.9) * 0.5;
+    const on = (t % 1.6) < 0.25; for (const b of beacons) b.visible = on;
+    // Sun and shadow box follow the player (snapped to whole texels so shadows don't shimmer).
+    const fx = player.vehicle ? player.vehicle.x : player.x, fz = player.vehicle ? player.vehicle.z : player.z;
+    const snap = Q.shadows ? (2 * sun.shadow.camera.right) / Q.shadows : 1;
+    const sx = Math.round(fx / snap) * snap, sz = Math.round(fz / snap) * snap;
+    sun.target.position.set(sx, 0, sz); sun.position.set(sx + SUN_DIR.x * 150, SUN_DIR.y * 150, sz + SUN_DIR.z * 150);
+    sky.position.copy(camera.position);
+    if (waveGain) { const d = Math.abs(fz - W.SHORE); waveGain.gain.value = clamp(1 - d / 70, 0, 1) * 0.12; }
+    if (toastT > 0) { toastT -= dt; if (toastT <= 0) $("toast").classList.remove("show"); }
+    if ((mapT -= dt) <= 0) { mapT = 0.1; drawMap(); MC.mapMarkers.length = 0; }
+    $("hp-fill").style.width = `${clamp(player.hp / player.maxHp, 0, 1) * 100}%`;
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const minGap = 1000 / MC.fps - 1.5;
+    if (now - last < minGap) return;
+    let dt = (now - last) / 1000; last = now;
+    if (paused) { if (frameNo % 8 === 0) render(); frameNo++; return; }   // menu open: draw rarely to stay cool
+    dt = Math.min(dt, 0.05);
+    update(dt);
+    render();
+    // Automatic sharpness drop if the device struggles (keeps it smooth and cool).
+    avgMs = avgMs * 0.95 + dt * 1000 * 0.05;
+    if (avgMs > 1000 / MC.fps * 1.5) { slowT += dt; if (slowT > 3 && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); slowT = 0; } } else slowT = 0;
+  }
+  function render() {
+    frameNo++;
+    if (Q.shadows) renderer.shadowMap.needsUpdate = frameNo < 3 || frameNo % Q.shadowEvery === 0;
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+
+  // Test hooks (used by the automated border tests).
+  window.MetroCity = { MC, W, player, step: n => { for (let i = 0; i < n; i++) update(1 / 30); }, render, renderer, scene, camera, start: resume, keys, input };
+})();

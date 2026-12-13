@@ -6,6 +6,7 @@
     { id: "7-9", label: "7 to 9 years" },
     { id: "9-11", label: "9 to 11 years" },
     { id: "11-14", label: "11 to 14 years" },
+    { id: "16-18", label: "16 to 18+ years", older: true },
   ];
   const LEVELS = [
     { id: 1, label: "Beginner" },
@@ -20,10 +21,16 @@
     if (!AGES.some(a => a.id === age)) age = "11-14";
     let level = Number(read("level", "2"));
     if (![1, 2, 3].includes(level)) level = 2;
+    const group = age;
+    const groupIndex = AGES.findIndex(a => a.id === group);
+    // The learning games are tuned up to 11-14, so 16-18+ players get the hardest learning setting there.
+    // `group` is the age group the player picked; `age` is the one the learning games scale on.
+    if (AGES[groupIndex].older) age = "11-14";
     const ageIndex = AGES.findIndex(a => a.id === age);
     return {
-      age, level, ageIndex,
-      ageLabel: AGES[ageIndex].label,
+      age, level, ageIndex, group, groupIndex,
+      older: !!AGES[groupIndex].older,
+      ageLabel: AGES[groupIndex].label,
       levelLabel: LEVELS[level - 1].label,
       // One number from 0 (youngest beginner) to 14 (oldest advanced) for games to scale on.
       skill: ageIndex * 3 + (level - 1),

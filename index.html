@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="cbb1fe214e">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "cbb1fe214e";
+  <script data-version="434d457930">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "434d457930";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -16,7 +16,7 @@
   <title>BrainArcade · Learning Games</title>
   <meta name="claude:search" content="BrainArcade is a game hub of learning games for ages 3 to 14. Players save a nickname, choose their age group and level, filter games by subject such as maths, words, logic and science, and pick a game card to play. Bright colourful cards on a deep blue background, like a kids arcade menu.">
   <meta name="description" content="Free learning games for ages 3 to 14: maths, words, logic and science.">
-  <link rel="stylesheet" href="css/style.css?v=627497ae70">
+  <link rel="stylesheet" href="css/style.css?v=a76e96ba9d">
 </head>
 <body>
   <header class="hero">
@@ -56,6 +56,14 @@
           <span class="play">Explore</span>
         </div>
       </a>
+      <a class="world-card metro" id="metro-card" href="world/metro-city/index.html" hidden>
+        <div class="world-art" aria-hidden="true">🏙️✈️🚓🏍️</div>
+        <div class="world-body">
+          <h3>Metro City <span class="age-tag">16-18+</span></h3>
+          <p>A big 3D city with skyscrapers, an airport, a police station and a vehicle showroom. Drive cars, bikes and cycles off ramps, swim at the beach, talk to people and win street fights.</p>
+          <span class="play">Enter the city</span>
+        </div>
+      </a>
     </section>
 
     <h2 class="section-title">🎮 Learning Games</h2>
@@ -77,13 +85,13 @@
   </footer>
 
   <script src="js/nickname.js?v=71f574a0d1"></script>
-  <script src="js/settings.js?v=18db115bc3"></script>
+  <script src="js/settings.js?v=4177b1d0d5"></script>
   <script src="js/prefs.js?v=66f3681a94"></script>
   <script src="js/speech.js?v=33a20e6ea4"></script>
   <script src="js/sound.js?v=fb252bd5f5"></script>
   <script src="js/confetti.js?v=c7b79e0800"></script>
   <script src="js/settings-panel.js?v=dd390e3413"></script>
-  <script src="js/main.js?v=f155411fd2"></script>
+  <script src="js/main.js?v=a93fa61912"></script>
   <script>BrainPanel.mount(document.getElementById("hub-tools"));</script>
 </body>
 </html>
