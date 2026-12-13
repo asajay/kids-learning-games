@@ -90,9 +90,11 @@
     if (W.setNight) W.setNight(MC.night);
     if (MC.carMats) MC.carMats.headM.emissiveIntensity = 0.6 + MC.night * 2.6;
     if (W.clouds) W.clouds.material.color.setHex(0x2a3348).lerp(tc.setHex(0xffffff), day).lerp(tc.setHex(0xffb38a), dusk * 0.5);
+    if (MC.weatherTint) MC.weatherTint(day);
     const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
-    $("clock").textContent = `${MC.night > 0.5 ? "🌙" : "☀️"} ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    $("clock").textContent = `${MC.weatherIcon ? MC.weatherIcon(MC.night > 0.5) : MC.night > 0.5 ? "🌙" : "☀️"} ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
   };
+  MC.sky = { sun, hemi, skyMat, HORIZON, stars, scene, camera };
   MC.setTimeMode = mode => { DN.mode = mode; localStorage.setItem("metro:time", mode); if (mode === "day") MC.tod = 10; if (mode === "night") MC.tod = 22; MC.applyTime(); };
   function updateTime(dt) {
     if (DN.mode === "cycle") MC.tod = (MC.tod + dt / 60) % 24;
@@ -492,12 +494,15 @@
     document.querySelectorAll("[data-gfx]").forEach(b => b.classList.toggle("active", b.dataset.gfx === MC.GFX));
     document.querySelectorAll("[data-fps]").forEach(b => b.classList.toggle("active", Number(b.dataset.fps) === MC.fps));
     document.querySelectorAll("[data-time]").forEach(b => b.classList.toggle("active", b.dataset.time === DN.mode));
+    document.querySelectorAll("[data-weather]").forEach(b => b.classList.toggle("active", b.dataset.weather === MC.weather));
     $("sens").value = MC.sens;
     $("play-btn").textContent = started ? "Resume" : "Play";
   }
   document.querySelectorAll("[data-gfx]").forEach(b => b.addEventListener("click", () => { if (b.dataset.gfx !== MC.GFX) MC.setGfx(b.dataset.gfx); }));
   document.querySelectorAll("[data-fps]").forEach(b => b.addEventListener("click", () => { MC.setFps(Number(b.dataset.fps)); syncMenu(); }));
   document.querySelectorAll("[data-time]").forEach(b => b.addEventListener("click", () => { MC.setTimeMode(b.dataset.time); syncMenu(); }));
+  document.querySelectorAll("[data-weather]").forEach(b => b.addEventListener("click", () => { if (MC.setWeather) MC.setWeather(b.dataset.weather); syncMenu(); }));
+  MC.syncMenu = syncMenu;
   $("sens").addEventListener("input", e => { MC.sens = Number(e.target.value); MC.ls.set("metro:sens", String(MC.sens)); });
   $("play-btn").addEventListener("click", resume);
   $("pause-btn").addEventListener("click", pause);
