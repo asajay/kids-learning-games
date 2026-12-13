@@ -170,8 +170,8 @@
     // ---------- Runway and taxiway edge lights ----------
     {
       const edge = [], blue = [];
-      for (let x = -230; x <= 230; x += 15) { edge.push([x, -233.2]); edge.push([x, -202.8]); }
-      for (let x = -185; x <= 185; x += 15) { blue.push([x, -200.3]); blue.push([x, -185.7]); }
+      for (let x = -230; x <= 230; x += 15) { edge.push([x, W.RW - 15.2]); edge.push([x, W.RW + 15.2]); }
+      for (let x = -185; x <= 185; x += 15) { blue.push([x, W.TW - 7.3]); blue.push([x, W.TW + 7.3]); }
       const lg = new THREE.BoxGeometry(0.25, 0.25, 0.25).translate(0, 0.12, 0);
       inst(lg, MC.mat(0xfff3bf, 0.3, 0, { emissive: 0xfff3bf, emissiveIntensity: 1.2 }), edge, ([x, z]) => mtx(x, 0, z), { shadow: false });
       inst(lg, MC.mat(0x4dabf7, 0.3, 0, { emissive: 0x4dabf7, emissiveIntensity: 1.2 }), blue, ([x, z]) => mtx(x, 0, z), { shadow: false });
