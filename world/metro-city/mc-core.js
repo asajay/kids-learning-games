@@ -144,8 +144,9 @@
   }
   // Building facades. One texture tile = 8 m wide and 8 m high (two floors, two window bays).
   function facade(kind) {
-    const [c, g] = canvas(256, 256);
+    const [c, g] = canvas(256, 256), rects = [];
     const win = (x, y, w, h, tint) => {
+      rects.push([x, y, w, h]);
       const gr = g.createLinearGradient(x, y, x + w * 0.6, y + h);
       gr.addColorStop(0, tint[0]); gr.addColorStop(0.5, tint[1]); gr.addColorStop(1, tint[2]);
       g.fillStyle = gr; g.fillRect(x, y, w, h);
@@ -198,6 +199,22 @@
       g.fillStyle = "rgba(0,0,0,.2)"; g.fillRect(0, 0, 256, 3); g.fillRect(0, 126, 256, 3); g.fillRect(127, 0, 3, 256);
       const dirt = g.createLinearGradient(0, 160, 0, 256); dirt.addColorStop(0, "rgba(60,50,40,0)"); dirt.addColorStop(1, "rgba(60,50,40,.35)"); g.fillStyle = dirt; g.fillRect(0, 160, 256, 96);
     }
+    // Night version: the same windows, some lit warm or cool white, the rest dark (used as an emissive map).
+    if (rects.length) {
+      const [lc, lg] = canvas(256, 256); lg.fillStyle = "#000"; lg.fillRect(0, 0, 256, 256);
+      const cols = ["#ffd58f", "#ffe7b8", "#fff4dc", "#d8e8ff", "#ffc870"];
+      for (const [x, y, w, h] of rects) {
+        const nx = Math.max(1, Math.round(w / (w > 120 ? 32 : 42))), ny = Math.max(1, Math.round(h / (h > 120 ? 64 : 80))), cw = w / nx, chh = h / ny;
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+          if (Math.random() < 0.42) continue;
+          const gr = lg.createLinearGradient(0, y + j * chh, 0, y + (j + 1) * chh);
+          const col = cols[Math.floor(Math.random() * cols.length)];
+          gr.addColorStop(0, col); gr.addColorStop(1, "rgba(120,90,50,.9)");
+          lg.fillStyle = gr; lg.fillRect(x + i * cw + 2, y + j * chh + 2, cw - 4, chh - 4);
+        }
+      }
+      T[kind + "Lit"] = tex(lc);
+    }
     return tex(c);
   }
   ["glass", "glassGreen", "office", "apartment", "brick", "police", "warehouse", "terminal", "hangar", "wall"].forEach(k => T[k] = facade(k));
@@ -223,26 +240,30 @@
   // ---------- Batcher: joins many static pieces into one mesh per material (far fewer draw calls). ----------
   class Batch {
     constructor() { this.groups = new Map(); }
-    add(key, material, geometry, matrix) {
+    add(key, material, geometry, matrix, color) {
       if (!this.groups.has(key)) this.groups.set(key, { material, list: [] });
       const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
       if (matrix) g.applyMatrix4(matrix);
+      if (color !== undefined) { const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute("color", new THREE.BufferAttribute(a, 3)); }
       this.groups.get(key).list.push(g);
     }
     build(parent, shadows = true) {
       for (const [key, { material, list }] of this.groups) {
         let n = 0; for (const g of list) n += g.attributes.position.count;
         const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+        const col = list.some(g => g.attributes.color) ? new Float32Array(n * 3).fill(1) : null;
         let o = 0;
         for (const g of list) {
           pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
           if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+          if (col && g.attributes.color) col.set(g.attributes.color.array, o * 3);
           o += g.attributes.position.count; g.dispose();
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
         geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
         geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        if (col) geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
         geo.computeBoundingSphere();
         const mesh = new THREE.Mesh(geo, material);
         mesh.name = "batch:" + key;
@@ -259,7 +280,7 @@
   MC.joinChildren = function (group) {
     const B = new Batch(), kids = group.children.filter(o => o.isMesh && !o.userData.keep);
     if (kids.length < 2) return;
-    for (const m of kids) { m.updateMatrix(); B.add(m.material.uuid, m.material, m.geometry, m.matrix); group.remove(m); }
+    for (const m of kids) { m.updateMatrix(); B.add(m.material.uuid, m.material, m.geometry, m.matrix, m.userData.vc); group.remove(m); }
     const before = group.children.length;
     B.build(group, true);
     for (let i = before; i < group.children.length; i++) { const m = group.children[i]; m.matrixAutoUpdate = true; m.castShadow = true; }

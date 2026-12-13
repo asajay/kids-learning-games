@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="2e8bd1a691">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "2e8bd1a691";
+  <script data-version="4f2cfa4b48">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "4f2cfa4b48";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -16,7 +16,7 @@
   <title>Metro City · BrainArcade</title>
   <meta name="description" content="Metro City: a big 3D open city for ages 16 to 18+. Skyscrapers, an airport, a police station, a vehicle showroom, ramps, a park with a duck pond and a beach.">
   <link rel="stylesheet" href="../../css/style.css?v=a76e96ba9d">
-  <link rel="stylesheet" href="metro.css?v=2d1f2afb21">
+  <link rel="stylesheet" href="metro.css?v=6d654b0868">
   <script src="../../js/nickname.js?v=71f574a0d1"></script>
   <script src="../../js/settings.js?v=4177b1d0d5"></script>
   <script src="../../js/prefs.js?v=66f3681a94"></script>
@@ -35,6 +35,9 @@
       <div class="mc-hp" title="Health"><span>❤️</span><div class="mc-bar"><div id="hp-fill"></div></div></div>
       <div id="wanted" class="mc-wanted" title="Wanted level"></div>
       <div id="speedo" class="mc-speed" hidden></div>
+      <div id="fuel" class="mc-speed" hidden title="Fuel"></div>
+      <div id="cash" class="mc-speed" title="Cash">💵 0</div>
+      <div id="clock" class="mc-speed" title="Time of day">🕙 10:00</div>
     </div>
     <div class="mc-tools" id="mc-tools"><button id="pause-btn" class="mc-icon" type="button" aria-label="Menu (Esc)" title="Menu (Esc)">⏸️</button></div>
   </div>
@@ -77,6 +80,7 @@
           <li><b>Shift</b> run · <b>Space</b> jump · <b>E</b> sit on a bench, talk, get on a vehicle</li>
           <li>On a car, bike or cycle: <b>↑</b> drive forward · <b>↓</b> brake and reverse · <b>← →</b> steer · <b>Space</b> handbrake · <b>H</b> horn · <b>E</b> get off. The mouse still looks around.</li>
           <li><b>F</b> punch · <b>G</b> kick · hold <b>B</b> to block</li>
+          <li><b>J</b> or 📋 jobs: taxi fares and checkpoint races earn 💵 cash. Cars and motorbikes use ⛽ fuel: drive into a bay at the petrol station (west side, by the beach road) and stop to fill up. Drive into the paint shop next door and stop to repaint your car.</li>
           <li><b>V</b> camera closer or further · mouse wheel zoom · <b>M</b> big map · <b>Esc</b> this menu</li>
           <li>Phone: left stick to move, drag on the right to look, buttons for the rest.</li>
         </ul>
@@ -93,6 +97,12 @@
         <div class="mc-chips">
           <button class="chip" data-fps="30" type="button">30 fps</button>
           <button class="chip" data-fps="60" type="button">60 fps</button>
+        </div>
+        <p class="mc-small">Time of day</p>
+        <div class="mc-chips">
+          <button class="chip" data-time="cycle" type="button">🌗 Day and night</button>
+          <button class="chip" data-time="day" type="button">☀️ Always day</button>
+          <button class="chip" data-time="night" type="button">🌙 Always night</button>
         </div>
         <label class="mc-small mc-sens">Look speed <input id="sens" type="range" min="0.4" max="2.5" step="0.1"></label>
       </details>
@@ -112,12 +122,13 @@
 
   <script>BrainPanel.mount(document.getElementById("mc-tools"));</script>
   <script type="module" src="three-global.js?v=0f40b6b49a"></script>
-  <script defer src="mc-core.js?v=f295efa108"></script>
-  <script defer src="mc-world.js?v=f41d6c4b59"></script>
-  <script defer src="mc-details.js?v=e27479dd90"></script>
-  <script defer src="mc-people.js?v=f433a2e53c"></script>
-  <script defer src="mc-game.js?v=adcc54016c"></script>
-  <script defer src="mc-vehicles.js?v=953b6bdad8"></script>
+  <script defer src="mc-core.js?v=bb9c407c11"></script>
+  <script defer src="mc-world.js?v=f72a8e3e40"></script>
+  <script defer src="mc-details.js?v=29313e6956"></script>
+  <script defer src="mc-people.js?v=bcfa1c295a"></script>
+  <script defer src="mc-game.js?v=c62a5479a2"></script>
+  <script defer src="mc-vehicles.js?v=b0e58e13a1"></script>
   <script defer src="mc-npcs.js?v=fe00e3fafd"></script>
+  <script defer src="mc-missions.js?v=6087c7cd31"></script>
 </body>
 </html>
