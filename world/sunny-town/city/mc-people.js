@@ -339,7 +339,7 @@
     }
     // Rain: hold an umbrella up in the left hand (not while fighting, swimming, riding or lying down).
     const calm = (mode === "stand" && !st.guard && !st.air) || mode === "talk" || mode === "phone" || mode === "sit";
-    if (P.rain && calm) {
+    if (P.rain && calm && !u.noUmb) {
       A[0].sh.rotation.set(-0.18, 0, 0.22); A[0].elbow.rotation.set(-2.05, 0, 0);
       u.umbF = P.frame;
     }

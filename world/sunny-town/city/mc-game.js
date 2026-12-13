@@ -245,7 +245,12 @@
       if (k === "f") input.punch = true;
       if (k === "g") input.kick = true;
       if (k === "c") { player.headYaw = 0; player.headPitch = 0; }
-      if (k === "v") camDist = camDist > 3.5 ? 2.7 : 5.5;
+      if (k === "v") {
+        // In a car: close -> far -> inside (driver's seat) -> close. On foot: close <-> far.
+        if (player.vehicle && player.vehicle.def.car) { if (camInside) { camInside = false; camDist = 2.7; } else if (camDist > 3.5) camInside = true; else camDist = 5.5; }
+        else { camInside = false; camDist = camDist > 3.5 ? 2.7 : 5.5; }
+        if (camInside) MC.toast("Inside view: look around with the mouse or arrow keys. V to leave.", 2500);
+      }
       if (k === "m") toggleMap();
     }
     keys.add(k);
@@ -411,7 +416,9 @@
   }
 
   // ---------- Camera: behind and a little above the eyes, turning with the head ----------
-  let camDist = 2.7;
+  let camDist = 2.7, camInside = false;
+  MC.camInside = () => camInside && !!(player.vehicle && player.vehicle.def.car);
+  MC.setCamInside = on => { camInside = !!on; };
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmpV = new THREE.Vector3();
   let camInit = false, shake = 0;
   MC.shake = v => { shake = Math.max(shake, v); };
@@ -426,6 +433,16 @@
     }
     const pitch = p.headPitch * (v ? 0.6 : 1);
     const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
+    if (MC.camInside() && MC.carEye) {
+      // Driver's eye view: sit in the seat and see the dashboard, wheel and mirrors.
+      const e = MC.carEye(v), ip = clamp(p.headPitch, -0.5, 0.6), ix = Math.sin(yaw) * Math.cos(ip), iy = Math.sin(ip), iz = Math.cos(yaw) * Math.cos(ip);
+      camera.position.set(e.x, e.y, e.z); camPos.copy(camera.position);
+      camLook.set(e.x + ix * 30, e.y + iy * 30 - 1.2, e.z + iz * 30);
+      camera.lookAt(camLook);
+      if (window.MetroCity && window.MetroCity.camHook) window.MetroCity.camHook(camera);
+      $("underwater").classList.remove("show");
+      return;
+    }
     // Keep the camera out of walls: shorten the boom if a building is in the way.
     const hd = dist * Math.cos(pitch);
     const free = W.rayClear(ex, ez, -Math.sin(yaw), -Math.cos(yaw), hd + 0.4, ey - dy * dist);

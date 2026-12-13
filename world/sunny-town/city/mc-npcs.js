@@ -311,6 +311,14 @@
     const before = wanted; wanted = Math.min(3, wanted + k); wantedCool = 18;
     if (wanted > before) { MC.toast(wanted === 1 ? "⭐ Wanted! The police are coming. Get away or they'll arrest you." : `${"⭐".repeat(wanted)} The police want you more!`); dispatchPolice(); }
   }
+  MC.addWanted = addWanted;
+  // Someone whose vehicle you just stole: they jump out, shout and run off (then leave when you're far away).
+  MC.spawnVictim = function (x, z, look, yaw) {
+    const n = add("civ", x, z, { look, yaw, state: "walk" });
+    n.extra = true; n.flee = 7; n.tough = false;
+    say(n, pick(["Hey! That's my ride!", "Help! Police! Thief!", "Give it back!", "Somebody stop them!"]), 3);
+    return n;
+  };
   function dispatchPolice() {
     const officers = npcs.filter(n => n.type === "officer" && n.state !== "ko" && Math.hypot(n.x - player.x, n.z - player.z) < 90);
     // More stars, more officers (up to 4); extra ones appear out of sight nearby.
