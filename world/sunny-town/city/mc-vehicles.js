@@ -411,6 +411,7 @@
     const pop = $("popup");
     let msg = `STUNT! ${t.toFixed(1)} s in the air`;
     if (t > bestAir) { bestAir = t; MC.ls.set("metro:bestAir", t.toFixed(2)); msg += " · NEW BEST"; }
+    if (MC.track) MC.track("air", t);
     pop.textContent = msg; pop.classList.add("show"); clearTimeout(stunt.t); stunt.t = setTimeout(() => pop.classList.remove("show"), 1800);
   }
   const beamGeo = new THREE.PlaneGeometry(4.4, 12).rotateX(-Math.PI / 2).translate(0, 0, 8.2);
@@ -666,7 +667,7 @@
       for (const y of [10.2, -8.4]) g.strokeRect(W2 * (u + dir * 0.005) - (dir < 0 ? W2 * 0.06 : 0), vY(y + 0.45), W2 * 0.06, vY(y - 0.45) - vY(y + 0.45));
       // Airline name, reading front to back from either side.
       g.save(); g.translate(W2 * (u + dir * 0.085), vY(6)); g.rotate(dir * Math.PI / 2);
-      g.fillStyle = "#1864ab"; g.font = "bold 30px Arial"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("METRO AIR", 0, 0); g.restore();
+      g.fillStyle = "#1864ab"; g.font = "bold 30px Arial"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("SUNNY AIR", 0, 0); g.restore();
     }
     // Cockpit windows round the nose.
     g.fillStyle = "#11181f";

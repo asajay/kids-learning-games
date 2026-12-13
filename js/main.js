@@ -79,9 +79,12 @@ function renderSettings() {
   make("age-pick", window.BrainSettings.AGES, s.group, id => window.BrainSettings.set(id, null));
   make("level-pick", window.BrainSettings.LEVELS, s.level, id => window.BrainSettings.set(null, id));
   document.getElementById("settings-msg").textContent = `Games are set for ${s.ageLabel}, ${s.levelLabel} level.`;
-  // Metro City is only for the 16 to 18+ group.
-  const metro = document.getElementById("metro-card");
-  if (metro) metro.hidden = !s.older;
+  // 16 to 18+ players get the city edition of Sunny Town (skyscrapers, airport, fights); younger players the kid-safe town.
+  const tag = document.getElementById("town-city-tag"), desc = document.getElementById("town-desc");
+  if (tag) tag.hidden = !s.older;
+  if (desc) desc.textContent = s.older
+    ? "Sunny Town has grown into a big 3D city: skyscrapers, an airport, police, a vehicle showroom, ramps, taxi jobs, races and street fights."
+    : "Explore a friendly town. Take jobs, earn coins, drive safely, care for pets and learn how money works.";
 }
 
 renderSettings();

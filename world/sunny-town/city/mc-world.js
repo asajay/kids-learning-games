@@ -314,7 +314,7 @@
         }
       }
       for (const dz of [-5.2, 0, 5.2]) W.fuelBays.push({ x0: px - 6, x1: px + 6, z0: pz + dz - 1.5, z1: pz + dz + 1.5, x: px, z: pz + dz });
-      sign(px, pz + 7.12, "⛽ METRO FUEL", 12, 0.9, Y + 5.0, 0, "#c92a2a", "#fff");
+      sign(px, pz + 7.12, "⛽ SUNNY FUEL", 12, 0.9, Y + 5.0, 0, "#c92a2a", "#fff");
       building(px, cz - 14, 18, 10, 4.5, "brick", { tag: "fuel-shop" });
       sign(px, cz - 8.95, "SHOP · SNACKS", 10, 1.3, Y + 3.6, 0, "#212529", "#ffd43b");
       // Paint shop: open-fronted garage (back and side walls, roof). Drive in from the south.
@@ -497,7 +497,7 @@
       // Terminal with a long glass front, roof overhang and sign.
       building(-90, -168, 80, 18, 14, "terminal", { y0: 0, tile: 6, base: 0xdee2e6, tag: "terminal" });
       B.add("term-roof", MC.mat(0xe9ecef, 0.4, 0.3), new THREE.BoxGeometry(86, 0.8, 24), mtx(-90, 14.6, -168));
-      sign(-90, -158.8, "METRO CITY AIRPORT", 34, 3.4, 10, 0, "#0b7285", "#fff");
+      sign(-90, -158.8, "SUNNY TOWN AIRPORT", 34, 3.4, 10, 0, "#0b7285", "#fff");
       // Control tower.
       B.add("tower-shaft", MC.mat(0xdee2e6, 0.5), new THREE.CylinderGeometry(2.4, 3, 30, 16), mtx(-30, 15, -170));
       B.add("tower-cab", new THREE.MeshStandardMaterial({ color: 0x5c7f99, roughness: 0.1, metalness: 0.6 }), new THREE.CylinderGeometry(5, 4, 4, 16), mtx(-30, 32, -170));

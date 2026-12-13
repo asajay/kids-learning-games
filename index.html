@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="4f2cfa4b48">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "4f2cfa4b48";
+  <script data-version="2df996b1ac">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "2df996b1ac";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -50,18 +50,10 @@
       <a class="world-card" href="world/sunny-town/index.html">
         <div class="world-art" aria-hidden="true">🏘️🚗🐶🏦</div>
         <div class="world-body">
-          <h3>Sunny Town</h3>
-          <p>Explore a friendly town. Take jobs, earn coins, drive safely, care for pets and learn how money works.</p>
+          <h3>Sunny Town <span class="age-tag" id="town-city-tag" hidden>City edition 16-18+</span></h3>
+          <p id="town-desc">Explore a friendly town. Take jobs, earn coins, drive safely, care for pets and learn how money works.</p>
           <span class="best" id="town-best" hidden></span>
           <span class="play">Explore</span>
-        </div>
-      </a>
-      <a class="world-card metro" id="metro-card" href="world/metro-city/index.html" hidden>
-        <div class="world-art" aria-hidden="true">🏙️✈️🚓🏍️</div>
-        <div class="world-body">
-          <h3>Metro City <span class="age-tag">16-18+</span></h3>
-          <p>A big 3D city with skyscrapers, an airport, a police station and a vehicle showroom. Drive cars, bikes and cycles off ramps, swim at the beach, talk to people and win street fights.</p>
-          <span class="play">Enter the city</span>
         </div>
       </a>
     </section>
@@ -91,7 +83,7 @@
   <script src="js/sound.js?v=fb252bd5f5"></script>
   <script src="js/confetti.js?v=c7b79e0800"></script>
   <script src="js/settings-panel.js?v=dd390e3413"></script>
-  <script src="js/main.js?v=a93fa61912"></script>
+  <script src="js/main.js?v=5fe001f78c"></script>
   <script>BrainPanel.mount(document.getElementById("hub-tools"));</script>
 </body>
 </html>

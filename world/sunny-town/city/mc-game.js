@@ -6,12 +6,12 @@
   const $ = id => document.getElementById(id);
   MC.systems = MC.systems || [];
 
-  // ---------- Age gate: Metro City is for the 16 to 18+ group only. ----------
+  // ---------- Age gate: the city edition of Sunny Town is for the 16 to 18+ group only. ----------
   const settings = window.BrainSettings ? window.BrainSettings.get() : { older: false };
   if (!settings.older) { $("age-lock").hidden = false; $("menu").hidden = true; return; }
 
   function webglOK() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } }
-  if (!webglOK()) { $("menu-msg").textContent = "Your browser can't show 3D graphics (WebGL is off), so Metro City can't run here."; $("play-btn").disabled = true; return; }
+  if (!webglOK()) { $("menu-msg").textContent = "Your browser can't show 3D graphics (WebGL is off), so Sunny Town can't run here."; $("play-btn").disabled = true; return; }
 
   // ---------- Renderer, scene, camera ----------
   const canvas = $("view");
@@ -373,7 +373,7 @@
     // Vertical: ground, water, jumping.
     const g = W.ground(p.x, p.z), w = W.water(p.x, p.z), depth = w === null ? 0 : w - g;
     if (depth > 1.15) {
-      if (!swim) { p.mode = "swim"; sfx("splash"); p.vy = 0; toast("Swimming. W to swim, Shift to swim faster.", 2000); }
+      if (!swim) { p.mode = "swim"; sfx("splash"); p.vy = 0; if (MC.track) MC.track(p.z > W.SHORE ? "sea" : "pond"); toast("Swimming. W to swim, Shift to swim faster.", 2000); }
       p.y = damp(p.y, w - 1.25 + Math.sin(t * 2.2) * 0.04, 6, dt); p.onGround = false; p.vy = 0;
       if (p.move > 0.3 && Math.floor(p.phase / Math.PI) !== Math.floor((p.phase - dt * 3) / Math.PI)) sfx("stroke");
       inp.jump = false;

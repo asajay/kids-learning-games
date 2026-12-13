@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <script data-version="4f2cfa4b48">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "4f2cfa4b48";
+  <meta charset="utf-8">
+  <script data-version="2df996b1ac">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "2df996b1ac";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -12,123 +12,12 @@
     }).catch(function () {});
   })();
   </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Metro City · BrainArcade</title>
-  <meta name="description" content="Metro City: a big 3D open city for ages 16 to 18+. Skyscrapers, an airport, a police station, a vehicle showroom, ramps, a park with a duck pond and a beach.">
-  <link rel="stylesheet" href="../../css/style.css?v=a76e96ba9d">
-  <link rel="stylesheet" href="metro.css?v=6d654b0868">
-  <script src="../../js/nickname.js?v=71f574a0d1"></script>
-  <script src="../../js/settings.js?v=4177b1d0d5"></script>
-  <script src="../../js/prefs.js?v=66f3681a94"></script>
-  <script src="../../js/speech.js?v=33a20e6ea4"></script>
-  <script src="../../js/sound.js?v=fb252bd5f5"></script>
-  <script src="../../js/confetti.js?v=c7b79e0800"></script>
-  <script src="../../js/settings-panel.js?v=dd390e3413"></script>
+  <title>Sunny Town · BrainArcade</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="0; url=../sunny-town/index.html">
+  <script>location.replace("../sunny-town/index.html");</script>
 </head>
-<body class="metro-body">
-  <canvas id="view" aria-label="Metro City in 3D. W and S walk, A and D turn, move the mouse or arrow keys to look around."></canvas>
-  <div id="underwater" class="underwater" aria-hidden="true"></div>
-
-  <div class="mc-hud">
-    <a class="mc-back" href="../../index.html">← Home</a>
-    <div class="mc-stats">
-      <div class="mc-hp" title="Health"><span>❤️</span><div class="mc-bar"><div id="hp-fill"></div></div></div>
-      <div id="wanted" class="mc-wanted" title="Wanted level"></div>
-      <div id="speedo" class="mc-speed" hidden></div>
-      <div id="fuel" class="mc-speed" hidden title="Fuel"></div>
-      <div id="cash" class="mc-speed" title="Cash">💵 0</div>
-      <div id="clock" class="mc-speed" title="Time of day">🕙 10:00</div>
-    </div>
-    <div class="mc-tools" id="mc-tools"><button id="pause-btn" class="mc-icon" type="button" aria-label="Menu (Esc)" title="Menu (Esc)">⏸️</button></div>
-  </div>
-  <canvas id="minimap" class="mc-map" width="170" height="170" title="Map (M to make it bigger)"></canvas>
-  <div id="prompt" class="mc-prompt" role="status"></div>
-  <div id="toast" class="mc-toast" role="status"></div>
-  <div id="popup" class="mc-popup" aria-hidden="true"></div>
-  <div id="foe" class="mc-foe" hidden><span id="foe-name"></span><div class="mc-bar"><div id="foe-fill"></div></div></div>
-  <div id="hurt" class="mc-hurt" aria-hidden="true"></div>
-  <div id="ko" class="mc-ko" aria-hidden="true"></div>
-
-  <div id="talk" class="mc-talk" hidden role="dialog" aria-labelledby="talk-name">
-    <h3 id="talk-name"></h3>
-    <p id="talk-text"></p>
-    <div id="talk-opts" class="mc-talk-opts"></div>
-  </div>
-
-  <div id="stick" class="mc-stick" aria-hidden="true"><div class="knob"></div></div>
-  <div class="mc-btns">
-    <button id="btn-punch" type="button" aria-label="Punch">👊</button>
-    <button id="btn-kick" type="button" aria-label="Kick">🦵</button>
-    <button id="btn-run" type="button" aria-label="Run">🏃</button>
-    <button id="btn-jump" type="button" aria-label="Jump">⤴️</button>
-    <button id="btn-act" type="button" aria-label="Use">✋</button>
-  </div>
-
-  <div id="menu" class="mc-menu" role="dialog" aria-modal="true" aria-labelledby="mc-title">
-    <div class="mc-card">
-      <div class="mc-logo" aria-hidden="true">🏙️</div>
-      <h1 id="mc-title">Metro City</h1>
-      <p class="mc-tag">A big 3D city for ages 16 to 18+. Explore, swim, drive and fight.</p>
-      <p id="menu-msg" class="mc-msg">Loading the city…</p>
-      <button id="play-btn" class="mc-play" type="button">Play</button>
-
-      <details class="mc-sec" open>
-        <summary>🎮 Controls</summary>
-        <ul class="mc-keys">
-          <li><b>W / S</b> walk forward and back · <b>A / D</b> turn</li>
-          <li><b>Mouse</b> (click the game first) or <b>arrow keys</b> turn your head and look up, down, left and right. Walk forward and you go where you look. <b>C</b> looks straight ahead again.</li>
-          <li><b>Shift</b> run · <b>Space</b> jump · <b>E</b> sit on a bench, talk, get on a vehicle</li>
-          <li>On a car, bike or cycle: <b>↑</b> drive forward · <b>↓</b> brake and reverse · <b>← →</b> steer · <b>Space</b> handbrake · <b>H</b> horn · <b>E</b> get off. The mouse still looks around.</li>
-          <li><b>F</b> punch · <b>G</b> kick · hold <b>B</b> to block</li>
-          <li><b>J</b> or 📋 jobs: taxi fares and checkpoint races earn 💵 cash. Cars and motorbikes use ⛽ fuel: drive into a bay at the petrol station (west side, by the beach road) and stop to fill up. Drive into the paint shop next door and stop to repaint your car.</li>
-          <li><b>V</b> camera closer or further · mouse wheel zoom · <b>M</b> big map · <b>Esc</b> this menu</li>
-          <li>Phone: left stick to move, drag on the right to look, buttons for the rest.</li>
-        </ul>
-      </details>
-      <details class="mc-sec">
-        <summary>🖼️ Graphics</summary>
-        <p class="mc-small">Lower settings keep laptops and phones cool. The game also lowers its sharpness by itself if it starts to struggle.</p>
-        <div class="mc-chips">
-          <button class="chip" data-gfx="low" type="button">⚡ Low</button>
-          <button class="chip" data-gfx="medium" type="button">✨ Medium</button>
-          <button class="chip" data-gfx="high" type="button">💎 High</button>
-        </div>
-        <p class="mc-small">Frame rate (30 is cooler and saves battery)</p>
-        <div class="mc-chips">
-          <button class="chip" data-fps="30" type="button">30 fps</button>
-          <button class="chip" data-fps="60" type="button">60 fps</button>
-        </div>
-        <p class="mc-small">Time of day</p>
-        <div class="mc-chips">
-          <button class="chip" data-time="cycle" type="button">🌗 Day and night</button>
-          <button class="chip" data-time="day" type="button">☀️ Always day</button>
-          <button class="chip" data-time="night" type="button">🌙 Always night</button>
-        </div>
-        <label class="mc-small mc-sens">Look speed <input id="sens" type="range" min="0.4" max="2.5" step="0.1"></label>
-      </details>
-      <a class="mc-home" href="../../index.html">🏠 Back to BrainArcade</a>
-    </div>
-  </div>
-
-  <div id="age-lock" class="mc-menu" hidden>
-    <div class="mc-card">
-      <div class="mc-logo" aria-hidden="true">🔒</div>
-      <h1>Metro City is for 16 to 18+</h1>
-      <p class="mc-tag">This city has street fights, so it is only open to the 16 to 18+ age group.</p>
-      <a class="mc-play" href="../../index.html#settings">Change age group</a>
-      <a class="mc-home" href="../../index.html">🏠 Back to BrainArcade</a>
-    </div>
-  </div>
-
-  <script>BrainPanel.mount(document.getElementById("mc-tools"));</script>
-  <script type="module" src="three-global.js?v=0f40b6b49a"></script>
-  <script defer src="mc-core.js?v=bb9c407c11"></script>
-  <script defer src="mc-world.js?v=f72a8e3e40"></script>
-  <script defer src="mc-details.js?v=29313e6956"></script>
-  <script defer src="mc-people.js?v=bcfa1c295a"></script>
-  <script defer src="mc-game.js?v=c62a5479a2"></script>
-  <script defer src="mc-vehicles.js?v=b0e58e13a1"></script>
-  <script defer src="mc-npcs.js?v=fe00e3fafd"></script>
-  <script defer src="mc-missions.js?v=6087c7cd31"></script>
+<body>
+  <p>Metro City is now part of <a href="../sunny-town/index.html">Sunny Town</a>.</p>
 </body>
 </html>
