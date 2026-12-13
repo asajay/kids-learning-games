@@ -110,7 +110,7 @@
       const pk = add(head, G.peak, cm); pk.position.set(0, 0.13, 0.09); pk.scale.z = 1.2;
     }
     const sh = new THREE.Mesh(G.shadow, shadowMat); sh.position.y = 0.03; sh.renderOrder = -1; g.add(sh);
-    g.userData = { body, hips, spine, legs, arms, head, face, shadow: sh, parts, phase: MC.rand() * TAU, scale };
+    g.userData = { body, hips, spine, legs, arms, head, face, shadow: sh, parts, phase: MC.rand() * TAU, scale, top: o.jacket ?? shirtC, skin: skin.color.getHex() };
     return g;
   };
 
@@ -191,6 +191,14 @@
       u.body.rotation.x = -Math.PI / 2 * Math.min(1, (st.act || 0) * 3); u.body.position.y = 0.15 * Math.min(1, (st.act || 0) * 3);
       A[0].sh.rotation.z = -1.2; A[1].sh.rotation.z = 1.2; L[0].hip.rotation.z = -0.15; L[1].hip.rotation.z = 0.15;
       u.shadow.visible = false;
+    } else if (mode === "lie") {
+      // Sunbathing on a towel: on the back, hands behind the head.
+      u.body.rotation.x = -Math.PI / 2; u.body.position.y = 0.12;
+      A[0].sh.rotation.set(-2.8, 0, -0.5); A[1].sh.rotation.set(-2.8, 0, 0.5); A[0].elbow.rotation.x = A[1].elbow.rotation.x = -2.2;
+      L[1].hip.rotation.x = -0.5; L[1].knee.rotation.x = 1.0;
+      u.head.rotation.x = 0.2; u.shadow.visible = false;
+    } else if (mode === "phone") {
+      A[1].sh.rotation.x = -0.4; A[1].sh.rotation.z = 0.35; A[1].elbow.rotation.x = -2.5; u.head.rotation.z = 0.15;
     } else if (mode === "hit") {
       u.spine.rotation.x = -0.35; u.head.rotation.x = 0.3; A[0].sh.rotation.z = -0.6; A[1].sh.rotation.z = 0.6;
     } else if (mode === "talk") {
@@ -201,6 +209,29 @@
   P.lod = function (m, dist) {
     const u = m.userData; const near = dist < 22;
     if (u.near !== near) { u.near = near; u.face.visible = near; }
+  };
+
+  // ----- Crowd: far-away people drawn as one instanced mesh (body + head), coloured per person -----
+  P.crowd = function (max) {
+    // Body: torso (full colour) and legs (darker) merged; vertex colours darken the legs.
+    const parts = [
+      [new THREE.CapsuleGeometry(0.17, 0.42, 3, 8).translate(0, 1.25, 0).scale(1.1, 1, 0.7), 1],
+      [new THREE.CapsuleGeometry(0.075, 0.72, 2, 6).translate(-0.09, 0.5, 0), 0.32],
+      [new THREE.CapsuleGeometry(0.075, 0.72, 2, 6).translate(0.09, 0.5, 0), 0.32],
+      [new THREE.CapsuleGeometry(0.05, 0.5, 2, 6).translate(-0.24, 1.15, 0), 1],
+      [new THREE.CapsuleGeometry(0.05, 0.5, 2, 6).translate(0.24, 1.15, 0), 1],
+    ];
+    const geos = parts.map(([g, shade]) => { const n = g.toNonIndexed(); const c = new Float32Array(n.attributes.position.count * 3).fill(shade); n.setAttribute("color", new THREE.BufferAttribute(c, 3)); n.deleteAttribute("uv"); return n; });
+    let total = 0; geos.forEach(g => total += g.attributes.position.count);
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3); let o = 0;
+    for (const g of geos) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; }
+    const bodyG = new THREE.BufferGeometry(); bodyG.setAttribute("position", new THREE.BufferAttribute(pos, 3)); bodyG.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); bodyG.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const body = new THREE.InstancedMesh(bodyG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), max);
+    const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 10, 8).scale(0.9, 1.1, 1).translate(0, 1.68, 0), new THREE.MeshStandardMaterial({ roughness: 0.6 }), max);
+    body.count = head.count = 0; body.frustumCulled = head.frustumCulled = false;
+    const c = new THREE.Color();
+    for (let i = 0; i < max; i++) { body.setColorAt(i, c.set(0xffffff)); head.setColorAt(i, c.set(0xe0ac86)); }
+    return { body, head };
   };
 
   // ----- Ducks -----

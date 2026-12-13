@@ -14,9 +14,11 @@
   const touch = MC.touch = matchMedia("(pointer: coarse)").matches;
   // Graphics levels. Kept deliberately light: there is no "ultra", because the heavy look heated laptops in Sunny Town.
   const PROFILES = {
-    low:    { pr: 1,    shadows: 0,    shadowEvery: 0, npcs: 16, traffic: 10, draw: 240, trees: 0.5, aa: false, fancy: false },
-    medium: { pr: 1.25, shadows: 1024, shadowEvery: 3, npcs: 26, traffic: 16, draw: 380, trees: 0.8, aa: true,  fancy: false },
-    high:   { pr: 1.5,  shadows: 2048, shadowEvery: 2, npcs: 36, traffic: 24, draw: 560, trees: 1,   aa: true,  fancy: true  },
+    // npcs: walkers. near/maxFull: only the nearest people (within `near` metres, at most `maxFull`) get the full
+    // jointed model; everyone else is drawn as one instanced crowd (2 draw calls), which keeps big crowds cheap.
+    low:    { pr: 1,    shadows: 0,    shadowEvery: 0, npcs: 45,  near: 22, maxFull: 10, traffic: 12, draw: 240, trees: 0.5, grass: 0,    aa: false, fancy: false },
+    medium: { pr: 1.25, shadows: 1024, shadowEvery: 3, npcs: 85,  near: 30, maxFull: 16, traffic: 18, draw: 380, trees: 0.8, grass: 2500, aa: true,  fancy: false },
+    high:   { pr: 1.5,  shadows: 2048, shadowEvery: 2, npcs: 125, near: 40, maxFull: 24, traffic: 26, draw: 560, trees: 1,   grass: 6000, aa: true,  fancy: true  },
   };
   let gfx = ls.get("metro:gfx", touch ? "low" : "medium");
   if (!PROFILES[gfx]) gfx = "medium";

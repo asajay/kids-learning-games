@@ -33,14 +33,20 @@
     return n;
   }
   // Walkers loop round a block on the sidewalk.
-  function ringFor(b) { const o = 3.2; return [[b.x0 + o, b.z0 + o], [b.x1 - o, b.z0 + o], [b.x1 - o, b.z1 - o], [b.x0 + o, b.z1 - o]]; }
+  function ringFor(b, o = 3.2) { return [[b.x0 + o, b.z0 + o], [b.x1 - o, b.z0 + o], [b.x1 - o, b.z1 - o], [b.x0 + o, b.z1 - o]]; }
   const walkBlocks = W.blocks.filter(b => b.type !== "stunt" && b.type !== "warehouse");
-  for (let i = 0; i < Q.npcs; i++) {
-    const b = walkBlocks[i % walkBlocks.length], ring = ringFor(b), k = Math.floor(MC.rand() * 4), t = MC.rand();
+  // Two walking lanes per block (inner and outer) so crowds don't bunch up. Some people jog.
+  const rings = [];
+  for (const b of walkBlocks) for (const o of [2.7, 3.4]) { const r = ringFor(b, o); if (!r.some(([x, z]) => W.hits(x, z, 0.45))) rings.push(r); }
+  for (let i = 0, tries = 0; i < Q.npcs && tries < Q.npcs * 4; tries++) {
+    const ring = rings[(i * 7 + tries) % rings.length], k = Math.floor(MC.rand() * 4), t = MC.rand();
     const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % 4];
     const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-    if (W.hits(x, z, 0.4)) continue;
-    const n = add("civ", x, z, { ring, state: "walk" }); n.wp = (k + (n.dir > 0 ? 1 : 0)) % 4;
+    if (W.hits(x, z, 0.4) || npcs.some(o => Math.abs(o.x - x) < 0.8 && Math.abs(o.z - z) < 0.8)) continue;
+    const jog = MC.rand() < 0.14;
+    const n = add("civ", x, z, { ring, state: "walk", look: jog ? { shirt: pick([0xf03e3e, 0x1c7ed6, 0x37b24d, 0xfab005]), pants: 0x212529, shoes: 0xf1f3f5 } : undefined });
+    n.wp = (k + (n.dir > 0 ? 1 : 0)) % 4; if (jog) { n.speed = rr(2.9, 3.5); n.jogger = true; }
+    i++;
   }
   // People sitting on some benches.
   W.benches.forEach((bn, i) => { if (i % 3 === 0) add("civ", bn.x + Math.sin(bn.yaw) * 0.1, bn.z + Math.cos(bn.yaw) * 0.1, { bench: bn, yaw: bn.yaw }); });
@@ -57,6 +63,40 @@
   // The warehouse gang.
   const wh = W.spots.warehouse, gang = [];
   for (let i = 0; i < 5; i++) gang.push(add("gang", wh.x + Math.cos(i * 1.3) * 4, wh.z + Math.sin(i * 1.3) * 3, { yaw: rr(0, 6.28), name: ["Razor", "Blade", "Knuckles", "Spike", "Viper"][i] }));
+  // Chatting pairs and people on their phones on the plazas.
+  for (let i = 0; i < Math.round(Q.npcs / 8); i++) {
+    const b = walkBlocks[(i * 5 + 3) % walkBlocks.length], x = b.cx + rr(-20, 20), z = (MC.rand() < 0.5 ? b.z0 + 6 : b.z1 - 6);
+    if (W.hits(x, z, 1.4)) continue;
+    if (i % 3 === 2) { add("civ", x, z, { yaw: rr(0, 6.28) }).phone = true; continue; }
+    const a = add("civ", x - 0.55, z, { yaw: Math.PI / 2 }), c = add("civ", x + 0.55, z, { yaw: -Math.PI / 2 });
+    a.chat = c.chat = true; c.phase += 2;
+  }
+  // Sunbathers on towels under umbrellas, and drink sellers by the beach kiosks.
+  W.beachSpots = [];
+  for (let i = 0; i < Math.round(Q.npcs / 6); i++) {
+    const x = rr(-225, 225), z = rr(178, 193);
+    if (W.hits(x, z, 2) || W.beachSpots.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < 5) || W.ramps.some(r => Math.abs(r.x - x) < 9 && Math.abs(r.z - z) < 6)) continue;
+    const yaw = rr(-0.4, 0.4) + Math.PI;   // head towards the sea
+    W.beachSpots.push([x, z, yaw]);
+    add("civ", x, z, { yaw, state: "lie", look: { shirt: pick([0xe03131, 0x1971c2, 0xf08c00, 0x2f9e44, 0xae3ec9]), pants: pick([0x1971c2, 0x212529, 0xe8590c]) } });
+  }
+  {
+    // Towels and umbrellas (instanced: 3 draw calls for the whole beach).
+    const S = W.beachSpots, n = S.length, cols = [0xe03131, 0x1971c2, 0xfab005, 0x2f9e44, 0xf783ac, 0xffffff].map(c => new THREE.Color(c));
+    const towel = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.02, 1.9), MC.mat(0xffffff, 0.9), n);
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 6).translate(0, 1.15, 0), MC.mat(0xdee2e6, 0.4, 0.5), n);
+    const top = new THREE.InstancedMesh(new THREE.ConeGeometry(1.4, 0.5, 10, 1, true).translate(0, 2.3, 0), new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), n);
+    S.forEach(([x, z, yaw], i) => {
+      const g = W.ground(x, z), bx = x - Math.sin(yaw) * 0.85, bz = z - Math.cos(yaw) * 0.85;
+      towel.setMatrixAt(i, MC.mtx(bx, g + 0.01, bz, yaw)); towel.setColorAt(i, cols[i % cols.length]);
+      const ux = bx + Math.cos(yaw) * 1.1, uz = bz - Math.sin(yaw) * 1.1, ug = W.ground(ux, uz);
+      pole.setMatrixAt(i, MC.mtx(ux, ug, uz, 0, 1, 1, 1, 0.08)); top.setMatrixAt(i, MC.mtx(ux, ug, uz, 0, 1, 1, 1, 0.08)); top.setColorAt(i, cols[(i + 2) % cols.length]);
+      W.addCircle(ux, uz, 0.12, 2.5, "umbrella");
+    });
+    towel.receiveShadow = true; top.castShadow = true; pole.castShadow = true;
+    scene.add(towel); scene.add(pole); scene.add(top);
+  }
+  W.blocks.filter(b => b.type === "beachfront").forEach((b, i) => { if (i % 2 === 0) add("civ", b.cx - 14, b.cz + 5.2, { yaw: 0, name: pick(["Ice cream Rafi", "Juice Nora", "Snack Sid"]) }).vendor = true; });
   // Airport traveller.
   add("civ", -95, -156, { yaw: 0, name: "Traveller Jo", look: { shirt: 0xe8590c } });
 
@@ -64,6 +104,12 @@
   MC.peopleHit = function (x, z, r, self) {
     for (const n of npcs) {
       if (n === self || n.state === "ko" || n.state === "sit" || n.state === "swim") continue;
+      if (n.state === "lie") {
+        // Lying people only block vehicles (you can step past them on foot); check along the body.
+        if (!self || !self.def) continue;
+        for (const o of [0.4, 1.2]) { const bx = n.x - Math.sin(n.yaw) * o, bz = n.z - Math.cos(n.yaw) * o; if ((bx - x) ** 2 + (bz - z) ** 2 < (r + 0.35) ** 2) return true; }
+        continue;
+      }
       if (Math.abs(n.x - x) > 2 || Math.abs(n.z - z) > 2) continue;
       if ((n.x - x) ** 2 + (n.z - z) ** 2 < (r + 0.3) ** 2) return true;
     }
@@ -164,6 +210,9 @@
       ]);
     }
     if (n.flee > 0 || n.hostile) return setTalk("Get away from me!", [bye]);
+    if (n.vendor) return setTalk(pick(["Ice cream! Cold drinks! Best on the beach!", "Hot day, eh? Grab a juice!"]), [["What's good?", () => setTalk("Mango ice cream, no question. The surfers swear by it.", [["Ask something else", () => showMain(n)], bye])], ["Where is...?", () => whereMenu(n)], bye]);
+    if (n.state === "lie") return setTalk(pick(["Mmm, perfect sun today.", "Shh, I'm trying to nap.", "Watch out for the volleyball!"]), [["Where is...?", () => whereMenu(n)], ["Any tips?", () => setTalk(pick(TIPS), [bye])], bye]);
+    if (n.jogger) return setTalk(pick(["Can't stop, I'm on lap three!", "Morning run! You should try it."]), [["Where is...?", () => whereMenu(n)], bye]);
     setTalk(pick(["Hi there!", "Hello! Lovely day.", "Hey. Can I help you?", "Oh, hi!"]), [
       ["Where is...?", () => whereMenu(n)],
       ["How's your day?", () => setTalk(pick(CHAT), [["Ask something else", () => showMain(n)], bye])],
@@ -437,7 +486,7 @@
     }
     n.dodgeSaid = false;
     if (n.state === "talk") { n.move = damp(n.move, 0, 8, dt); n.yaw += wrapAngle(Math.atan2(player.x - n.x, player.z - n.z) - n.yaw) * Math.min(1, dt * 6); return; }
-    if (n.state === "sit") { n.move = 0; return; }
+    if (n.state === "sit" || n.state === "lie") { n.move = 0; return; }
     if (n.state === "swim") {
       const s = n.swim;
       if (s.pond) { s.a += dt * 0.12; moveNpcFree(n, W.POND.x + Math.cos(s.a) * 5.5, W.POND.z + Math.sin(s.a) * 5.5, dt, 0.8); }
@@ -473,6 +522,9 @@
     else if (n.wind) { mode = n.wind.kind; act = n.wind.t / (n.wind.kind === "kick" ? 0.8 : 0.6); s = n.wind.side; }
     else if (n.block > 0) mode = "block";
     else if (n.state === "talk") mode = "talk";
+    else if (n.state === "lie") mode = "lie";
+    else if (n.phone && n.move < 0.2) mode = "phone";
+    else if (n.chat && n.move < 0.2 && Math.sin(n.t * 0.7 + n.phase) > 0) mode = "talk";
     const y = n.state === "swim" ? (n.swim.pond ? W.POND.y : W.SEA_Y) - 0.66 : n.state === "sit" ? W.ground(n.x, n.z) : n.y;
     m.position.set(n.x, y, n.z); m.rotation.y = n.yaw;
     P.pose(m, { mode, act, side: s, phase: n.phase, move: Math.min(1, n.move), run: n.move > 1.1, guard: (n.hostile || n.chase) && mode === "stand" });
@@ -483,7 +535,10 @@
 
   // ---------- Per-frame ----------
   let arrestT = 0, frame = 0;
-  const shadowNear = 28, visFar = Math.min(130, Q.draw * 0.45);
+  const order = [], crowd = P.crowd(400), crowdM = new THREE.Matrix4(), cpos = new THREE.Vector3(), cq = new THREE.Quaternion(), cup = new THREE.Vector3(0, 1, 0), csc = new THREE.Vector3(), ccol = new THREE.Color();
+  crowd.body.receiveShadow = crowd.head.receiveShadow = true;
+  scene.add(crowd.body); scene.add(crowd.head);
+  const shadowNear = 28, visFar = Math.min(170, Q.draw * 0.5);
   MC.systems.push({
     update(dt, t) {
       frame++;
@@ -514,20 +569,43 @@
       // Update everyone. Far people update less often (cheaper).
       for (const n of npcs) {
         const d = Math.hypot(n.x - player.x, n.z - player.z);
-        n.acc = (n.acc || 0) + dt;
+        n.dist = d; n.acc = (n.acc || 0) + dt;
         const every = d < 60 || n.hostile || n.chase ? 1 : d < 140 ? 3 : 8;
         if (frame % every !== 0) continue;
-        const sdt = Math.min(n.acc, 0.25); n.acc = 0;
+        const sdt = Math.min(n.acc, 0.25); n.acc = 0; n.lastDt = sdt;
         updateNpc(n, sdt, t);
-        const vis = d < visFar;
-        n.model.visible = vis;
-        if (vis) {
-          placeNpc(n, sdt, d);
-          const cast = d < shadowNear;
-          if (n.cast !== cast) { n.cast = cast; for (const m of n.model.userData.parts) m.castShadow = cast; }
-        }
         if (n.hostile) MC.mapMarkers.push({ x: n.x, z: n.z, color: "#fa5252", r: 3 });
         else if (n.chase) MC.mapMarkers.push({ x: n.x, z: n.z, color: "#4dabf7", r: 3 });
+      }
+      // Detail levels: the nearest people get the full model, the rest of the visible crowd is instanced.
+      order.length = 0; for (const n of npcs) if (n.dist < visFar) order.push(n);
+      order.sort((a, b) => a.dist - b.dist);
+      let full = 0, ci = 0;
+      const upright = n => n.state === "walk" || n.state === "pause" || n.state === "idle" || n.state === "talk";
+      for (const n of npcs) n.lod = 0;
+      for (const n of order) {
+        const fighter = n.hostile || n.chase || n.state === "ko" || n.bubble;
+        if (fighter || (n.dist < Q.near && full < Q.maxFull) || (!upright(n) && n.dist < Q.near * 1.8 && full < Q.maxFull + 8)) { n.lod = 2; full++; }
+        else if (upright(n) && ci < crowd.body.instanceMatrix.count) {
+          n.lod = 1;
+          const bob = n.move > 0.1 ? Math.abs(Math.sin(n.phase)) * 0.04 : 0;
+          n.phase += dt * 6 * Math.min(1, n.move);
+          crowdM.compose(cpos.set(n.x, n.y + bob, n.z), cq.setFromAxisAngle(cup, n.yaw), csc.setScalar(n.model.userData.scale));
+          crowd.body.setMatrixAt(ci, crowdM); crowd.head.setMatrixAt(ci, crowdM);
+          crowd.body.setColorAt(ci, ccol.setHex(n.model.userData.top)); crowd.head.setColorAt(ci, ccol.setHex(n.model.userData.skin));
+          ci++;
+        }
+      }
+      crowd.body.count = crowd.head.count = ci;
+      for (const m of [crowd.body, crowd.head]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      for (const n of npcs) {
+        const vis = n.lod === 2;
+        if (n.model.visible !== vis) n.model.visible = vis;
+        if (vis) {
+          placeNpc(n, n.lastDt || dt, n.dist);
+          const cast = n.dist < shadowNear;
+          if (n.cast !== cast) { n.cast = cast; for (const m of n.model.userData.parts) m.castShadow = cast; }
+        }
       }
       // Officers called in for the chase go home when they're done.
       for (let i = npcs.length - 1; i >= 0; i--) { const n = npcs[i]; if (n.remove || (n.extra && !n.chase && Math.hypot(n.x - player.x, n.z - player.z) > 60)) { scene.remove(n.model); if (n.bubble) scene.remove(n.bubble); if (n.stars) scene.remove(n.stars); npcs.splice(i, 1); } }

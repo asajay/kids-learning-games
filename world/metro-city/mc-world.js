@@ -138,6 +138,7 @@
     const facMat = k => fac[k] || (fac[k] = MC.texMat(T[k], k.startsWith("glass") || k === "terminal" ? 0.18 : 0.75, k.startsWith("glass") || k === "terminal" ? 0.55 : 0));
     const mtx = MC.mtx;
     const beacons = W.beacons = [], signs = [];
+    W.footprints = []; W.tallest = null;
 
     // Ground: one big grass field (city + farmland beyond the wall).
     {
@@ -185,6 +186,7 @@
     // ----- Generic building: walls, roof, rooftop clutter, collider. -----
     function building(x, z, w, d, h, kind, opts = {}) {
       const y0 = opts.y0 ?? PLAZA, mat = facMat(kind), tile = opts.tile || 8;
+      if (y0 <= PLAZA + 0.01 && !opts.noCollide) W.footprints.push({ x, z, w, d, y0 });
       for (const [ww, px, pz, ry] of [[w, x, z + d / 2, 0], [w, x, z - d / 2, Math.PI], [d, x + w / 2, z, Math.PI / 2], [d, x - w / 2, z, -Math.PI / 2]])
         B.add("fac-" + kind, mat, MC.wallGeo(ww, h, tile, tile), mtx(px, y0 + h / 2, pz, ry));
       B.add("roof", M.roof, MC.floorGeo(w, d, 6), mtx(x, y0 + h, z));
@@ -216,6 +218,7 @@
         building(x, z, ww, dd, th, kind, { y0: y, noCollide: t > 0, noClutter: t < tiers - 1 });
         y += th; ww *= 0.78; dd *= 0.78;
       }
+      if (!W.tallest || h > W.tallest.h) W.tallest = { x, z, y, w: ww / 0.78, d: dd / 0.78, h };
       if (h > 70) {
         B.add("antenna", MC.mat(0x9aa0a6, 0.4, 0.8), new THREE.CylinderGeometry(0.25, 0.5, h * 0.18, 6), mtx(x, y + h * 0.09, z));
         beacons.push(new THREE.Vector3(x, y + h * 0.18 + 0.5, z));
@@ -536,6 +539,9 @@
         B.add("mountain", far, cone, MC.mtx(Math.cos(a) * r * 1.2, s * 0.35, Math.sin(a) * r, rr(0, 3), s * 1.4, s * 0.7, s));
       }
     }
+
+    // Extra street detail (mc-details.js): traffic lights, furniture, markings, clouds, grass...
+    if (W.addDetails) W.addDetails(B, scene, M, { building, sign, benchAt, trees });
 
     // ----- Trees (instanced), palms, lamps, benches -----
     // Street trees can't stand in a building: drop any that would.

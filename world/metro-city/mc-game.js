@@ -496,6 +496,9 @@
     seaMat.normalMap.offset.set(t * 0.004, t * 0.009); pondTex.offset.set(t * 0.01, -t * 0.006);
     foamMat.opacity = 0.25 + Math.sin(t * 0.9) * 0.18; foam.position.z = W.SHORE + 0.2 + Math.sin(t * 0.9) * 0.5;
     const on = (t % 1.6) < 0.25; for (const b of beacons) b.visible = on;
+    if (W.updateLights) W.updateLights(t);
+    if (W.fountainSpray) { W.fountainSpray.scale.set(1 + Math.sin(t * 6) * 0.05, 1 + Math.sin(t * 4) * 0.08, 1 + Math.cos(t * 6) * 0.05); }
+    if (W.clouds) W.clouds.position.x = Math.sin(t * 0.004) * 350;
     // Sun and shadow box follow the player (snapped to whole texels so shadows don't shimmer).
     const fx = player.vehicle ? player.vehicle.x : player.x, fz = player.vehicle ? player.vehicle.z : player.z;
     const snap = Q.shadows ? (2 * sun.shadow.camera.right) / Q.shadows : 1;
