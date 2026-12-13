@@ -76,9 +76,12 @@ function renderSettings() {
       box.appendChild(b);
     });
   };
-  make("age-pick", window.BrainSettings.AGES, s.age, id => window.BrainSettings.set(id, null));
+  make("age-pick", window.BrainSettings.AGES, s.group, id => window.BrainSettings.set(id, null));
   make("level-pick", window.BrainSettings.LEVELS, s.level, id => window.BrainSettings.set(null, id));
   document.getElementById("settings-msg").textContent = `Games are set for ${s.ageLabel}, ${s.levelLabel} level.`;
+  // Metro City is only for the 16 to 18+ group.
+  const metro = document.getElementById("metro-card");
+  if (metro) metro.hidden = !s.older;
 }
 
 renderSettings();

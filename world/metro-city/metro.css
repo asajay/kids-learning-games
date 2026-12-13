@@ -1,0 +1,61 @@
+/* Metro City: dark city look for the HUD and menus. */
+.metro-body { margin: 0; overflow: hidden; height: 100vh; height: 100dvh; background: #0b1320; color: #f1f3f5; touch-action: none; user-select: none; -webkit-user-select: none; }
+#view { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
+.underwater { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(20,90,110,.35), rgba(5,40,60,.75)); opacity: 0; transition: opacity .2s; z-index: 2; }
+.underwater.show { opacity: 1; }
+
+.mc-hud { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: linear-gradient(rgba(5,10,20,.75), rgba(5,10,20,0)); pointer-events: none; }
+.mc-hud > * { pointer-events: auto; }
+.mc-back { color: #fff; text-decoration: none; font-weight: bold; background: rgba(0,0,0,.45); padding: 7px 14px; border-radius: 999px; }
+.mc-stats { display: flex; align-items: center; gap: 12px; }
+.mc-hp { display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.45); padding: 6px 12px; border-radius: 999px; }
+.mc-bar { width: 140px; height: 10px; border-radius: 6px; background: rgba(255,255,255,.2); overflow: hidden; }
+#hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #fa5252, #40c057); transition: width .2s; }
+.mc-wanted { font-size: 1.2rem; letter-spacing: 2px; text-shadow: 0 2px 4px #000; }
+.mc-speed { background: rgba(0,0,0,.45); padding: 6px 12px; border-radius: 999px; font-weight: bold; font-variant-numeric: tabular-nums; }
+.mc-tools { display: flex; gap: 8px; align-items: center; }
+.mc-icon, .mc-tools .voice-toggle { background: rgba(0,0,0,.45); color: #fff; border: 0; border-radius: 999px; padding: 7px 12px; font-size: 1rem; cursor: pointer; }
+
+.mc-map { position: fixed; right: 14px; top: 60px; z-index: 4; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); box-shadow: 0 4px 14px rgba(0,0,0,.5); background: #5c8f3c; cursor: pointer; }
+.mc-map.big { border-radius: 14px; left: 50%; top: 50%; right: auto; transform: translate(-50%, -50%); z-index: 8; }
+
+.mc-prompt, .mc-toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 6; padding: 9px 18px; border-radius: 14px; font-weight: bold; opacity: 0; transition: opacity .2s; pointer-events: none; text-align: center; max-width: min(92vw, 560px); }
+.mc-prompt { bottom: 26px; background: rgba(255,212,59,.95); color: #1b1b1b; }
+.mc-toast { top: 64px; background: rgba(10,15,30,.85); color: #fff; border: 1px solid rgba(255,255,255,.2); }
+.mc-prompt.show, .mc-toast.show { opacity: 1; }
+.mc-popup { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(.8); z-index: 6; font-size: 2.2rem; font-weight: 900; color: #ffd43b; text-shadow: 0 3px 0 #c92a2a, 0 6px 14px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+.mc-popup.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.mc-talk { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 7; width: min(92vw, 520px); background: rgba(12,18,34,.94); border: 1px solid rgba(255,255,255,.2); border-radius: 16px; padding: 14px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.mc-talk h3 { margin: 0 0 6px; color: #ffd43b; }
+.mc-talk p { margin: 0 0 10px; line-height: 1.4; }
+.mc-talk-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.mc-talk-opts button { background: #364fc7; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: bold; cursor: pointer; }
+.mc-talk-opts button:hover { background: #4263eb; }
+
+.mc-stick { position: fixed; left: 24px; bottom: 24px; z-index: 6; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.15); border: 3px solid rgba(255,255,255,.4); display: none; touch-action: none; }
+.mc-stick .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255,255,255,.85); }
+.mc-btns { position: fixed; right: 18px; bottom: 22px; z-index: 6; display: none; grid-template-columns: repeat(3, 62px); gap: 10px; }
+.mc-btns button { width: 62px; height: 62px; border-radius: 50%; border: 0; font-size: 1.7rem; background: rgba(255,255,255,.22); color: #fff; box-shadow: 0 4px 10px rgba(0,0,0,.35); touch-action: none; }
+.mc-btns button.on, .mc-btns button.ready { background: #fab005; }
+.touch .mc-stick { display: block; }
+.touch .mc-btns { display: grid; }
+.touch .mc-prompt { bottom: 170px; }
+
+.mc-menu { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 30% 20%, rgba(54,79,199,.55), rgba(5,10,20,.92)); overflow-y: auto; padding: 20px; }
+.mc-menu[hidden] { display: none; }
+.mc-card { width: min(94vw, 560px); background: rgba(14,20,38,.95); border: 1px solid rgba(255,255,255,.15); border-radius: 20px; padding: 24px 26px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.mc-logo { font-size: 3rem; }
+.mc-card h1 { margin: 4px 0; font-size: 2.3rem; color: #ffd43b; letter-spacing: 1px; }
+.mc-tag { color: #ced4da; margin: 0 0 8px; }
+.mc-msg { color: #ffa94d; min-height: 1.2em; margin: 4px 0 10px; }
+.mc-play { display: inline-block; background: linear-gradient(135deg, #f08c00, #e8590c); color: #fff; border: 0; border-radius: 999px; padding: 12px 40px; font-size: 1.3rem; font-weight: bold; cursor: pointer; text-decoration: none; margin-bottom: 14px; }
+.mc-play:disabled { opacity: .5; }
+.mc-sec { text-align: left; background: rgba(255,255,255,.05); border-radius: 12px; padding: 8px 14px; margin: 8px 0; }
+.mc-sec summary { cursor: pointer; font-weight: bold; }
+.mc-keys { margin: 8px 0 4px; padding-left: 18px; line-height: 1.5; color: #dee2e6; font-size: .95rem; }
+.mc-small { color: #adb5bd; font-size: .9rem; margin: 8px 0 6px; }
+.mc-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.mc-sens { display: flex; align-items: center; gap: 10px; }
+.mc-home { display: block; margin-top: 12px; color: #91a7ff; }
+@media (max-width: 600px) { .mc-bar { width: 80px; } .mc-back { padding: 6px 10px; } }

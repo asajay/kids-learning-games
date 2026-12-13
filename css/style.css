@@ -166,3 +166,7 @@ footer { text-align: center; padding: 24px; opacity: .7; font-size: .9rem; }
 .world-body h3 { font-size: 1.5rem; }
 .world-body p { color: var(--muted); }
 .world-body .play { align-self: flex-start; }
+.world-card + .world-card { margin-top: 18px; }
+.world-card.metro .world-art { background: linear-gradient(160deg, #1c2541 0%, #3a506b 55%, #f08c00 100%); }
+.world-card[hidden] { display: none; }
+.age-tag { font-size: .8rem; vertical-align: middle; background: #212529; color: #fff; padding: 2px 8px; border-radius: 999px; }
