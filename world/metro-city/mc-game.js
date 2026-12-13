@@ -254,8 +254,15 @@
     input.fwd = (k("w") ? 1 : 0) - (k("s") ? 1 : 0) - stickV.y;
     input.turn = (k("a") ? 1 : 0) - (k("d") ? 1 : 0) - stickV.x;
     input.fwd = clamp(input.fwd, -1, 1); input.turn = clamp(input.turn, -1, 1);
-    input.lookX = (k("arrowleft") ? 1 : 0) - (k("arrowright") ? 1 : 0);
-    input.lookY = (k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0);
+    if (player.vehicle) {
+      // On a vehicle the arrow keys drive: up forward, down back, left and right steer. (W/S/A/D still work too.)
+      input.fwd = clamp(input.fwd + (k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0), -1, 1);
+      input.turn = clamp(input.turn + (k("arrowleft") ? 1 : 0) - (k("arrowright") ? 1 : 0), -1, 1);
+      input.lookX = 0; input.lookY = 0;
+    } else {
+      input.lookX = (k("arrowleft") ? 1 : 0) - (k("arrowright") ? 1 : 0);
+      input.lookY = (k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0);
+    }
     input.run = k("shift") || runToggle || Math.hypot(stickV.x, stickV.y) > 0.92;
     input.block = k("b");
   }
