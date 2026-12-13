@@ -189,15 +189,68 @@
       strut(body, V(xt0 + 0.05, y1 + 0.08, sd * (zt - 0.05)), V(xt1 - 0.05, y1 + 0.08, sd * (zt - 0.05)), 0.02, trimM, T.chrome);   // roof rails
       for (const x of [xt0 + 0.1, xt1 - 0.1]) put(body, new THREE.BoxGeometry(0.05, 0.08, 0.04), trimM, x, y1 + 0.05, sd * (zt - 0.05), T.plastic);
     }
-    // Interior seen through the glass: seats, dashboard and steering wheel (right-hand drive, we drive on the left).
-    for (const sd of [-1, 1]) {
-      put(body, new THREE.BoxGeometry(0.45, 0.12, 0.5), trimM, cx + 0.2, h1 - 0.12, sd * 0.4, T.seat);
-      put(body, new THREE.BoxGeometry(0.1, 0.55, 0.48), trimM, cx - 0.05, h1 + 0.12, sd * 0.4, T.seat, 0, 0, 0.15);
-      put(body, new THREE.BoxGeometry(0.1, 0.12, 0.26), trimM, cx - 0.09, h1 + 0.46, sd * 0.4, T.seat, 0, 0, 0.15);   // head rest
+    // Interior seen through the glass (right-hand drive, we drive on the left). Everything here joins the
+    // car's single vertex-coloured trim mesh, so a richer cabin costs no extra draw calls.
+    {
+      const seatC = sports ? 0x7a1f1f : suv ? 0x8a6a4a : T.seat, seatC2 = sports ? 0x1a1a1a : suv ? 0x5e4630 : 0x1f2023, stitch = sports ? 0xd9d9d9 : 0x55575c;
+      const box = (w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) => put(body, new THREE.BoxGeometry(w, h, d), trimM, x, y, z, c, rx, ry, rz);
+      const sx = cx + 0.2, sy = h1 - 0.12, recline = 0.18;
+      // Front seats: cushion with side bolsters, backrest with bolsters and a centre stitch stripe, headrest on posts.
+      for (const sd of [-1, 1]) {
+        const z = sd * 0.4;
+        box(0.46, 0.1, 0.46, sx, sy, z, seatC);
+        for (const b of [-1, 1]) box(0.44, 0.07, 0.07, sx, sy + 0.06, z + b * 0.21, seatC2);
+        const bx = cx - 0.06, by = h1 + 0.14;
+        box(0.09, 0.56, 0.46, bx, by, z, seatC, 0, 0, recline);
+        box(0.095, 0.5, 0.08, bx + 0.003, by, z, stitch, 0, 0, recline);                       // stripe down the middle
+        for (const b of [-1, 1]) box(0.12, 0.5, 0.07, bx + 0.03, by, z + b * 0.21, seatC2, 0, 0, recline);
+        for (const b of [-1, 1]) box(0.015, 0.08, 0.015, bx - 0.07, h1 + 0.46, z + b * 0.07, 0xb0b4b8, 0, 0, recline);
+        box(0.09, 0.13, 0.26, bx - 0.09, h1 + 0.54, z, seatC2, 0, 0, recline);                  // head rest
+      }
+      // Centre console between the seats with a gear lever and cup holders.
+      box(0.62, 0.16, 0.2, sx + 0.12, sy + 0.02, 0, 0x16171a);
+      box(0.03, 0.12, 0.03, sx + 0.3, sy + 0.16, 0, 0x2a2b2e); box(0.06, 0.05, 0.06, sx + 0.3, sy + 0.24, 0, 0x0e0e10);
+      for (const o of [-0.05, 0.05]) box(0.06, 0.012, 0.06, sx - 0.05, sy + 0.105, o, 0x050506);
+      // Rear bench with three head rests (not in the two-seater sports car).
+      if (!sports) {
+        box(0.5, 0.12, Wd - 0.38, cx - 0.62, h1 - 0.14, 0, seatC);
+        box(0.12, 0.5, Wd - 0.4, cx - 0.86, h1 + 0.12, 0, seatC, 0, 0, recline);
+        for (const z of [-0.45, 0, 0.45]) box(0.09, 0.12, 0.24, cx - 0.92, h1 + 0.46, z, seatC2, 0, 0, recline);
+      }
+      // Dashboard: soft top, darker lower part, instrument hood with two gauges, centre screen and air vents.
+      const dx = xb1 - 0.22;
+      box(0.36, 0.08, Wd - 0.28, dx, h1 + 0.12, 0, 0x2b2c30);
+      box(0.3, 0.24, Wd - 0.3, dx + 0.02, h1 - 0.03, 0, T.dash);
+      box(0.12, 0.11, 0.4, dx - 0.14, h1 + 0.19, 0.4, 0x141517, 0, 0, -0.35);                // hood over the gauges
+      for (const o of [-0.08, 0.08]) {
+        put(body, new THREE.CylinderGeometry(0.055, 0.055, 0.01, 14).rotateZ(Math.PI / 2 - 0.35), trimM, dx - 0.19, h1 + 0.16, 0.4 + o, 0xe8ecef);   // gauge faces
+        put(body, new THREE.TorusGeometry(0.058, 0.007, 4, 14).rotateY(Math.PI / 2).rotateZ(-0.35), trimM, dx - 0.195, h1 + 0.16, 0.4 + o, 0xc0c4c8);
+        box(0.004, 0.045, 0.006, dx - 0.198, h1 + 0.165, 0.4 + o, 0xe03131, 0, 0, -0.35 + (o > 0 ? 0.9 : -0.6));   // needles
+      }
+      box(0.02, 0.16, 0.26, dx - 0.17, h1 + 0.13, 0, 0x6fb6ff, 0, 0, -0.25);                 // centre touch screen
+      box(0.025, 0.17, 0.28, dx - 0.16, h1 + 0.13, 0, 0x0b0c0e, 0, 0, -0.25);
+      for (const z of [-0.62, -0.12, 0.12, 0.62]) for (let k = 0; k < 3; k++) box(0.012, 0.012, 0.11, dx - 0.16, h1 + 0.03 + k * 0.025, z, 0x3a3c40);
+      // Steering wheel: rim, three spokes and a hub, tilted towards the driver.
+      const wx = xb1 - 0.46, wy = h1 + 0.2, tilt = 0.45;
+      const wheelG = new THREE.Group(); wheelG.position.set(wx, wy, 0.4); wheelG.rotation.set(0, Math.PI / 2, tilt); body.add(wheelG);
+      put(wheelG, new THREE.TorusGeometry(0.17, 0.024, 6, 20), trimM, 0, 0, 0, 0x121315);
+      put(wheelG, new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12).rotateX(Math.PI / 2), trimM, 0, 0, 0, 0x1c1d20);
+      for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) put(wheelG, new THREE.BoxGeometry(0.15, 0.025, 0.02), trimM, Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0, 0x2a2b2e, 0, 0, a);
+      put(wheelG, new THREE.CylinderGeometry(0.02, 0.02, 0.2, 6).rotateX(Math.PI / 2), trimM, 0, 0, -0.1, 0x1c1d20);     // column
+      // Move the wheel's parts straight into the body so they join the single trim mesh too.
+      wheelG.updateMatrix();
+      for (const m of [...wheelG.children]) { m.updateMatrix(); m.matrix.premultiply(wheelG.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); body.add(m); }
+      body.remove(wheelG);
+      // Door cards with armrests and handles, carpet, pedals and a rear-view mirror.
+      for (const sd of [-1, 1]) {
+        box(cl * 0.85, 0.32, 0.03, cx, h1 - 0.05, sd * (zb - 0.03), seatC2);
+        box(cl * 0.5, 0.04, 0.08, cx + 0.05, h1 + 0.05, sd * (zb - 0.07), seatC);
+        box(0.08, 0.025, 0.02, cx + 0.32, h1 + 0.13, sd * (zb - 0.05), 0xb0b4b8);
+      }
+      box(cl * 0.95, 0.02, Wd - 0.3, cx, h0 + 0.1, 0, 0x1a1b1d);
+      for (const o of [0.32, 0.44, 0.52]) box(0.02, 0.07, 0.05, xb1 - 0.32, h0 + 0.16, o, 0x8a8f96, 0, 0, 0.4);
+      box(0.03, 0.05, 0.16, xt1 - 0.06, y1 - 0.08, 0, 0x101113); box(0.01, 0.04, 0.14, xt1 - 0.08, y1 - 0.08, 0, 0xa9b4bf);
     }
-    if (!sports) put(body, new THREE.BoxGeometry(0.5, 0.45, Wd - 0.4), trimM, cx - 0.65, h1 + 0.05, 0, T.seat);
-    put(body, new THREE.BoxGeometry(0.35, 0.22, Wd - 0.3), trimM, xb1 - 0.2, h1 + 0.02, 0, T.dash);
-    put(body, new THREE.TorusGeometry(0.17, 0.022, 6, 18), trimM, xb1 - 0.42, h1 + 0.2, 0.4, T.dash, 0, Math.PI / 2 - 0.0, 0).rotation.set(0, Math.PI / 2, 0.45);
     if (kind === "taxi") {
       put(body, new THREE.BoxGeometry(0.5, 0.16, 0.25), MC.mat(0xffffff, 0.4, 0, { emissive: 0x666655 }), (xt0 + xt1) / 2, y1 + 0.12, 0);
       for (const sd of [-1, 1]) for (let k = 0; k < 8; k++) put(body, new THREE.BoxGeometry(0.1, 0.05, 0.01), trimM, xr + R + 0.2 + k * 0.2, (h0 + h1) / 2 + 0.06 + (k % 2) * 0.05, sd * (Wd / 2 - 0.005), 0x111111);   // checker strip
@@ -228,7 +281,7 @@
     MC.joinChildren(body);
     // Models are built facing +x; turn the body so +z is forward like everything else.
     body.rotation.y = -Math.PI / 2;
-    g.userData = { body, wheels, wr, lights, shadow: sh, tail, ind, paint };
+    g.userData = { body, wheels, wr, lights, shadow: sh, tail, ind, paint, door: { h0, h1, xf: xf - R - 0.04, xb: -L * 0.06, z: Wd / 2 - 0.01, cab: suv ? 0.5 : sports ? 0.36 : 0.44, seatX: cx + 0.06, roof: y1 } };
     return g;
   }
   function makeBike(kind, color) {
@@ -465,6 +518,7 @@
     if (player.mode === "sit" || player.mode === "swim") return;
     if (v.traffic) return;
     player.vehicle = v; v.parked = false; v.speed = 0; player.headYaw = 0; player.headPitch = 0;
+    if (!(v.doorT > 0)) swingDoor(v);
     MC.toast(`${v.def.name}: ↑ drive · ↓ brake/reverse · ← → steer · Space handbrake · H horn · E get off`, 4200);
     $("speedo").hidden = false;
     MC.sfx("click");
@@ -477,7 +531,7 @@
     for (const [ox, oz] of [[c * side, -s * side], [-c * side, s * side], [-s * (v.def.len / 2 + 0.7), -c * (v.def.len / 2 + 0.7)], [s * (v.def.len / 2 + 0.7), c * (v.def.len / 2 + 0.7)]]) {
       const x = v.x + ox, z = v.z + oz, g = W.ground(x, z), w = W.water(x, z);
       if (!W.hits(x, z, 0.36) && !MC.dynamicHit(x, z, 0.36, player) && Math.abs(g - v.y) < 0.6 && !(w !== null && w - g > 1)) {
-        player.vehicle = null; v.speed = 0;
+        player.vehicle = null; v.speed = 0; swingDoor(v);
         Object.assign(player, { x, z, y: g, yaw: v.yaw, vy: 0, onGround: true, mode: "walk" });
         $("speedo").hidden = true; MC.sfx("click");
         return;
@@ -486,19 +540,82 @@
     MC.toast("No room to get off here.");
   }
   MC.interactables.push({
-    get label() { const v = this._v; return v ? (v.def.locked ? `${v.def.name} (locked)` : `E: Ride the ${v.def.name.toLowerCase()}`) : ""; },
+    get label() {
+      const v = this._v; if (!v) return "";
+      if (v.traffic) return Math.abs(v.speed) < 3 ? `E: Steal the ${v.def.name.toLowerCase()} ⭐` : `${v.def.name}: step in front to stop it, then steal it`;
+      return v.def.locked ? `${v.def.name} (locked)` : `E: Ride the ${v.def.name.toLowerCase()}`;
+    },
     dist(p) {
       this._v = null; if (p.vehicle || p.mode !== "walk") return Infinity;
       let best = Infinity;
       for (const v of vehicles) {
-        if (v.traffic) continue;
         let d = Infinity; for (const [cx, cz, r] of circlesOf(v)) d = Math.min(d, Math.hypot(cx - p.x, cz - p.z) - r);
-        if (d < 1.8 && d < best) { best = d; this._v = v; }
+        if (d < (v.traffic ? 2.2 : 1.8) && d < best) { best = d; this._v = v; }
       }
       return best;
     },
-    use() { if (this._v) enter(this._v); },
+    use() { const v = this._v; if (!v) return; if (v.traffic) { if (Math.abs(v.speed) < 3) steal(v); } else enter(v); },
   });
+
+  // ---------- Car door: swings open on the driver's side when you get in, get out or steal ----------
+  // The closed door is part of the body; an opening copy (painted panel + window) appears only while it moves.
+  function doorOf(v) {
+    const u = v.mesh.userData; if (!u.door) return null;
+    if (u.doorG) return u.doorG;
+    const d = u.door, len = d.xf - d.xb, g = new THREE.Group();
+    g.position.set(d.xf, 0, d.z);                      // hinge at the front edge, driver's (right, +z) side
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(len, d.h1 - d.h0 + 0.05, 0.07), u.paint); panel.position.set(-len / 2, (d.h0 + d.h1) / 2, 0.035); g.add(panel);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(len * 0.92, d.cab, 0.03), glassM); win.position.set(-len * 0.5, d.h1 + d.cab / 2 + 0.02, 0.0); g.add(win);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(len, 0.035, 0.05), dark); frame.position.set(-len / 2, d.h1 + d.cab + 0.03, 0); g.add(frame);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.03), chrome); handle.position.set(-len + 0.22, d.h1 - 0.12, 0.08); g.add(handle);
+    g.visible = false; u.body.add(g); u.doorG = g;
+    return g;
+  }
+  function swingDoor(v, secs = 1.0) { if (v.def.car && doorOf(v)) { v.doorT = secs; v.doorDur = secs; MC.sfx("click"); } }
+  function updateDoor(v, dt) {
+    if (!(v.doorT > 0)) return;
+    v.doorT -= dt;
+    const g = v.mesh.userData.doorG, k = 1 - Math.max(0, v.doorT) / v.doorDur;   // 0 -> 1 over the swing
+    const open = k < 0.3 ? k / 0.3 : k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35;      // open, hold, close
+    g.visible = v.doorT > 0; g.rotation.y = 1.15 * Math.sin(open * Math.PI / 2);
+    if (v.doorT <= 0) { g.visible = false; g.rotation.y = 0; MC.sfx("land"); }
+  }
+  MC.swingDoor = swingDoor;
+  // Where the driver's eyes are (for the inside camera): from the body's world matrix, so it leans with the car.
+  const eyeP = new THREE.Vector3();
+  MC.carEye = v => {
+    const u = v.mesh.userData, d = u.door, [sx] = driverSeat(v);
+    u.body.updateWorldMatrix(true, false);
+    return eyeP.set(sx - 0.02, (d ? d.h1 + Math.min(0.48, d.cab) : 1.4), 0.4).applyMatrix4(u.body.matrixWorld);
+  };
+
+  // ---------- Stealing a vehicle from the road (city edition, 16-18+) ----------
+  // The driver is pulled out, shouts and runs off, the vehicle becomes yours, and you get a wanted star.
+  function steal(v) {
+    if (player.mode === "sit" || player.mode === "swim") return;
+    const i = trafficCars.indexOf(v); if (i >= 0) trafficCars.splice(i, 1);
+    for (const [k, holder] of reserved) if (holder === v) reserved.delete(k);
+    v.traffic = false; v.speed = 0; v.stolen = true;
+    // Driver out: on the vehicle's left side (the pavement side), then they run away from you.
+    if (v.driver) {
+      v.mesh.userData.body.remove(v.driver);
+      const k = P.all.indexOf(v.driver); if (k >= 0) P.all.splice(k, 1);
+      v.driver = null;
+      const s = Math.sin(v.yaw), c = Math.cos(v.yaw), side = v.def.wid / 2 + 0.8;
+      let spot = null;
+      for (const sd of [-1, 1]) { const x = v.x - c * side * sd, z = v.z + s * side * sd; if (!W.hits(x, z, 0.4)) { spot = [x, z]; break; } }
+      if (spot && MC.spawnVictim) MC.spawnVictim(spot[0], spot[1], v.driverLook, v.yaw);
+    }
+    MC.sfx("hit");
+    swingDoor(v, 1.4);
+    enter(v);
+    MC.toast(`You stole a ${v.def.name.toLowerCase()}! ⭐ The police are after you.`, 3500);
+    if (MC.addWanted) MC.addWanted(1);
+    if (MC.track) MC.track("steal");
+    // Keep the roads busy: a new vehicle joins the traffic somewhere out of sight.
+    spawnTraffic(MC.Q.traffic, player);
+  }
+  MC.steal = steal;
 
   // ---------- Showroom, parked cars and police cars ----------
   for (const s of W.showSlots || []) s.v = spawn(s.kind, s.x, s.z, s.yaw, { slot: s, parked: true });
@@ -574,21 +691,53 @@
     car.turn = turning ? Math.sign(d1[0] * d2[1] - d1[1] * d2[0]) : 0;   // +1 right, -1 left (for the indicators)
   }
   const trafficCars = [];
-  function spawnTraffic(n) {
+  // Every traffic vehicle has a driver you can see: seated in cars, riding bikes and cycles.
+  // The driver is a child of the vehicle body, so it follows the vehicle with no extra work per frame.
+  // Driver's hip point in body space (+x front, +z right side): on the right-hand seat cushion.
+  const driverSeat = v => { const d = v.mesh.userData.door; return d ? [d.seatX, d.h1 - 0.57, 0.4] : [-0.2, 0.4, 0.4]; };
+  function addDriver(v) {
+    const look = { female: MC.rand() < 0.45 };
+    const m = P.make(look); m.userData.noUmb = true; m.userData.shadow.visible = false;
+    if (v.def.bike) { const [so, sh] = v.def.seat; m.position.set(so, sh - 0.12, 0); }
+    else m.position.set(...driverSeat(v));   // body +z = right side (we drive on the left)
+    m.rotation.y = Math.PI / 2;            // body +x is the front of the vehicle
+    P.pose(m, { mode: v.def.bike ? v.def.rider : "sit" });
+    if (!v.def.bike) {
+      const A = m.userData.arms; for (const a of A) { a.sh.rotation.x = -0.95; a.elbow.rotation.x = -0.55; }   // hands on the wheel
+      // Low roofs: lean the seat back a little and sit lower so the head always stays under the roof.
+      const d = v.mesh.userData.door;
+      if (d) {
+        m.userData.spine.rotation.x = -0.12;
+        m.updateMatrixWorld(true);
+        const headTop = new THREE.Vector3().setFromMatrixPosition(m.userData.head.matrixWorld).y - m.position.y + 0.16 * m.userData.scale;
+        m.position.y = Math.min(m.position.y, d.roof - 0.1 - headTop);
+      }
+    }
+    m.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    v.mesh.userData.body.add(m); v.driver = m; v.driverLook = look;
+  }
+  function spawnTraffic(n, awayFrom, onlyKind) {
     const used = new Set();
-    for (let k = 0; k < n * 4 && trafficCars.length < n; k++) {
+    for (let k = 0; k < n * 6 && trafficCars.length < n; k++) {
       const i = Math.floor(MC.rand() * XR.length), j = Math.floor(MC.rand() * ZR.length);
       const nb = MC.pick(neighbours(i, j)); const key = [i, j, ...nb].join(",");
       if (used.has(key)) continue; used.add(key);
-      const kind = MC.pick(["sedan", "sedan", "suv", "taxi", "sports", "sedan"]);
+      const kind = onlyKind || MC.pick(["sedan", "sedan", "suv", "taxi", "sports", "sedan", "motorbike", "cycle"]);
+      const probe = { from: [i, j], to: nb }; probe.next = planNext(probe); buildPath(probe);
+      const [px, pz] = probe.path[0];
+      // A new vehicle never appears on top of another one, or right next to you.
+      if (vehicles.some(o => Math.hypot(o.x - px, o.z - pz) < 9)) continue;
+      if (awayFrom && Math.hypot(px - awayFrom.x, pz - awayFrom.z) < 70) continue;
       const v = spawn(kind, 0, 0, 0, { traffic: true });
-      v.from = [i, j]; v.to = nb; v.next = planNext(v); buildPath(v);
+      Object.assign(v, probe);
       v.x = v.path[0][0]; v.z = v.path[0][1]; v.y = 0; v.yaw = Math.atan2(v.path[1][0] - v.x, v.path[1][1] - v.z);
-      v.cruise = rr(9, 13); v.wait = 0;
+      v.cruise = kind === "cycle" ? rr(4.5, 6) : kind === "motorbike" ? rr(10, 13) : rr(9, 13); v.wait = 0;
+      addDriver(v);
       trafficCars.push(v);
     }
   }
   spawnTraffic(MC.Q.traffic);
+  MC.addTraffic = kind => spawnTraffic(trafficCars.length + 1, null, kind);   // used by tests
   function aheadBlocked(car) {
     const s = Math.sin(car.yaw), c = Math.cos(car.yaw), look = 4.5 + Math.abs(car.speed) * 0.7;
     const check = (x, z, r) => { const dx = x - car.x, dz = z - car.z, fwd = dx * s + dz * c, side = Math.abs(dx * c - dz * s); return fwd > 1.5 && fwd < look + r && side < 1.3 + r; };
@@ -638,6 +787,7 @@
       }
       car.y = 0; car.steer = 0;
       placeMesh(car, dt);
+      if (car.driver && car.kind === "cycle" && !car.far) P.pose(car.driver, { mode: "pedal", phase: car.spin * 0.5 });
     }
     hornT -= dt;
   }
@@ -864,6 +1014,7 @@
     update(dt) {
       updatePlayerVehicle(dt);
       for (const v of vehicles) if (!v.traffic && v !== player.vehicle && (!v.onGround || Math.abs(v.speed) > 0.05)) { drive(v, dt, { fwd: 0, turn: 0, hand: true }); placeMesh(v, dt); }
+      for (const v of vehicles) if (v.doorT > 0) updateDoor(v, dt);
       if (player.vehicle) { placeMesh(player.vehicle, dt); if (player.vehicle.def.bike) placeRider(player.vehicle); }
       updateTraffic(dt);
       updatePlane(dt);
@@ -875,7 +1026,7 @@
         const d = Math.hypot(v.x - player.x, v.z - player.z);
         v.mesh.visible = d < MC.Q.draw * 0.55;
         const far = d > 55, u = v.mesh.userData;
-        if (v.far !== far) { v.far = far; for (const w of u.wheels) w.visible = !far; u.farWheels.visible = far; }
+        if (v.far !== far) { v.far = far; for (const w of u.wheels) w.visible = !far; u.farWheels.visible = far; if (v.driver) v.driver.visible = !far; }
         // Only nearby vehicles cast shadows (the shadow pass is a big part of the GPU's work).
         const cast = d < 45;
         if (v.cast !== cast) { v.cast = cast; v.mesh.traverse(o => { if (o.isMesh && o !== v.mesh.userData.shadow) o.castShadow = cast; }); }
@@ -885,5 +1036,5 @@
     },
   });
   // Test hooks.
-  Object.assign(window.MetroCity, { vehicles, enter, exit, drive, blocked, trafficCars, plane: () => ({ pos: planePos.clone(), u: planeU }) });
+  Object.assign(window.MetroCity, { vehicles, enter, exit, steal, drive, blocked, trafficCars, plane: () => ({ pos: planePos.clone(), u: planeU }) });
 })();
