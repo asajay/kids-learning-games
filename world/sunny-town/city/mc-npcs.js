@@ -104,6 +104,7 @@
   MC.peopleHit = function (x, z, r, self) {
     for (const n of npcs) {
       if (n === self || n.state === "ko" || n.state === "sit" || n.state === "swim") continue;
+      if (n.ghostT > 0 && self && self.type) continue;   // someone squeezing past: other walkers don't bump into them
       if (n.state === "lie") {
         // Lying people only block vehicles (you can step past them on foot); check along the body.
         if (!self || !self.def) continue;
@@ -396,34 +397,109 @@
 
   // ---------- People AI ----------
   const tmp = { x: 0, z: 0, y: 0 };
+  // Steering: look ahead before walking. If a post, bin, bench, tree, wall or another person is in the way,
+  // try headings fanning out from the straight line (people prefer to pass on their right, like real crowds,
+  // so two people walking at each other step aside in opposite directions instead of mirroring).
+  const FAN = [0.35, 0.7, 1.05, 1.4, 1.8, 2.3];
+  function freeAt(n, x, z, ghost) {
+    if (W.hits(x, z, 0.32)) return false;
+    if (ghost ? MC.dynamicHitNoPeople(x, z, 0.32, n) : MC.dynamicHit(x, z, 0.32, n)) return false;
+    const g = W.ground(x, z); if (g - n.y > 0.55) return false;
+    const w = W.water(x, z); if (w !== null && w - g > 0.9) return false;
+    return true;
+  }
+  function headingFree(n, a, look, ghost) {
+    const s = Math.sin(a), c = Math.cos(a);
+    return freeAt(n, n.x + s * look * 0.5, n.z + c * look * 0.5, ghost) && freeAt(n, n.x + s * look, n.z + c * look, ghost);
+  }
   function moveNpc(n, tx, tz, speed, dt) {
     const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
-    if (d < 0.05) { n.move = damp(n.move, 0, 8, dt); return true; }
+    if (d < 0.05) { n.move = damp(n.move, 0, 8, dt); n.stuck = 0; return true; }
     const step = Math.min(d, speed * dt);
-    const want = Math.atan2(dx, dz);
-    n.yaw += wrapAngle(want - n.yaw) * Math.min(1, dt * 8);
-    tmp.x = n.x; tmp.z = n.z; tmp.y = n.y;
-    const opts = { extra: (x, z) => MC.dynamicHit(x, z, 0.3, n), noWater: 0.9 };
-    const ok = MC.tryMove(n, dx / d * step, dz / d * step, 0.3, 0.55, opts);
-    let moved = Math.hypot(n.x - tmp.x, n.z - tmp.z);
-    n.detourT = (n.detourT || 0) - dt;
-    if (moved < step * 0.3) {
-      // Blocked: follow the obstacle round on one side (keep the same side for a while so we don't dither).
-      if (n.detourT <= 0) n.detourSide = MC.rand() < 0.5 ? 1 : -1;
-      let done = false;
-      for (const sideTry of [n.detourSide, -n.detourSide]) {
-        for (const off of [0.8, 1.3, 1.8, 2.4]) {
-          const a = want + off * sideTry, bx = n.x, bz = n.z;
-          MC.tryMove(n, Math.sin(a) * step, Math.cos(a) * step, 0.3, 0.55, opts);
-          if (Math.hypot(n.x - bx, n.z - bz) > step * 0.5) { n.detourSide = sideTry; n.detourT = 3; done = true; break; }
-        }
-        if (done) break;
+    const want = Math.atan2(dx, dz), ghost = n.ghostT > 0;
+    if (!n.walkTick) n.ghostT = Math.max(0, (n.ghostT || 0) - dt);
+    n.walkTick = false;
+    const look = Math.min(d, Math.max(0.9, step + 0.5));
+    let head = want;
+    n.sideT = Math.max(0, (n.sideT || 0) - dt);
+    n.pblock = n.pblock || 0;
+    if (!headingFree(n, want, look, ghost)) {
+      // Only a person in the way (nothing solid)? Step aside on the side away from them, and if they're still
+      // there after a moment, squeeze past instead of being herded off course.
+      let pref = n.sideT > 0 ? n.side : -1;
+      if (!ghost && headingFree(n, want, look, true)) {
+        n.pblock += dt;
+        let o = null, od = 9;
+        for (const m of npcs) { if (m === n) continue; const q = Math.abs(m.x - n.x) + Math.abs(m.z - n.z); if (q < od) { od = q; o = m; } }
+        if (o && n.sideT <= 0) pref = (Math.cos(want) * (o.x - n.x) - Math.sin(want) * (o.z - n.z)) > 0 ? -1 : 1;
+        if (n.pblock > 0.6) { n.ghostT = 1.5; n.pblock = 0; }
       }
-      moved = Math.hypot(n.x - tmp.x, n.z - tmp.z);
+      let found = false;
+      for (const off of FAN) {
+        for (const sd of [pref, -pref]) {
+          if (headingFree(n, want + off * sd, Math.min(look, 1.0), ghost)) { head = want + off * sd; n.side = sd; n.sideT = 1.2; found = true; break; }
+        }
+        if (found) break;
+      }
+    }
+    else n.pblock = Math.max(0, n.pblock - dt);
+    n.yaw += wrapAngle(head - n.yaw) * Math.min(1, dt * 8);
+    tmp.x = n.x; tmp.z = n.z; tmp.y = n.y;
+    const opts = { extra: ghost ? (x, z) => MC.dynamicHitNoPeople(x, z, 0.3, n) : (x, z) => MC.dynamicHit(x, z, 0.3, n), noWater: 0.9 };
+    MC.tryMove(n, Math.sin(head) * step, Math.cos(head) * step, 0.3, 0.55, opts);
+    let moved = Math.hypot(n.x - tmp.x, n.z - tmp.z);
+    if (moved < step * 0.3) {
+      // Still pinned (e.g. squeezed between two things): try any heading at all that moves us.
+      for (const off of FAN) for (const sd of [1, -1]) {
+        if (moved >= step * 0.3) break;
+        const a = want + off * sd, bx = n.x, bz = n.z;
+        MC.tryMove(n, Math.sin(a) * step, Math.cos(a) * step, 0.3, 0.55, opts);
+        moved = Math.hypot(n.x - tmp.x, n.z - tmp.z);
+        if (moved >= step * 0.3) { n.side = sd; n.sideT = 1.2; } else { n.x = bx; n.z = bz; }
+      }
     }
     n.move = damp(n.move, clamp(moved / dt / 1.4, 0, 1.4), 8, dt);
     n.stuck = moved < step * 0.3 ? n.stuck + dt : 0;
-    return ok && d < 0.3;
+    return d < 0.3;
+  }
+  // Progress watchdog for anyone walking to a goal: if the distance to the goal hasn't shrunk for a while,
+  // escalate: 1) let them squeeze past other people, 2) plan a path round the obstacle, 3) give up on that
+  // goal, 4) out of sight, quietly move them to a free spot on their route.
+  function watchdog(n, tx, tz, dt) {
+    const d = Math.hypot(tx - n.x, tz - n.z);
+    if (n.goalX !== tx || n.goalZ !== tz) { n.goalX = tx; n.goalZ = tz; n.bestD = d; n.noProg = 0; n.path = null; return 0; }
+    if (d < n.bestD - 0.4) { n.bestD = d; n.noProg = 0; return 0; }
+    n.noProg += dt;
+    if (n.noProg > 1.5) n.ghostT = 2;
+    return n.noProg;
+  }
+  function walkTo(n, tx, tz, speed, dt) {
+    n.ghostT = Math.max(0, (n.ghostT || 0) - dt); n.walkTick = true;
+    const np = watchdog(n, tx, tz, dt);
+    if (np > 2.5 || (n.path && n.path.length)) {
+      n.pathT = (n.pathT || 0) - dt;
+      if ((!n.path || n.pathT <= 0) && np > 2.5) { n.path = findPath(n.x, n.z, tx, tz); n.pathT = 3; }
+      if (n.path && n.path.length) {
+        while (n.path.length > 1 && clearLine(n.x, n.z, n.path[1][0], n.path[1][1], 0.3)) n.path.shift();
+        const [wx, wz] = n.path[0];
+        if (Math.hypot(wx - n.x, wz - n.z) < 0.5) n.path.shift();
+        moveNpc(n, wx, wz, speed, dt);
+        return Math.hypot(tx - n.x, tz - n.z) < 0.4;
+      }
+    }
+    return moveNpc(n, tx, tz, speed, dt);
+  }
+  // Put someone back on a free spot of their walking loop (only used when nobody can see it happen).
+  function respawnOnRing(n) {
+    const r = n.ring; if (!r) return false;
+    for (let k = 0; k < 24; k++) {
+      const i = Math.floor(MC.rand() * 4), t = MC.rand(), [ax, az] = r[i], [bx, bz] = r[(i + 1) % 4];
+      const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      if (!W.hits(x, z, 0.45) && !MC.dynamicHit(x, z, 0.45, n) && Math.hypot(x - player.x, z - player.z) > 45) {
+        n.x = x; n.z = z; n.y = W.ground(x, z); n.wp = (i + (n.dir > 0 ? 1 : 0)) % 4; n.noProg = 0; n.goalX = null; n.path = null; n.stuck = 0; return true;
+      }
+    }
+    return false;
   }
   function standNpc(n) {
     if (n.bench) { n.bench.taken = false; const b = n.bench; n.bench = null; n.x = b.x + Math.sin(b.yaw) * 1.0; n.z = b.z + Math.cos(b.yaw) * 1.0; MC.unstick(n, 0.3); }
@@ -503,15 +579,18 @@
     }
     if (n.state === "walk" && n.ring) {
       const [tx, tz] = n.ring[n.wp];
-      if (moveNpc(n, tx, tz, n.speed, dt) || Math.hypot(tx - n.x, tz - n.z) < 0.6) n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4;
-      if (n.stuck > 1.2) { n.dir = -n.dir; n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4; n.stuck = 0; }
-      // Now and then stop for a moment.
-      if (MC.rand() < dt * 0.02) { n.state = "pause"; n.pauseT = rr(2, 5); }
+      if (walkTo(n, tx, tz, n.speed, dt) || Math.hypot(tx - n.x, tz - n.z) < 0.6) n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4;
+      else if (n.noProg > 6) {
+        // Truly boxed in: out of sight, hop to a free spot on the loop; in sight, turn round and go the other way.
+        if (!(n.dist > 45 && respawnOnRing(n))) { n.dir = -n.dir; n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4; n.noProg = 0; n.goalX = null; n.path = null; }
+      }
+      // Now and then stop for a moment (not while squeezing past something, so nobody stands staring at a post).
+      if (MC.rand() < dt * 0.02 && n.noProg < 0.3 && !W.hits(n.x, n.z, 1.0)) { n.state = "pause"; n.pauseT = rr(2, 5); }
       return;
     }
     if (n.state === "pause") { n.move = damp(n.move, 0, 8, dt); if ((n.pauseT -= dt) <= 0) n.state = "walk"; return; }
     // Idle: stand near home, return there if pushed.
-    if (Math.hypot(n.home.x - n.x, n.home.z - n.z) > 1) moveNpc(n, n.home.x, n.home.z, 1.3, dt);
+    if (Math.hypot(n.home.x - n.x, n.home.z - n.z) > 1) walkTo(n, n.home.x, n.home.z, 1.3, dt);
     else { n.move = damp(n.move, 0, 8, dt); n.yaw += wrapAngle(n.home.yaw - n.yaw) * Math.min(1, dt * 2); }
   }
   function moveNpcFree(n, tx, tz, dt, speed) {

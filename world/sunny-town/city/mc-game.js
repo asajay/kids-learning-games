@@ -574,6 +574,8 @@
   MC.syncMenu = syncMenu;
   $("sens").addEventListener("input", e => { MC.sens = Number(e.target.value); MC.ls.set("metro:sens", String(MC.sens)); });
   $("play-btn").addEventListener("click", resume);
+  // Phones and short screens: start with the long Controls list folded so Play and Graphics are in view.
+  if (matchMedia("(max-width: 700px), (max-height: 520px)").matches) document.querySelectorAll("#menu details.mc-sec").forEach(d => d.open = false);
   $("pause-btn").addEventListener("click", pause);
   function resume() { started = true; paused = false; $("menu").hidden = true; audio(); if (actx && actx.state === "suspended") actx.resume(); last = performance.now(); }
   function pause() { paused = true; $("menu").hidden = false; syncMenu(); if (document.pointerLockElement) document.exitPointerLock(); }

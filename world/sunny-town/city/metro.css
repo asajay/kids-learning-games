@@ -42,9 +42,9 @@
 .touch .mc-btns { display: grid; }
 .touch .mc-prompt { bottom: 170px; }
 
-.mc-menu { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 30% 20%, rgba(54,79,199,.55), rgba(5,10,20,.92)); overflow-y: auto; padding: 20px; }
+.mc-menu { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 30% 20%, rgba(54,79,199,.55), rgba(5,10,20,.92)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 20px; }
 .mc-menu[hidden] { display: none; }
-.mc-card { width: min(94vw, 560px); background: rgba(14,20,38,.95); border: 1px solid rgba(255,255,255,.15); border-radius: 20px; padding: 24px 26px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.mc-card { margin: auto; width: min(94vw, 560px); background: rgba(14,20,38,.95); border: 1px solid rgba(255,255,255,.15); border-radius: 20px; padding: 24px 26px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
 .mc-logo { font-size: 3rem; }
 .mc-card h1 { margin: 4px 0; font-size: 2.3rem; color: #ffd43b; letter-spacing: 1px; }
 .mc-tag { color: #ced4da; margin: 0 0 8px; }
@@ -59,6 +59,18 @@
 .mc-sens { display: flex; align-items: center; gap: 10px; }
 .mc-home { display: block; margin-top: 12px; color: #91a7ff; }
 @media (max-width: 600px) { .mc-bar { width: 80px; } .mc-back { padding: 6px 10px; } }
+/* Phones: the Play button must always be on screen. Safe centring (margin:auto, so a tall card scrolls from its
+   top instead of being cut off above the screen), a tighter card, and Play stuck to the bottom of the screen. */
+@media (max-width: 700px), (max-height: 520px) {
+  .mc-menu { padding: 10px 10px 0; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+  .mc-card { padding: 14px 14px 0; border-radius: 16px; }
+  .mc-logo { font-size: 2rem; }
+  .mc-card h1 { font-size: 1.7rem; margin: 0; }
+  .mc-tag { font-size: .9rem; margin-bottom: 6px; }
+  .mc-msg { margin: 4px 0; }
+  .mc-play { position: sticky; bottom: 0; z-index: 3; display: block; width: 100%; max-width: 420px; margin: 8px auto; min-height: 52px; font-size: 1.4rem; box-shadow: 0 -10px 18px rgba(14,20,38,.95), 0 6px 18px rgba(0,0,0,.5); touch-action: manipulation; }
+  .mc-home { display: block; padding: 12px 0 calc(14px + env(safe-area-inset-bottom)); }
+}
 .mc-foe { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,.55); padding: 6px 12px; border-radius: 999px; font-weight: bold; }
 .mc-foe[hidden] { display: none; }
 #foe-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #fd7e14, #fa5252); transition: width .15s; }
