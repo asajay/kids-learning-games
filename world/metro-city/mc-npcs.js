@@ -1,0 +1,546 @@
+// Metro City people and fights: walkers, sitters, swimmers, police officers, the showroom seller, the gym coach
+// and the warehouse gang. Talk to anyone with E. Fights are game-style: punches, kicks, blocks and knock-downs
+// with cartoon stars, never blood or injuries.
+(function () {
+  const MC = window.MC; if (!MC.scene) return;
+  const THREE = MC.THREE, W = MC.W, P = MC.People, scene = MC.scene, player = MC.player, Q = MC.Q;
+  const { clamp, damp, wrapAngle, rr, pick } = MC;
+  const $ = id => document.getElementById(id);
+  const npcs = MC.npcs = [];
+
+  const FIRST = ["Aarav", "Maya", "Leo", "Zara", "Kabir", "Nina", "Omar", "Isla", "Ravi", "Sofia", "Dev", "Ana", "Sam", "Priya", "Jay", "Lena", "Arjun", "Mei", "Tom", "Asha", "Noah", "Kiara", "Ethan", "Riya", "Max", "Tara"];
+  const compass = (dx, dz) => ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(((Math.atan2(dx, -dz) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+
+  // ---------- Making people ----------
+  function add(type, x, z, o = {}) {
+    const look = Object.assign({}, o.look || {});
+    if (type === "officer") Object.assign(look, { shirt: 0x1c3f94, pants: 0x14213d, cap: 0x14213d, police: true, longSleeve: true });
+    if (type === "gang") Object.assign(look, { jacket: 0x9c1c1c, cap: MC.rand() < 0.5 ? 0x111111 : undefined, pants: 0x222222, female: false });
+    if (type === "coach") Object.assign(look, { shirt: 0x111111, pants: 0x343a40, female: false, style: "buzz" });
+    if (type === "seller") Object.assign(look, { shirt: 0xf8f9fa, jacket: 0x212529, pants: 0x212529 });
+    const model = P.make(look);
+    model.position.set(x, W.ground(x, z), z);
+    scene.add(model);
+    const n = {
+      type, x, z, y: W.ground(x, z), yaw: o.yaw ?? rr(0, 6.28), model, name: o.name || pick(FIRST),
+      state: o.state || "idle", home: { x, z, yaw: o.yaw ?? 0 }, hp: type === "gang" ? 70 : type === "coach" ? 90 : 60, maxHp: 0,
+      speed: rr(1.2, 1.6), phase: rr(0, 6.28), move: 0, t: 0, act: 0, hitT: 0, cool: rr(0.5, 1.5), hostile: false, flee: 0, ring: o.ring, dir: MC.rand() < 0.5 ? 1 : -1, wp: 0, stuck: 0,
+      tough: type === "civ" && !look.female && MC.rand() < 0.3, bench: o.bench || null, swim: o.swim || null, koT: 0,
+    };
+    n.maxHp = n.hp;
+    if (n.bench) { n.bench.taken = true; n.state = "sit"; }
+    npcs.push(n);
+    return n;
+  }
+  // Walkers loop round a block on the sidewalk.
+  function ringFor(b) { const o = 3.2; return [[b.x0 + o, b.z0 + o], [b.x1 - o, b.z0 + o], [b.x1 - o, b.z1 - o], [b.x0 + o, b.z1 - o]]; }
+  const walkBlocks = W.blocks.filter(b => b.type !== "stunt" && b.type !== "warehouse");
+  for (let i = 0; i < Q.npcs; i++) {
+    const b = walkBlocks[i % walkBlocks.length], ring = ringFor(b), k = Math.floor(MC.rand() * 4), t = MC.rand();
+    const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % 4];
+    const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+    if (W.hits(x, z, 0.4)) continue;
+    const n = add("civ", x, z, { ring, state: "walk" }); n.wp = (k + (n.dir > 0 ? 1 : 0)) % 4;
+  }
+  // People sitting on some benches.
+  W.benches.forEach((bn, i) => { if (i % 3 === 0) add("civ", bn.x + Math.sin(bn.yaw) * 0.1, bn.z + Math.cos(bn.yaw) * 0.1, { bench: bn, yaw: bn.yaw }); });
+  // Swimmers in the sea and one in the pond.
+  for (let i = 0; i < 3; i++) add("civ", -60 + i * 45, 218 + i * 6, { swim: { x0: -80 + i * 45, x1: -20 + i * 45, z: 218 + i * 6 }, state: "swim", look: { shirt: pick([0xe03131, 0x1971c2, 0x2f9e44]) } });
+  add("civ", W.POND.x - 3, W.POND.z, { swim: { pond: true, a: 0 }, state: "swim" });
+  // Police officers at the station.
+  const ps = W.spots.police;
+  add("officer", ps.x - 3, ps.z - 2.5, { yaw: 0, name: "Officer Rao" }); add("officer", ps.x + 3, ps.z - 2.5, { yaw: 0, name: "Officer Lee" });
+  // Showroom seller.
+  const sr = W.spots.showroom; add("seller", sr.x + 4, sr.z + 7, { yaw: Math.PI, name: "Vik (sales)" });
+  // Gym coach outside the Fight Gym.
+  const gym = W.blockOf("gym"); add("coach", gym.cx - 6, gym.cz + 18.5, { yaw: 0, name: "Coach Bianca", look: { female: true, style: "bun" } });
+  // The warehouse gang.
+  const wh = W.spots.warehouse, gang = [];
+  for (let i = 0; i < 5; i++) gang.push(add("gang", wh.x + Math.cos(i * 1.3) * 4, wh.z + Math.sin(i * 1.3) * 3, { yaw: rr(0, 6.28), name: ["Razor", "Blade", "Knuckles", "Spike", "Viper"][i] }));
+  // Airport traveller.
+  add("civ", -95, -156, { yaw: 0, name: "Traveller Jo", look: { shirt: 0xe8590c } });
+
+  // ---------- Things that block ----------
+  MC.peopleHit = function (x, z, r, self) {
+    for (const n of npcs) {
+      if (n === self || n.state === "ko" || n.state === "sit" || n.state === "swim") continue;
+      if (Math.abs(n.x - x) > 2 || Math.abs(n.z - z) > 2) continue;
+      if ((n.x - x) ** 2 + (n.z - z) ** 2 < (r + 0.3) ** 2) return true;
+    }
+    if (self && self.type && !player.vehicle && (player.x - x) ** 2 + (player.z - z) ** 2 < (r + 0.35) ** 2) return true;
+    return false;
+  };
+  MC.peopleAhead = check => npcs.some(n => n.state !== "swim" && n.state !== "sit" && check(n.x, n.z, 0.3));
+
+  // ---------- Speech bubbles and dizzy stars ----------
+  function bubbleTex(text) {
+    const [c, g] = MC.canvas(512, 128);
+    g.font = "bold 40px Arial"; const w = Math.min(500, g.measureText(text).width + 40);
+    g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.roundRect((512 - w) / 2, 10, w, 80, 24); g.fill();
+    g.beginPath(); g.moveTo(240, 88); g.lineTo(256, 118); g.lineTo(272, 88); g.fill();
+    g.fillStyle = "#1b1b1b"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 256, 52, 480);
+    return MC.tex(c, false);
+  }
+  function say(n, text, secs = 2.5) {
+    if (n.bubble) { scene.remove(n.bubble); n.bubble.material.map.dispose(); n.bubble.material.dispose(); }
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex(text), depthTest: false, transparent: true }));
+    s.scale.set(2.4, 0.6, 1); s.renderOrder = 10; scene.add(s); n.bubble = s; n.bubbleT = secs;
+  }
+  MC.say = say;
+  const starTex = (() => { const [c, g] = MC.canvas(128, 128); g.font = "56px Arial"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("⭐", 32, 64); g.fillText("💫", 96, 64); g.fillText("⭐", 64, 30); return MC.tex(c, false); })();
+  const powTex = (() => { const [c, g] = MC.canvas(256, 128); g.fillStyle = "#ffd43b"; g.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = i % 2 ? 40 : 62; g.lineTo(128 + Math.cos(a) * r * 1.8, 64 + Math.sin(a) * r); } g.fill(); g.font = "900 48px Arial"; g.fillStyle = "#c92a2a"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("POW!", 128, 66); return MC.tex(c, false); })();
+  const pows = [];
+  function pow(x, y, z, text) {
+    const mat = new THREE.SpriteMaterial({ map: powTex, depthTest: false, transparent: true });
+    const s = new THREE.Sprite(mat); s.position.set(x, y, z); s.scale.set(1.1, 0.55, 1); s.renderOrder = 11; scene.add(s); pows.push({ s, t: 0.45 });
+    void text;
+  }
+
+  // ---------- Talking ----------
+  let talking = null;
+  const PLACES = ["airport", "police", "showroom", "park", "stunt", "warehouse"];
+  function directions(n) {
+    const lines = PLACES.map(k => { const s = W.spots[k]; const dx = s.x - n.x, dz = s.z - n.z; return [s.label, Math.round(Math.hypot(dx, dz) / 10) * 10, compass(dx, dz)]; });
+    lines.push(["the beach", Math.round(Math.abs(W.BEACH + 10 - n.z) / 10) * 10, "south"]);
+    return lines;
+  }
+  const CHAT = [
+    "Busy day! The traffic downtown is crazy.", "I love sitting by the duck pond after work.", "Have you seen the planes take off? They fly right over the towers.",
+    "Somebody did a huge jump at the stunt park yesterday!", "The sea is lovely today. Stay inside the orange buoys though.", "I'm saving up for a sports car from the showroom.",
+    "Don't go near the old warehouse. That gang starts fights with anyone.", "The view from the top of those towers must be amazing.",
+  ];
+  const TIPS = [
+    "Tip: hold Shift to run, and press Space just as you reach a ramp in a car for a big jump.", "Tip: hold B to block. Blocking takes most of the sting out of a punch.",
+    "Tip: the showroom lets you test ride anything for free. Press E next to a vehicle.", "Tip: if you get into trouble with the police, get away and lie low until the stars go.",
+    "Tip: Coach Bianca outside the Fight Gym will spar with you if you want practice.", "Tip: press M for the big map, and C to look straight ahead again.",
+  ];
+  function openTalk(n) {
+    talking = n; n.prevState = n.state === "talk" ? n.prevState : n.state; if (n.state !== "sit" && n.state !== "swim") n.state = "talk";
+    $("talk").hidden = false; $("talk-name").textContent = n.name;
+    if (document.pointerLockElement) document.exitPointerLock();
+    showMain(n);
+  }
+  function closeTalk() { if (!talking) return; const n = talking; talking = null; $("talk").hidden = true; if (n.state === "talk") n.state = n.prevState || "idle"; }
+  MC.closeTalk = closeTalk;
+  function setTalk(text, opts) {
+    $("talk-text").textContent = text;
+    const box = $("talk-opts"); box.innerHTML = "";
+    opts.forEach(([label, fn], i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = `${i + 1}. ${label}`; b.addEventListener("click", () => { MC.sfx("click"); fn(); }); box.appendChild(b); });
+  }
+  addEventListener("keydown", e => { if (!talking) return; const k = Number(e.key); if (k >= 1 && k <= 9) { const b = $("talk-opts").children[k - 1]; if (b) b.click(); } if (e.key === "Escape") closeTalk(); });
+  function whereMenu(n) {
+    const d = directions(n);
+    setTalk("Where do you want to go?", [...d.slice(0, 7).map(([label, dist, dir]) => [label, () => setTalk(`${label}? About ${dist} metres ${dir} of here.`, [["Ask about somewhere else", () => whereMenu(n)], ["Thanks, bye", closeTalk]])]), ["Never mind", () => showMain(n)]]);
+  }
+  function showMain(n) {
+    const bye = ["Bye", closeTalk];
+    if (n.type === "gang") {
+      if (n.hostile) return setTalk("Too late for talking!", [bye]);
+      return setTalk(pick(["This is our yard. You lost?", "Nobody walks in here without asking us.", "You looking for trouble?"]), [
+        ["I want to fight.", () => { closeTalk(); gangAngry("Let's go!"); }],
+        ["Just passing through.", () => setTalk("Then keep walking. Fast.", [bye])],
+        bye,
+      ]);
+    }
+    if (n.type === "officer") {
+      return setTalk(wanted > 0 ? "You're the one causing trouble! Stay right there." : pick(["Stay out of trouble out there.", "Quiet day so far. Let's keep it that way.", "Need help finding something?"]), [
+        ["Where is...?", () => whereMenu(n)],
+        ["What if I start a fight?", () => setTalk("Hit people in the street and you'll get wanted stars. We'll come after you, and if we catch you, you're spending the night here. Fighting the warehouse gang or sparring at the gym is your own business.", [["OK", () => showMain(n)], bye])],
+        bye,
+      ]);
+    }
+    if (n.type === "seller") {
+      return setTalk("Welcome to the showroom! Every vehicle is free to test ride. Walk up to one and press E.", [
+        ["Which is fastest?", () => setTalk("The sports car tops out around 165 km/h. The motorbike does about 145 and leans into corners. The cycle is slow but great for the park.", [["Back", () => showMain(n)], bye])],
+        ["What about the ramps?", () => setTalk("The stunt park is south-east of here, and there are two ramps on the beach. Hit them fast!", [["Back", () => showMain(n)], bye])],
+        bye,
+      ]);
+    }
+    if (n.type === "coach") {
+      return setTalk("Want to learn to fight properly? F to punch, G to kick, hold B to block. Spar with me if you dare!", [
+        ["Let's spar!", () => { closeTalk(); n.hostile = true; n.spar = true; say(n, "Guard up!"); MC.toast("Sparring with Coach Bianca. Knock her down to win!"); }],
+        ["Any tips?", () => setTalk("Don't just stand in front of me. Hit, then step back. Block when I wind up.", [["Back", () => showMain(n)], bye])],
+        bye,
+      ]);
+    }
+    if (n.flee > 0 || n.hostile) return setTalk("Get away from me!", [bye]);
+    setTalk(pick(["Hi there!", "Hello! Lovely day.", "Hey. Can I help you?", "Oh, hi!"]), [
+      ["Where is...?", () => whereMenu(n)],
+      ["How's your day?", () => setTalk(pick(CHAT), [["Ask something else", () => showMain(n)], bye])],
+      ["Any tips?", () => setTalk(pick(TIPS), [["Ask something else", () => showMain(n)], bye])],
+      bye,
+    ]);
+  }
+  MC.interactables.push({
+    label: "",
+    dist(p) {
+      this._n = null; if (p.vehicle || p.mode === "sit" || talking) return Infinity;
+      let best = Infinity;
+      for (const n of npcs) {
+        if (n.state === "ko" || n.hostile) continue;
+        const d = Math.hypot(n.x - p.x, n.z - p.z);
+        if (d < 2 && d < best) { best = d; this._n = n; }
+      }
+      if (this._n) this.label = `E: Talk to ${this._n.name}`;
+      return best + 0.2;
+    },
+    use() { if (this._n) openTalk(this._n); },
+  });
+
+  // ---------- Fighting ----------
+  let attack = null;          // { kind: punch|kick, t, dur, hitAt, done, side }
+  let side = 1, combatT = 0, hurtT = 0, wanted = 0, wantedCool = 0, koOverlay = 0;
+  const foe = { n: null, t: 0 };
+  MC.fight = {
+    busy: () => !!attack && attack.t < attack.dur * 0.8,
+    pose: () => {
+      if (attack) return { mode: attack.kind, act: attack.t / attack.dur, side: attack.side };
+      if (MC.input.block) return { mode: "block" };
+      if (combatT > 0) return { guard: true };
+      return null;
+    },
+  };
+  function startAttack(kind) {
+    if (attack || player.vehicle || player.mode !== "walk" || talking) return;
+    side = -side;
+    attack = kind === "punch" ? { kind, t: 0, dur: 0.38, hitAt: 0.14, side } : { kind, t: 0, dur: 0.6, hitAt: 0.27, side };
+    combatT = 4; MC.sfx("whoosh");
+  }
+  function inFront(ax, az, ayaw, bx, bz, range, arc) {
+    const dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz);
+    if (d > range) return false;
+    return Math.abs(wrapAngle(Math.atan2(dx, dz) - ayaw)) < arc;
+  }
+  function playerHits() {
+    const range = attack.kind === "kick" ? 1.7 : 1.35, dmg = attack.kind === "kick" ? rr(16, 20) : rr(9, 13);
+    let target = null, bd = 99;
+    for (const n of npcs) {
+      if (n.state === "ko" || n.state === "swim" || n.state === "sit") continue;
+      const d = Math.hypot(n.x - player.x, n.z - player.z);
+      if (d < bd && inFront(player.x, player.z, player.yaw, n.x, n.z, range, 0.9)) { bd = d; target = n; }
+    }
+    if (!target) return;
+    hitNpc(target, dmg, attack.kind);
+  }
+  function hitNpc(n, dmg, kind) {
+    if (talking === n) closeTalk();
+    const blocking = n.hostile && n.block > 0;
+    if (blocking) dmg *= 0.3;
+    n.hp -= dmg; n.hitT = 0.3; combatT = 4;
+    MC.sfx("punch"); MC.shake(kind === "kick" ? 0.12 : 0.07);
+    pow((player.x + n.x) / 2, n.y + 1.45, (player.z + n.z) / 2);
+    // Knock back.
+    const dx = n.x - player.x, dz = n.z - player.z, d = Math.hypot(dx, dz) || 1, kb = kind === "kick" ? 0.9 : 0.5;
+    MC.tryMove(n, dx / d * kb, dz / d * kb, 0.3, 0.55, { extra: (x, z) => MC.dynamicHit(x, z, 0.3, n) });
+    foe.n = n; foe.t = 5;
+    if (n.state === "sit") standNpc(n);
+    // Who cares about being hit?
+    if (n.type === "gang") gangAngry(pick(["Get him!", "You'll pay for that!", "Boys!"]));
+    else if (n.type === "coach") { n.hostile = true; n.spar = true; }
+    else if (n.type === "officer") { n.hostile = true; addWanted(2); }
+    else {
+      addWanted(1);
+      if (n.tough) { n.hostile = true; say(n, pick(["Oh, you want a fight?", "Big mistake!", "Come on then!"])); }
+      else { n.flee = 9; n.state = "walk"; say(n, pick(["Hey! Stop it!", "Help! Police!", "Leave me alone!", "Ow! What was that for?"])); }
+    }
+    if (n.hp <= 0) knockOut(n);
+  }
+  function knockOut(n) {
+    n.state = "ko"; n.act = 0; n.koT = 10; n.hostile = false; n.hp = 0;
+    const st = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, depthTest: true, transparent: true })); st.scale.set(0.8, 0.8, 1); scene.add(st); n.stars = st;
+    if (n.type === "gang" && gang.every(g => g.state === "ko")) { popup("GANG DEFEATED!"); }
+    else if (n.spar) { popup("YOU WIN THE SPAR!"); n.spar = false; }
+    else popup("KNOCKOUT!");
+  }
+  function popup(text) { const pop = $("popup"); pop.textContent = text; pop.classList.add("show"); clearTimeout(popup.t); popup.t = setTimeout(() => pop.classList.remove("show"), 1600); }
+  function gangAngry(line) {
+    for (const g of gang) if (g.state !== "ko" && !g.hostile) { g.hostile = true; g.cool = rr(0.6, 1.6); }
+    const g = gang.find(g => g.state !== "ko"); if (g && line) say(g, line);
+    combatT = 4;
+  }
+  function addWanted(k) {
+    const before = wanted; wanted = Math.min(3, wanted + k); wantedCool = 18;
+    if (wanted > before) { MC.toast(wanted === 1 ? "⭐ Wanted! The police are coming. Get away or they'll arrest you." : `${"⭐".repeat(wanted)} The police want you more!`); dispatchPolice(); }
+  }
+  function dispatchPolice() {
+    const officers = npcs.filter(n => n.type === "officer" && n.state !== "ko" && Math.hypot(n.x - player.x, n.z - player.z) < 90);
+    // More stars, more officers (up to 4); extra ones appear out of sight nearby.
+    while (officers.length < 1 + wanted) {
+      const a = rr(0, 6.28); let x = player.x + Math.cos(a) * 45, z = player.z + Math.sin(a) * 45;
+      x = clamp(x, -240, 240); z = clamp(z, -240, 165);
+      if (W.hits(x, z, 0.5)) continue;
+      const o = add("officer", x, z, { name: pick(["Officer Khan", "Officer Diaz", "Officer Park"]) }); o.extra = true; officers.push(o);
+    }
+    for (const o of officers) if (o.state !== "ko") o.chase = true;
+  }
+  function playerHurt(dmg, from) {
+    if (MC.input.block && inFront(player.x, player.z, player.yaw, from.x, from.z, 3, 1.2)) { dmg *= 0.25; MC.sfx("click"); }
+    else MC.sfx("hurt");
+    player.hp -= dmg; hurtT = 5; combatT = 4; MC.shake(0.15);
+    $("hurt").classList.add("show"); setTimeout(() => $("hurt").classList.remove("show"), 180);
+    if (player.hp <= 0) playerDown("Knocked out! You wake up on a park bench.", W.spots.park);
+  }
+  function playerDown(msg, spot) {
+    player.hp = player.maxHp; attack = null; combatT = 0;
+    if (player.vehicle) player.vehicle = null;
+    if (player.sitOn) { player.sitOn.taken = false; player.sitOn = null; }
+    Object.assign(player, { x: spot.x, z: spot.z, y: W.ground(spot.x, spot.z), vy: 0, mode: "walk", onGround: true });
+    MC.unstick(player, 0.35);
+    $("speedo").hidden = true;
+    for (const n of npcs) { n.hostile = false; n.chase = false; n.spar = false; }
+    wanted = 0; koOverlay = 1.2; $("ko").classList.add("show"); setTimeout(() => $("ko").classList.remove("show"), 1400);
+    MC.toast(msg, 4000);
+    closeTalk();
+  }
+  function busted() { playerDown("Busted! You spent the night at the police station. Wanted stars cleared.", W.spots.police); }
+
+  // ---------- Path finding (for people chasing you round walls and containers) ----------
+  // Breadth-first search on a 1 m grid in a window round the two points. Returns waypoints or null.
+  function clearLine(ax, az, bx, bz, r) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.5);
+    for (let i = 1; i <= n; i++) { const t = i / n; if (W.hits(ax + (bx - ax) * t, az + (bz - az) * t, r)) return false; }
+    return true;
+  }
+  function findPath(sx, sz, tx, tz) {
+    const half = 24, ox = Math.round((sx + tx) / 2) - half, oz = Math.round((sz + tz) / 2) - half, N = half * 2;
+    const idx = (i, j) => j * N + i, free = new Int8Array(N * N).fill(-1), prev = new Int32Array(N * N).fill(-1);
+    const ok = (i, j) => { if (i < 0 || j < 0 || i >= N || j >= N) return false; const k = idx(i, j); if (free[k] < 0) free[k] = W.hits(ox + i, oz + j, 0.35) ? 0 : 1; return free[k] === 1; };
+    const si = Math.round(sx - ox), sj = Math.round(sz - oz), ti = Math.round(tx - ox), tj = Math.round(tz - oz);
+    if (si < 0 || sj < 0 || si >= N || sj >= N || ti < 0 || tj < 0 || ti >= N || tj >= N) return null;
+    const q = [idx(si, sj)]; prev[idx(si, sj)] = idx(si, sj);
+    let found = -1;
+    for (let h = 0; h < q.length; h++) {
+      const k = q[h], i = k % N, j = (k / N) | 0;
+      if (Math.abs(i - ti) <= 1 && Math.abs(j - tj) <= 1) { found = k; break; }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const ni = i + di, nj = j + dj, nk = idx(ni, nj);
+        if (prev[nk] >= 0 || !ok(ni, nj)) continue;
+        if (di && dj && (!ok(i + di, j) || !ok(i, j + dj))) continue;   // no cutting corners
+        prev[nk] = k; q.push(nk);
+      }
+    }
+    if (found < 0) return null;
+    const pts = []; for (let k = found; prev[k] !== k; k = prev[k]) pts.push([ox + k % N, oz + ((k / N) | 0)]);
+    return pts.reverse();
+  }
+  MC.findPath = findPath;
+  // Head for (tx, tz), going round obstacles if the straight line is blocked.
+  function chaseTo(n, tx, tz, speed, dt) {
+    if (clearLine(n.x, n.z, tx, tz, 0.3)) { n.path = null; return moveNpc(n, tx, tz, speed, dt); }
+    n.pathT = (n.pathT || 0) - dt;
+    if (!n.path || n.pathT <= 0) { n.path = findPath(n.x, n.z, tx, tz); n.pathT = 0.6; }
+    if (!n.path || !n.path.length) return moveNpc(n, tx, tz, speed, dt);
+    // Skip waypoints we can already see past.
+    while (n.path.length > 1 && clearLine(n.x, n.z, n.path[1][0], n.path[1][1], 0.3)) n.path.shift();
+    const [wx, wz] = n.path[0];
+    if (Math.hypot(wx - n.x, wz - n.z) < 0.5) n.path.shift();
+    return moveNpc(n, wx, wz, speed, dt);
+  }
+
+  // ---------- People AI ----------
+  const tmp = { x: 0, z: 0, y: 0 };
+  function moveNpc(n, tx, tz, speed, dt) {
+    const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
+    if (d < 0.05) { n.move = damp(n.move, 0, 8, dt); return true; }
+    const step = Math.min(d, speed * dt);
+    const want = Math.atan2(dx, dz);
+    n.yaw += wrapAngle(want - n.yaw) * Math.min(1, dt * 8);
+    tmp.x = n.x; tmp.z = n.z; tmp.y = n.y;
+    const opts = { extra: (x, z) => MC.dynamicHit(x, z, 0.3, n), noWater: 0.9 };
+    const ok = MC.tryMove(n, dx / d * step, dz / d * step, 0.3, 0.55, opts);
+    let moved = Math.hypot(n.x - tmp.x, n.z - tmp.z);
+    n.detourT = (n.detourT || 0) - dt;
+    if (moved < step * 0.3) {
+      // Blocked: follow the obstacle round on one side (keep the same side for a while so we don't dither).
+      if (n.detourT <= 0) n.detourSide = MC.rand() < 0.5 ? 1 : -1;
+      let done = false;
+      for (const sideTry of [n.detourSide, -n.detourSide]) {
+        for (const off of [0.8, 1.3, 1.8, 2.4]) {
+          const a = want + off * sideTry, bx = n.x, bz = n.z;
+          MC.tryMove(n, Math.sin(a) * step, Math.cos(a) * step, 0.3, 0.55, opts);
+          if (Math.hypot(n.x - bx, n.z - bz) > step * 0.5) { n.detourSide = sideTry; n.detourT = 3; done = true; break; }
+        }
+        if (done) break;
+      }
+      moved = Math.hypot(n.x - tmp.x, n.z - tmp.z);
+    }
+    n.move = damp(n.move, clamp(moved / dt / 1.4, 0, 1.4), 8, dt);
+    n.stuck = moved < step * 0.3 ? n.stuck + dt : 0;
+    return ok && d < 0.3;
+  }
+  function standNpc(n) {
+    if (n.bench) { n.bench.taken = false; const b = n.bench; n.bench = null; n.x = b.x + Math.sin(b.yaw) * 1.0; n.z = b.z + Math.cos(b.yaw) * 1.0; MC.unstick(n, 0.3); }
+    n.state = "walk"; n.ring = n.ring || ringFor(W.blockAt(n.x, n.z) || walkBlocks[0]);
+  }
+  function updateNpc(n, dt, t) {
+    n.t += dt; n.hitT = Math.max(0, n.hitT - dt); n.cool -= dt; n.block = Math.max(0, (n.block || 0) - dt);
+    if (n.bubble) { n.bubbleT -= dt; if (n.bubbleT <= 0) { scene.remove(n.bubble); n.bubble.material.map.dispose(); n.bubble.material.dispose(); n.bubble = null; } }
+    const pd = Math.hypot(player.x - n.x, player.z - n.z);
+    if (n.state === "ko") {
+      n.act += dt; n.koT -= dt;
+      if (n.koT <= 0) {
+        n.state = n.type === "civ" && n.ring ? "walk" : "idle"; n.hp = n.maxHp * 0.6; scene.remove(n.stars); n.stars = null;
+        if (n.type !== "gang" && n.type !== "coach") n.flee = 8;
+        say(n, pick(["Ugh... my head.", "What happened?", "Okay, okay, I give up!"]));
+        if (n.extra) { n.remove = true; }
+      }
+      return;
+    }
+    if (n.hitT > 0) { n.move = damp(n.move, 0, 10, dt); return; }
+    // Hostile: close in, circle a little, wind up and strike. Can't reach you in a vehicle or in the water.
+    const canReach = !player.vehicle && player.mode !== "swim";
+    if ((n.hostile || n.chase) && canReach) {
+      if (pd > (n.type === "officer" ? 120 : 35)) { n.hostile = false; n.chase = false; if (n.type === "gang") say(n, "And stay out!"); return; }
+      // Close in from the side you're already on, spread out a little so a group surrounds you.
+      const idx = npcs.indexOf(n), reach = n.chase ? 0.9 : 1.15;
+      let ang = Math.atan2(n.x - player.x, n.z - player.z) + ((idx % 3) - 1) * 0.5;
+      let tx = player.x + Math.sin(ang) * reach, tz = player.z + Math.cos(ang) * reach;
+      if (W.hits(tx, tz, 0.3) || !clearLine(tx, tz, player.x, player.z, 0.2)) {
+        // That spot is behind something: pick a free spot right next to you instead.
+        for (let k = 0; k < 8; k++) { const a = ang + k * 0.785; const x = player.x + Math.sin(a) * reach, z = player.z + Math.cos(a) * reach; if (!W.hits(x, z, 0.3)) { tx = x; tz = z; break; } }
+      }
+      chaseTo(n, tx, tz, n.chase ? 5.2 : 3.6, dt);
+      n.yaw += wrapAngle(Math.atan2(player.x - n.x, player.z - n.z) - n.yaw) * Math.min(1, dt * 10);
+      if (n.chase) {
+        // Officers arrest you if they hold on to you.
+        if (pd < 1.35) { arrestT += dt; if ((n.sayT = (n.sayT || 0) - dt) <= 0) { say(n, pick(["Stop! Police!", "You're under arrest!", "Don't move!"]), 1.5); n.sayT = 3; } }
+      } else if (pd < 1.6) {
+        // Only two attack at once: the rest circle and wait their turn.
+        if (!n.wind && n.cool <= 0 && npcs.filter(o => o.wind).length < 2) { n.wind = { t: 0, kind: MC.rand() < 0.25 ? "kick" : "punch", side: MC.rand() < 0.5 ? -1 : 1 }; }
+        if (MC.rand() < 0.01) n.block = 0.8;
+      }
+      if (n.wind) {
+        n.wind.t += dt; const dur = n.wind.kind === "kick" ? 0.8 : 0.6;
+        if (!n.wind.hit && n.wind.t > dur * 0.5) {
+          n.wind.hit = true;
+          if (pd < (n.wind.kind === "kick" ? 1.8 : 1.5) && inFront(n.x, n.z, n.yaw, player.x, player.z, 2, 0.9)) playerHurt(n.type === "coach" ? 6 : n.wind.kind === "kick" ? 11 : 7, n);
+        }
+        if (n.wind.t > dur) { n.wind = null; n.cool = rr(0.9, 1.8) - (n.type === "coach" ? 0.2 : 0); }
+      }
+      return;
+    }
+    if (n.wind) n.wind = null;
+    if (n.flee > 0) {
+      n.flee -= dt;
+      const dx = n.x - player.x, dz = n.z - player.z, d = Math.hypot(dx, dz) || 1;
+      moveNpc(n, n.x + dx / d * 3, n.z + dz / d * 3, 4.5, dt);
+      if (n.stuck > 0.6) { n.yaw += 1.5; moveNpc(n, n.x + Math.sin(n.yaw) * 2, n.z + Math.cos(n.yaw) * 2, 4.5, dt); }
+      return;
+    }
+    // Dodge a vehicle coming at you.
+    const pv = player.vehicle;
+    if (pv && Math.abs(pv.speed) > 4 && Math.hypot(pv.x - n.x, pv.z - n.z) < 9 && inFront(pv.x, pv.z, pv.yaw + (pv.speed < 0 ? Math.PI : 0), n.x, n.z, 9, 0.5) && n.state !== "sit" && n.state !== "swim") {
+      const s = Math.sin(pv.yaw), c = Math.cos(pv.yaw), side = ((n.x - pv.x) * c - (n.z - pv.z) * s) > 0 ? 1 : -1;
+      moveNpc(n, n.x + c * side * 2, n.z - s * side * 2, 5, dt);
+      if (!n.dodgeSaid) { say(n, pick(["Whoa!", "Watch it!", "Hey, slow down!"]), 1.5); n.dodgeSaid = true; }
+      return;
+    }
+    n.dodgeSaid = false;
+    if (n.state === "talk") { n.move = damp(n.move, 0, 8, dt); n.yaw += wrapAngle(Math.atan2(player.x - n.x, player.z - n.z) - n.yaw) * Math.min(1, dt * 6); return; }
+    if (n.state === "sit") { n.move = 0; return; }
+    if (n.state === "swim") {
+      const s = n.swim;
+      if (s.pond) { s.a += dt * 0.12; moveNpcFree(n, W.POND.x + Math.cos(s.a) * 5.5, W.POND.z + Math.sin(s.a) * 5.5, dt, 0.8); }
+      else { const tx = n.dir > 0 ? s.x1 : s.x0; if (Math.abs(n.x - tx) < 1) n.dir = -n.dir; moveNpcFree(n, tx, s.z, dt, 1.1); }
+      return;
+    }
+    if (n.state === "walk" && n.ring) {
+      const [tx, tz] = n.ring[n.wp];
+      if (moveNpc(n, tx, tz, n.speed, dt) || Math.hypot(tx - n.x, tz - n.z) < 0.6) n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4;
+      if (n.stuck > 1.2) { n.dir = -n.dir; n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4; n.stuck = 0; }
+      // Now and then stop for a moment.
+      if (MC.rand() < dt * 0.02) { n.state = "pause"; n.pauseT = rr(2, 5); }
+      return;
+    }
+    if (n.state === "pause") { n.move = damp(n.move, 0, 8, dt); if ((n.pauseT -= dt) <= 0) n.state = "walk"; return; }
+    // Idle: stand near home, return there if pushed.
+    if (Math.hypot(n.home.x - n.x, n.home.z - n.z) > 1) moveNpc(n, n.home.x, n.home.z, 1.3, dt);
+    else { n.move = damp(n.move, 0, 8, dt); n.yaw += wrapAngle(n.home.yaw - n.yaw) * Math.min(1, dt * 2); }
+  }
+  function moveNpcFree(n, tx, tz, dt, speed) {
+    const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz); if (d < 0.05) return;
+    n.yaw += wrapAngle(Math.atan2(dx, dz) - n.yaw) * Math.min(1, dt * 3);
+    n.x += dx / d * Math.min(d, speed * dt); n.z += dz / d * Math.min(d, speed * dt); n.move = 1;
+  }
+  function placeNpc(n, dt, dist) {
+    const m = n.model;
+    n.phase += dt * (n.move > 1.1 ? 10 : 6.2) * Math.max(0.15, n.move);
+    let mode = "stand", act = 0, s = 1;
+    if (n.state === "ko") { mode = "ko"; act = n.act; }
+    else if (n.state === "sit") mode = "sit";
+    else if (n.state === "swim") mode = "swim";
+    else if (n.hitT > 0) mode = "hit";
+    else if (n.wind) { mode = n.wind.kind; act = n.wind.t / (n.wind.kind === "kick" ? 0.8 : 0.6); s = n.wind.side; }
+    else if (n.block > 0) mode = "block";
+    else if (n.state === "talk") mode = "talk";
+    const y = n.state === "swim" ? (n.swim.pond ? W.POND.y : W.SEA_Y) - 0.66 : n.state === "sit" ? W.ground(n.x, n.z) : n.y;
+    m.position.set(n.x, y, n.z); m.rotation.y = n.yaw;
+    P.pose(m, { mode, act, side: s, phase: n.phase, move: Math.min(1, n.move), run: n.move > 1.1, guard: (n.hostile || n.chase) && mode === "stand" });
+    P.lod(m, dist);
+    if (n.bubble) n.bubble.position.set(n.x, y + 2.3, n.z);
+    if (n.stars) { n.stars.position.set(n.x - Math.sin(n.yaw) * 0.9, y + 0.6, n.z - Math.cos(n.yaw) * 0.9); n.stars.material.rotation += dt * 3; }
+  }
+
+  // ---------- Per-frame ----------
+  let arrestT = 0, frame = 0;
+  const shadowNear = 28, visFar = Math.min(130, Q.draw * 0.45);
+  MC.systems.push({
+    update(dt, t) {
+      frame++;
+      const inp = MC.input;
+      if (inp.punch) startAttack("punch");
+      if (inp.kick) startAttack("kick");
+      if (attack) { attack.t += dt; if (!attack.done && attack.t >= attack.hitAt) { attack.done = true; playerHits(); } if (attack.t >= attack.dur) attack = null; }
+      combatT = Math.max(0, combatT - dt);
+      // Health comes back when you stay out of fights.
+      hurtT -= dt; if (hurtT <= 0 && player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 6 * dt);
+      // Gang turf: walk into their yard and they warn you, then attack.
+      const wd = Math.hypot(player.x - wh.x, player.z - wh.z);
+      if (wd < 16 && !player.vehicle && !gang.some(g => g.hostile)) {
+        turfT += dt;
+        if (turfT > 0.2 && !turfWarned) { const g = gang.find(g => g.state !== "ko"); if (g) say(g, "Hey! Get out of our yard!", 3); turfWarned = true; MC.toast("You're on gang turf. Leave, or get ready to fight!"); }
+        if (turfT > 5) gangAngry("You were warned!");
+      } else if (wd > 22) { turfT = 0; turfWarned = false; }
+      // Police: arrests, and the stars fade if you get away.
+      arrestT = Math.max(0, arrestT - dt * 0.5);
+      if (arrestT > 1.3) { arrestT = 0; busted(); }
+      if (wanted > 0) {
+        const near = npcs.some(n => n.type === "officer" && n.chase && n.state !== "ko" && Math.hypot(n.x - player.x, n.z - player.z) < 35);
+        if (!near) { wantedCool -= dt; if (wantedCool <= 0) { wanted--; wantedCool = 15; if (wanted === 0) { MC.toast("You lost the police. Wanted stars cleared."); for (const n of npcs) n.chase = false; } } }
+      } else for (const n of npcs) if (n.chase) n.chase = false;
+      $("wanted").textContent = wanted ? "⭐".repeat(wanted) + "☆".repeat(3 - wanted) : "";
+      // Close the talk box if you walk away.
+      if (talking && (Math.hypot(talking.x - player.x, talking.z - player.z) > 4 || player.vehicle)) closeTalk();
+      // Update everyone. Far people update less often (cheaper).
+      for (const n of npcs) {
+        const d = Math.hypot(n.x - player.x, n.z - player.z);
+        n.acc = (n.acc || 0) + dt;
+        const every = d < 60 || n.hostile || n.chase ? 1 : d < 140 ? 3 : 8;
+        if (frame % every !== 0) continue;
+        const sdt = Math.min(n.acc, 0.25); n.acc = 0;
+        updateNpc(n, sdt, t);
+        const vis = d < visFar;
+        n.model.visible = vis;
+        if (vis) {
+          placeNpc(n, sdt, d);
+          const cast = d < shadowNear;
+          if (n.cast !== cast) { n.cast = cast; for (const m of n.model.userData.parts) m.castShadow = cast; }
+        }
+        if (n.hostile) MC.mapMarkers.push({ x: n.x, z: n.z, color: "#fa5252", r: 3 });
+        else if (n.chase) MC.mapMarkers.push({ x: n.x, z: n.z, color: "#4dabf7", r: 3 });
+      }
+      // Officers called in for the chase go home when they're done.
+      for (let i = npcs.length - 1; i >= 0; i--) { const n = npcs[i]; if (n.remove || (n.extra && !n.chase && Math.hypot(n.x - player.x, n.z - player.z) > 60)) { scene.remove(n.model); if (n.bubble) scene.remove(n.bubble); if (n.stars) scene.remove(n.stars); npcs.splice(i, 1); } }
+      // POW sprites fade.
+      for (let i = pows.length - 1; i >= 0; i--) { const p = pows[i]; p.t -= dt; p.s.material.opacity = Math.max(0, p.t / 0.45); p.s.scale.multiplyScalar(1 + dt * 1.5); if (p.t <= 0) { scene.remove(p.s); p.s.material.dispose(); pows.splice(i, 1); } }
+      // Foe health bar.
+      foe.t -= dt;
+      const fb = $("foe");
+      if (foe.n && foe.t > 0 && foe.n.state !== "ko") { fb.hidden = false; $("foe-name").textContent = foe.n.name; $("foe-fill").style.width = `${clamp(foe.n.hp / foe.n.maxHp, 0, 1) * 100}%`; }
+      else fb.hidden = true;
+    },
+  });
+  let turfT = 0, turfWarned = false;
+  void koOverlay;
+  Object.assign(window.MetroCity, { npcs, openTalk, closeTalk, hitNpc, wanted: () => wanted, gang });
+})();

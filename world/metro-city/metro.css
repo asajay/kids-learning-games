@@ -59,3 +59,10 @@
 .mc-sens { display: flex; align-items: center; gap: 10px; }
 .mc-home { display: block; margin-top: 12px; color: #91a7ff; }
 @media (max-width: 600px) { .mc-bar { width: 80px; } .mc-back { padding: 6px 10px; } }
+.mc-foe { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,.55); padding: 6px 12px; border-radius: 999px; font-weight: bold; }
+.mc-foe[hidden] { display: none; }
+#foe-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #fd7e14, #fa5252); transition: width .15s; }
+.mc-hurt { position: fixed; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 120px rgba(255,40,40,.0); transition: box-shadow .15s; }
+.mc-hurt.show { box-shadow: inset 0 0 140px rgba(255,40,40,.55); }
+.mc-ko { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: #000; opacity: 0; transition: opacity .5s; }
+.mc-ko.show { opacity: .85; transition: opacity .1s; }

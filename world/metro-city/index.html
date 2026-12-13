@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="899f09db22">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "899f09db22";
+  <script data-version="434d457930">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "434d457930";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -16,7 +16,7 @@
   <title>Metro City · BrainArcade</title>
   <meta name="description" content="Metro City: a big 3D open city for ages 16 to 18+. Skyscrapers, an airport, a police station, a vehicle showroom, ramps, a park with a duck pond and a beach.">
   <link rel="stylesheet" href="../../css/style.css?v=a76e96ba9d">
-  <link rel="stylesheet" href="metro.css?v=20be5e1608">
+  <link rel="stylesheet" href="metro.css?v=2d1f2afb21">
   <script src="../../js/nickname.js?v=71f574a0d1"></script>
   <script src="../../js/settings.js?v=4177b1d0d5"></script>
   <script src="../../js/prefs.js?v=66f3681a94"></script>
@@ -42,6 +42,9 @@
   <div id="prompt" class="mc-prompt" role="status"></div>
   <div id="toast" class="mc-toast" role="status"></div>
   <div id="popup" class="mc-popup" aria-hidden="true"></div>
+  <div id="foe" class="mc-foe" hidden><span id="foe-name"></span><div class="mc-bar"><div id="foe-fill"></div></div></div>
+  <div id="hurt" class="mc-hurt" aria-hidden="true"></div>
+  <div id="ko" class="mc-ko" aria-hidden="true"></div>
 
   <div id="talk" class="mc-talk" hidden role="dialog" aria-labelledby="talk-name">
     <h3 id="talk-name"></h3>
@@ -113,5 +116,6 @@
   <script defer src="mc-people.js?v=d4c3f94d00"></script>
   <script defer src="mc-game.js?v=57cbcfd4d7"></script>
   <script defer src="mc-vehicles.js?v=09867bdc31"></script>
+  <script defer src="mc-npcs.js?v=0b0a71f4ef"></script>
 </body>
 </html>
