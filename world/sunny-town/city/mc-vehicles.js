@@ -15,8 +15,8 @@
     suv:       { name: "SUV",         car: true, len: 4.8, wid: 2.0, max: 34, acc: 10, brake: 20, steer: 0.58, grip: 0.95, eye: 1.7, cam: 6.8, camUp: 1.2, circles: [[1.55, 1.02], [0, 1.02], [-1.55, 1.02]], step: 0.55 },
     taxi:      { name: "Taxi",        car: true, len: 4.6, wid: 1.9, max: 30, acc: 9,  brake: 20, steer: 0.62, grip: 1, eye: 1.4, cam: 6.4, camUp: 1.1, circles: [[1.45, 0.98], [0, 0.98], [-1.45, 0.98]], step: 0.45 },
     police:    { name: "Police car",  car: true, len: 4.7, wid: 1.95, max: 40, acc: 13, brake: 24, steer: 0.64, grip: 1.05, eye: 1.4, cam: 6.4, camUp: 1.1, circles: [[1.5, 1.0], [0, 1.0], [-1.5, 1.0]], step: 0.45, locked: true },
-    motorbike: { name: "Motorbike",   bike: true, len: 2.1, wid: 0.8, max: 40, acc: 14, brake: 24, steer: 0.95, grip: 1.2, eye: 1.55, cam: 4.3, camUp: 0.8, circles: [[0.6, 0.45], [-0.6, 0.45]], step: 0.4, rider: "ride", seat: [-0.15, 0.25] },
-    cycle:     { name: "Bicycle",     bike: true, len: 1.75, wid: 0.6, max: 12, acc: 4.5, brake: 12, steer: 1.25, grip: 1.3, eye: 1.6, cam: 3.9, camUp: 0.7, circles: [[0.45, 0.38], [-0.45, 0.38]], step: 0.35, rider: "pedal", seat: [-0.22, 0.12] },
+    motorbike: { name: "Motorbike",   bike: true, len: 2.1, wid: 0.8, max: 40, acc: 14, brake: 24, steer: 0.95, grip: 1.2, eye: 1.55, cam: 4.3, camUp: 0.8, circles: [[0.6, 0.45], [-0.6, 0.45]], step: 0.4, rider: "ride", seat: [-0.15, 0.2] },
+    cycle:     { name: "Bicycle",     bike: true, len: 1.75, wid: 0.6, max: 12, acc: 4.5, brake: 12, steer: 1.25, grip: 1.3, eye: 1.6, cam: 3.9, camUp: 0.7, circles: [[0.45, 0.38], [-0.45, 0.38]], step: 0.35, rider: "pedal", seat: [-0.22, 0.16] },
   };
   MC.VDEFS = DEFS;
   const PAINTS = [0xc0c4c8, 0x18191c, 0xe8e9ea, 0x1d3557, 0x7a1414, 0x5b6066, 0x2f4a3a, 0x9c6b1e, 0x0b5ea8];
@@ -404,7 +404,7 @@
         v.vy = 0;
       }
     }
-    v.roll = d.bike ? damp(v.roll, -v.steer * Math.min(1, Math.abs(v.speed) / 12) * 0.45, 6, dt) : damp(v.roll, v.steer * Math.min(1, Math.abs(v.speed) / 25) * 0.05, 6, dt);
+    v.roll = d.bike ? damp(v.roll, v.steer * Math.min(1, Math.abs(v.speed) / 12) * 0.45, 6, dt) : damp(v.roll, -v.steer * Math.min(1, Math.abs(v.speed) / 25) * 0.05, 6, dt);   // bikes lean into the turn, car bodies roll gently outwards
   }
   let bestAir = Number(MC.ls.get("metro:bestAir", "0")) || 0;
   function stunt(t) {
@@ -423,9 +423,11 @@
   function placeMesh(v, dt) {
     const m = v.mesh, u = m.userData;
     m.position.set(v.x, v.y, v.z); m.rotation.set(0, v.yaw, 0);
-    u.body.rotation.set(0, -Math.PI / 2, 0);
-    // Pitch and roll on the body so the shadow stays flat on the ground.
-    u.body.rotation.z = v.pitch; u.body.rotation.x = v.roll;
+    // Pitch and roll on the body so the shadow stays flat on the ground. Order ZXY = roll about the
+    // direction of travel, then pitch about the sideways axis, then the model's own -90 degree turn,
+    // exactly like the rider (YXZ: yaw, -pitch, -roll), so a leaning bike and its rider stay together.
+    u.body.rotation.order = "ZXY";
+    u.body.rotation.set(-v.pitch, -Math.PI / 2, -v.roll);
     u.shadow.position.y = (W.ground(v.x, v.z) - v.y) + 0.03; u.shadow.visible = v.y - W.ground(v.x, v.z) < 6;
     v.spin += v.speed * dt / u.wr;
     for (let i = 0; i < u.wheels.length; i++) {
@@ -844,18 +846,25 @@
     const m = player.model;
     if (v.def.bike) {
       m.visible = true;
-      const s = Math.sin(v.yaw), c = Math.cos(v.yaw), [so, sh] = v.def.seat;
-      m.position.set(v.x + s * so, v.y + sh - 0.12 + Math.sin(v.pitch) * so * -1, v.z + c * so);
-      m.rotation.set(0, 0, 0); m.rotation.order = "YXZ"; m.rotation.y = v.yaw; m.rotation.z = -v.roll; m.rotation.x = -v.pitch;
       P.pose(m, { mode: v.def.rider, phase: v.spin * 0.5, headYaw: clamp(player.headYaw, -1.2, 1.2), headPitch: player.headPitch });
     } else m.visible = false;
+  }
+  // The rider is glued to the bike: the seat point and the rotation both come from the bike body's own
+  // world matrix (after placeMesh), so leaning, wheelies and ramps can never pull the rider off the seat.
+  const seatP = new THREE.Vector3(), riderQ = new THREE.Quaternion(), faceFwd = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
+  function placeRider(v) {
+    const m = player.model, body = v.mesh.userData.body, [so, sh] = v.def.seat;
+    body.updateWorldMatrix(true, false);
+    seatP.set(so, sh - 0.12, 0).applyMatrix4(body.matrixWorld);   // body space: +x is the front of the bike
+    body.matrixWorld.decompose(tmpP, riderQ, tmpS);
+    m.position.copy(seatP); m.quaternion.copy(riderQ).multiply(faceFwd);
   }
 
   MC.systems.push({
     update(dt) {
       updatePlayerVehicle(dt);
       for (const v of vehicles) if (!v.traffic && v !== player.vehicle && (!v.onGround || Math.abs(v.speed) > 0.05)) { drive(v, dt, { fwd: 0, turn: 0, hand: true }); placeMesh(v, dt); }
-      if (player.vehicle) placeMesh(player.vehicle, dt);
+      if (player.vehicle) { placeMesh(player.vehicle, dt); if (player.vehicle.def.bike) placeRider(player.vehicle); }
       updateTraffic(dt);
       updatePlane(dt);
       flashPlane(plane, MC.clock.t); for (const p of parkedPlanes) flashPlane(p, MC.clock.t + 0.4);

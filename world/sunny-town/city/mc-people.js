@@ -315,7 +315,8 @@
       const p = mode === "pedal" ? ph : 0;
       L[0].hip.rotation.x = -1.1 + Math.sin(p) * 0.35; L[1].hip.rotation.x = -1.1 - Math.sin(p) * 0.35;
       L[0].knee.rotation.x = 1.2 + Math.cos(p) * 0.3; L[1].knee.rotation.x = 1.2 - Math.cos(p) * 0.3;
-      L[0].hip.rotation.z = -0.12; L[1].hip.rotation.z = 0.12;
+      const knees = mode === "ride" ? 0.26 : 0.12;   // knees hug the motorbike's tank
+      L[0].hip.rotation.z = -knees; L[1].hip.rotation.z = knees;
       for (let i = 0; i < 2; i++) { A[i].sh.rotation.x = -1.0; A[i].sh.rotation.z = (i ? 1 : -1) * 0.12; A[i].elbow.rotation.x = -0.35; }
       u.shadow.visible = false;
     } else if (mode === "ko") {
