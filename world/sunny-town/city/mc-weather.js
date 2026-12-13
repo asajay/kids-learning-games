@@ -23,7 +23,7 @@
   scene.add(overcast);
 
   // ---------- Rain: line drops in a box that follows the camera ----------
-  const DROPS = { low: 1200, medium: 2400, high: 3600 }[MC.GFX] || 1800, BOX = 40, H = 26;
+  const DROPS = Math.round(({ low: 1200, medium: 2400, high: 3600 }[MC.GFX] || 1800) * (MC.saver ? 0.5 : 1)), BOX = 40, H = 26;
   const off = new Float32Array(DROPS * 2 * 3), end = new Float32Array(DROPS * 2);
   for (let i = 0; i < DROPS; i++) {
     const x = Math.random() * BOX, y = Math.random() * H, z = Math.random() * BOX;

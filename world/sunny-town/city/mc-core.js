@@ -16,18 +16,71 @@
   const PROFILES = {
     // npcs: walkers. near/maxFull: only the nearest people (within `near` metres, at most `maxFull`) get the full
     // jointed model; everyone else is drawn as one instanced crowd (2 draw calls), which keeps big crowds cheap.
-    low:    { pr: 1,    shadows: 0,    shadowEvery: 0, npcs: 45,  near: 22, maxFull: 10, traffic: 12, draw: 240, trees: 0.5, grass: 0,    aa: false, fancy: false },
-    medium: { pr: 1.25, shadows: 1024, shadowEvery: 3, npcs: 85,  near: 30, maxFull: 16, traffic: 18, draw: 380, trees: 0.8, grass: 2500, aa: true,  fancy: false },
-    high:   { pr: 1.5,  shadows: 2048, shadowEvery: 2, npcs: 125, near: 40, maxFull: 24, traffic: 26, draw: 560, trees: 1,   grass: 6000, aa: true,  fancy: true  },
+    // smallFar / midFar: small props (grass, bins, signal lenses) and mid-size ones (trees, lamps) are hidden past
+    // these distances, in 90 m chunks, so the GPU only draws what you can actually see.
+    low:    { pr: 1,    shadows: 0,    shadowEvery: 0, npcs: 45,  near: 22, maxFull: 10, traffic: 12, draw: 240, trees: 0.5, grass: 0,    aa: false, fancy: false, smallFar: 60,  midFar: 150 },
+    medium: { pr: 1.25, shadows: 1024, shadowEvery: 3, npcs: 85,  near: 30, maxFull: 16, traffic: 18, draw: 380, trees: 0.8, grass: 2500, aa: true,  fancy: false, smallFar: 85,  midFar: 220 },
+    high:   { pr: 1.5,  shadows: 2048, shadowEvery: 3, npcs: 125, near: 40, maxFull: 24, traffic: 26, draw: 560, trees: 1,   grass: 6000, aa: true,  fancy: true,  smallFar: 110, midFar: 300 },
   };
   let gfx = ls.get("metro:gfx", touch ? "low" : "medium");
   if (!PROFILES[gfx]) gfx = "medium";
   MC.GFX = gfx;
   MC.Q = Object.assign({}, PROFILES[gfx]);
   MC.Q.pr = Math.min(window.devicePixelRatio || 1, MC.Q.pr);
-  MC.fps = Number(ls.get("metro:fps", touch ? "30" : "60")) === 30 ? 30 : 60;
+  // Battery saver: on top of any graphics level, the coolest settings. 30 fps, sharpness 1x or less,
+  // smaller and rarer shadows, no anti-aliasing, fewer people and cars, shorter view and less grass.
+  MC.saver = ls.get("metro:saver", "0") === "1";
+  if (MC.saver) {
+    const Q = MC.Q;
+    Object.assign(Q, {
+      pr: Math.min(Q.pr, 1) * 0.85, shadows: Math.min(Q.shadows, 1024), shadowEvery: Q.shadows ? 6 : 0, aa: false, fancy: false,
+      npcs: Math.round(Q.npcs * 0.6), maxFull: Math.round(Q.maxFull * 0.6), near: Q.near * 0.8, traffic: Math.round(Q.traffic * 0.7),
+      draw: Math.round(Q.draw * 0.75), trees: Q.trees * 0.8, grass: Math.round(Q.grass * 0.4), smallFar: Math.round(Q.smallFar * 0.65), midFar: Math.round(Q.midFar * 0.75),
+    });
+  }
+  MC.fps = MC.saver ? 30 : Number(ls.get("metro:fps", touch ? "30" : "60")) === 30 ? 30 : 60;
   MC.setGfx = v => { ls.set("metro:gfx", v); location.reload(); };
-  MC.setFps = v => { ls.set("metro:fps", String(v)); MC.fps = v; };
+  MC.setFps = v => { ls.set("metro:fps", String(v)); MC.fps = MC.saver ? 30 : v; };
+  MC.setSaver = on => { ls.set("metro:saver", on ? "1" : "0"); location.reload(); };
+
+  // ---------- Chunked instancing ----------
+  // A big InstancedMesh (6000 grass tufts, 650 trees...) is one object covering the whole city, so the GPU drew
+  // every copy everywhere. Split the heavy ones into 90 m chunks: chunks off screen are skipped (frustum culling) and
+  // chunks of small things far away are hidden. Draw calls go up a little, triangles drop a lot.
+  const chunks = [];
+  MC.chunkInstances = function (scene) {
+    const THREE = MC.THREE, CELL = 90, m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), c = new THREE.Color();
+    for (const o of [...scene.children]) {
+      if (!o.isInstancedMesh || o.count < 40 || o.frustumCulled === false || !o.visible || o.userData.noChunk) continue;
+      const geo = o.geometry; if (!geo.boundingSphere) geo.computeBoundingSphere();
+      // Only the heavy ones are worth splitting (each chunk is an extra draw call).
+      if ((geo.index ? geo.index.count : geo.attributes.position.count) / 3 * o.count < 8000) continue;
+      const cells = new Map(); let scaleSum = 0;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m4); m4.decompose(p, q, sc); scaleSum += Math.max(sc.x, sc.y, sc.z);
+        const key = Math.floor(p.x / CELL) + "," + Math.floor(p.z / CELL);
+        let cell = cells.get(key); if (!cell) cells.set(key, cell = []); cell.push(i);
+      }
+      if (cells.size < 2) continue;
+      const size = geo.boundingSphere.radius * scaleSum / o.count;
+      const far = size < 0.9 ? MC.Q.smallFar : size < 4 ? MC.Q.midFar : Infinity;
+      for (const idx of cells.values()) {
+        const part = new THREE.InstancedMesh(geo, o.material, idx.length);
+        idx.forEach((src, k) => { o.getMatrixAt(src, m4); part.setMatrixAt(k, m4); if (o.instanceColor) { o.getColorAt(src, c); part.setColorAt(k, c); } });
+        Object.assign(part, { castShadow: o.castShadow, receiveShadow: o.receiveShadow, renderOrder: o.renderOrder, name: o.name });
+        part.layers.mask = o.layers.mask;
+        part.computeBoundingSphere();
+        scene.add(part);
+        if (far < Infinity) chunks.push({ m: part, x: part.boundingSphere.center.x, z: part.boundingSphere.center.z, r: part.boundingSphere.radius, far });
+      }
+      scene.remove(o);
+    }
+    return chunks.length;
+  };
+  // Hide far chunks of small props (called a few times a second).
+  MC.updateChunks = function (cx, cz) {
+    for (const k of chunks) { const d = Math.hypot(k.x - cx, k.z - cz) - k.r; k.m.visible = d < k.far; }
+  };
   MC.sens = Number(ls.get("metro:sens", "1")) || 1;
 
   // ---------- Maths ----------

@@ -15,7 +15,7 @@
 
   // ---------- Renderer, scene, camera ----------
   const canvas = $("view");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: MC.saver ? "low-power" : "high-performance" });
   renderer.setPixelRatio(Q.pr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -103,6 +103,7 @@
 
   // ---------- The world ----------
   W.build(scene);
+  MC.chunkInstances(scene);
   // Far mountains stay visible through the fog as a blue haze.
   scene.traverse(o => { if (o.isMesh && /mountain/.test(o.name)) { o.material = o.material.clone(); o.material.fog = false; o.material.color.set(0x8fa9bd); } });
 
@@ -506,10 +507,11 @@
   }
 
   // ---------- Menus ----------
-  let started = false, paused = true;
+  let started = false, paused = true, chunkT = 0;
   function syncMenu() {
     document.querySelectorAll("[data-gfx]").forEach(b => b.classList.toggle("active", b.dataset.gfx === MC.GFX));
-    document.querySelectorAll("[data-fps]").forEach(b => b.classList.toggle("active", Number(b.dataset.fps) === MC.fps));
+    document.querySelectorAll("[data-fps]").forEach(b => { b.classList.toggle("active", Number(b.dataset.fps) === MC.fps); b.disabled = MC.saver && b.dataset.fps === "60"; });
+    document.querySelectorAll("[data-saver]").forEach(b => b.classList.toggle("active", (b.dataset.saver === "1") === MC.saver));
     document.querySelectorAll("[data-time]").forEach(b => b.classList.toggle("active", b.dataset.time === DN.mode));
     document.querySelectorAll("[data-weather]").forEach(b => b.classList.toggle("active", b.dataset.weather === MC.weather));
     $("sens").value = MC.sens;
@@ -517,6 +519,7 @@
   }
   document.querySelectorAll("[data-gfx]").forEach(b => b.addEventListener("click", () => { if (b.dataset.gfx !== MC.GFX) MC.setGfx(b.dataset.gfx); }));
   document.querySelectorAll("[data-fps]").forEach(b => b.addEventListener("click", () => { MC.setFps(Number(b.dataset.fps)); syncMenu(); }));
+  document.querySelectorAll("[data-saver]").forEach(b => b.addEventListener("click", () => { if ((b.dataset.saver === "1") !== MC.saver) MC.setSaver(b.dataset.saver === "1"); }));
   document.querySelectorAll("[data-time]").forEach(b => b.addEventListener("click", () => { MC.setTimeMode(b.dataset.time); syncMenu(); }));
   document.querySelectorAll("[data-weather]").forEach(b => b.addEventListener("click", () => { if (MC.setWeather) MC.setWeather(b.dataset.weather); syncMenu(); }));
   MC.syncMenu = syncMenu;
@@ -563,6 +566,7 @@
     foamMat.opacity = 0.25 + Math.sin(t * 0.9) * 0.18; foam.position.z = W.SHORE + 0.2 + Math.sin(t * 0.9) * 0.5;
     const on = (t % 1.6) < 0.25; for (const b of beacons) b.visible = on;
     if (W.updateLights) W.updateLights(t);
+    if ((chunkT -= dt) <= 0) { chunkT = 0.25; MC.updateChunks(camera.position.x, camera.position.z); }
     updateTime(dt);
     if (W.fountainSpray) { W.fountainSpray.scale.set(1 + Math.sin(t * 6) * 0.05, 1 + Math.sin(t * 4) * 0.08, 1 + Math.cos(t * 6) * 0.05); }
     if (W.clouds) W.clouds.position.x = Math.sin(t * 0.004) * 350;
@@ -577,9 +581,14 @@
     if ((mapT -= dt) <= 0) { mapT = 0.1; drawMap(); MC.mapMarkers.length = 0; }
     $("hp-fill").style.width = `${clamp(player.hp / player.maxHp, 0, 1) * 100}%`;
   }
+  // Idle cool-down: no keys, mouse or touch for 10 s (or the game window isn't focused) -> draw at 20 fps.
+  let lastInput = performance.now();
+  for (const ev of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true });
+  MC.idle = () => !player.vehicle?.speed && (performance.now() - lastInput > 10000 || !document.hasFocus());
   function frame(now) {
     requestAnimationFrame(frame);
-    const minGap = 1000 / MC.fps - 1.5;
+    const cap = MC.idle() ? Math.min(20, MC.fps) : MC.fps;
+    const minGap = 1000 / cap - 1.5;
     if (now - last < minGap) return;
     let dt = (now - last) / 1000; last = now;
     if (paused) { if (frameNo % 8 === 0) render(); frameNo++; return; }   // menu open: draw rarely to stay cool
@@ -588,7 +597,7 @@
     render();
     // Automatic sharpness drop if the device struggles (keeps it smooth and cool).
     avgMs = avgMs * 0.95 + dt * 1000 * 0.05;
-    if (avgMs > 1000 / MC.fps * 1.5) { slowT += dt; if (slowT > 3 && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); slowT = 0; } } else slowT = 0;
+    if (avgMs > 1000 / cap * 1.5) { slowT += dt; if (slowT > 3 && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); slowT = 0; } } else slowT = 0;
   }
   function render() {
     frameNo++;
