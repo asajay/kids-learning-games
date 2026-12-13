@@ -2007,7 +2007,14 @@
     const on = e => { e.preventDefault(); look.btn = dir; b.classList.add("on"); }, off = () => { if (look.btn === dir) look.btn = null; b.classList.remove("on"); };
     b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
   }
+  // Frame-rate cap: draw at most 60 (or 30) frames a second, even on 120/144 Hz screens, and only about
+  // 8 a second while the menu covers the town. Fewer frames = a cooler, quieter laptop and longer battery.
+  let nextDraw = 0;
   function frame(now) {
+    const menuUp = !welcomeEl.classList.contains("hidden") || document.hidden;
+    const gap = 1000 / (menuUp ? 8 : (window.SunnyTownGfx ? window.SunnyTownGfx.fps() : 60));
+    if (now < nextDraw - 2) { requestAnimationFrame(frame); return; }
+    nextDraw = now - nextDraw > gap ? now + gap : nextDraw + gap;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (camFocus.on) { for (const k in keys) keys[k] = false; target = null; stick.x = 0; stick.y = 0; }
     syncEyesUI();
@@ -2447,6 +2454,30 @@
   document.getElementById("menu-view").addEventListener("click", () => { const vb = document.getElementById("view-btn"); if (vb && !vb.classList.contains("hidden")) vb.click(); refreshMenu(); });
   refreshMenu();
   window.SunnyTownMenu = { open: openMenu, close: closeMenu };
+  // Graphics and Colours inside the ⚙️ Settings panel too (not only in the main menu).
+  if (window.BrainPanel && window.BrainPanel.addSection) {
+    window.BrainPanel.addSection(el => {
+      const G = window.SunnyTownGfx;   // set by the 3D view, which loads after this file
+      const sec = el("section", { class: "sp-town" }, [el("h3", { text: "🖼️ Graphics" })]);
+      const chips = (label, opts, cur, pick) => {
+        const box = el("div", { class: "sp-choices", role: "radiogroup", "aria-label": label });
+        opts.forEach(([id, text]) => { const b = el("button", { type: "button", class: "chip" + (id === cur ? " active" : ""), role: "radio", "aria-checked": String(id === cur), text }); b.addEventListener("click", () => pick(id, box, b)); box.appendChild(b); });
+        return el("div", { class: "sp-block" }, [el("p", { class: "sp-sub", text: label }), box]);
+      };
+      const mark = (box, b) => box.querySelectorAll(".chip").forEach(x => { x.classList.toggle("active", x === b); x.setAttribute("aria-checked", String(x === b)); });
+      if (G) {
+        sec.appendChild(chips("Quality (the town reloads)", [["ultra", "💎 Ultra"], ["high", "✨ High"], ["low", "⚡ Low"]], G.get(), id => { if (id !== G.get()) { storeSave(); G.set(id); } }));
+        sec.appendChild(chips("Battery saver: cooler laptop, longer battery (the town reloads)", [["off", "Off"], ["on", "🔋 On"]], G.saver() ? "on" : "off", id => { if ((id === "on") !== G.saver()) { storeSave(); G.setSaver(id === "on"); } }));
+        if (!G.saver()) sec.appendChild(chips("Frame rate", [["60", "60 a second (smooth)"], ["30", "30 a second (cooler)"]], String(G.fps()), (id, box, b) => { G.setFps(id); mark(box, b); }));
+      } else sec.appendChild(el("p", { class: "sp-sub", text: "Graphics options are for the 3D view." }));
+      return sec;
+    });
+    if (window.TownThemes) window.BrainPanel.addSection(el => {
+      const grid = el("div", { class: "theme-grid sp-themes" });
+      window.TownThemes.mountPicker(grid);
+      return el("section", { class: "sp-town" }, [el("h3", { text: "🎨 Colours" }), grid]);
+    });
+  }
   if (window.BrainPanel) window.BrainPanel.mount(document.getElementById("hud-tools"));
   addEventListener("pagehide", storeSave);
   canvas.tabIndex = 0;

@@ -300,3 +300,9 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
 .gfx-opt small { display: block; font-weight: normal; font-size: .85rem; color: var(--t-muted); margin-top: 3px; }
 .gfx-opt[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 0; }
 .menu-row .menu-btn.small { min-width: 0; }
+
+/* Graphics and Colours inside the ⚙️ Settings panel (light panel, so fixed light colours) */
+.sp-panel .sp-sub { margin: 10px 0 6px; font-size: .9rem; color: #495057; }
+.sp-panel .sp-themes { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.sp-panel .sp-themes .theme-card { background: #f1f3f5; color: #212529; }
+.sp-panel .sp-themes .theme-card[aria-pressed="true"] { border-color: #f59f00; box-shadow: 0 0 0 3px rgba(245,159,0,.35); }

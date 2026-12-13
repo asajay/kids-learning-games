@@ -13,7 +13,17 @@ const GFX_KEY = "town:gfx";
 let GFX = touch ? "high" : "ultra";
 try { const g = localStorage.getItem(GFX_KEY); if (["ultra", "high", "low"].includes(g)) GFX = g; } catch {}
 const ULTRA = GFX === "ultra", HIGH = GFX !== "low";
-window.SunnyTownGfx = { get: () => GFX, set(v) { try { localStorage.setItem(GFX_KEY, v); } catch {} location.reload(); } };
+// Battery saver keeps the chosen look for the town itself but drops the costly extras (glow, reflections,
+// ambient occlusion), draws at normal sharpness, refreshes shadows less often and runs at 30 frames a second.
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const SAVER = lsGet("town:saver") === "1";
+const FX = HIGH && !SAVER;   // camera effects and mirror water
+window.SunnyTownGfx = {
+  get: () => GFX, set(v) { try { localStorage.setItem(GFX_KEY, v); } catch {} location.reload(); },
+  saver: () => SAVER, setSaver(on) { try { localStorage.setItem("town:saver", on ? "1" : "0"); } catch {} location.reload(); },
+  // Frame-rate cap: 60 by default (fast 120/144 Hz screens would otherwise draw over twice as often), 30 in battery saver.
+  fps: () => SAVER ? 30 : (lsGet("town:fps") === "30" ? 30 : 60), setFps(v) { try { localStorage.setItem("town:fps", String(v)); } catch {} },
+};
 
 function webglOK() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; }
@@ -32,8 +42,9 @@ function setup() {
   canvas.setAttribute("aria-hidden", "true");
   document.body.insertBefore(canvas, document.getElementById("world"));
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ULTRA ? 1.5 : HIGH ? (touch ? 1 : 1.25) : 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, SAVER ? 1 : ULTRA ? 1.5 : HIGH ? (touch ? 1 : 1.25) : 1.25));
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;   // shadows are redrawn every other frame (every third in battery saver), see frame()
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Film-like colour: highlights roll off softly like a real camera instead of clipping.
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -48,13 +59,13 @@ function setup() {
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.2, 160);
   let zoom = 1, eyesWas = false;
-  camera.layers.enable(1);   // layer 1: small grass and flowers (left out of water reflections to keep them fast)
+  camera.layers.enable(1); camera.layers.enable(2);   // layer 2: people, pets and cars (left out of water reflections)   // layer 1: small grass and flowers (left out of water reflections to keep them fast)
 
   const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x4a5a32, 0.55);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
-  sun.castShadow = true;
-  const SHADOW = HIGH ? 2048 : 1024;
+  sun.castShadow = true; sun.shadow.camera.layers.enable(2);
+  const SHADOW = HIGH && !SAVER ? 2048 : 1024;
   sun.shadow.mapSize.set(SHADOW, SHADOW);
   const sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 60;
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.025; sun.shadow.radius = touch ? 1.5 : 2.5;
@@ -303,7 +314,7 @@ function setup() {
   // Water reflections are a second drawing of the whole town, so each mirror is redrawn only every other frame, once.
   let frameNo = 0, mirrorsOn = true;
   const lazyMirror = w => { const draw = w.onBeforeRender; let done = -1; w.onBeforeRender = (...a) => { if (!mirrorsOn || done === frameNo || (frameNo + w.id) % 2) return; done = frameNo; draw(...a); }; };
-  if (HIGH) {
+  if (FX) {
     const seaW = new Water(new THREE.PlaneGeometry(W + 160, 60), {
       textureWidth: 512, textureHeight: 512, waterNormals: mirrorNormals,
       sunDirection: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: 0xfff1dc, waterColor: 0x062d38, distortionScale: 0.9, fog: true,
@@ -585,6 +596,73 @@ function setup() {
     scene.add(im);
     return im;
   }
+  // ---------- Fewer draw calls: meshes that never move are joined into one mesh per material ----------
+  // Each mesh is one "draw call" for the graphics card, so a lamp post made of 8 parts costs 8. Joining all the
+  // still parts that share a material (per area of the map, so off-screen areas are still skipped) costs one.
+  function joinGeometries(list, toLocal) {
+    // list: [{ geo, matrix }] -> one indexed geometry with position, normal and (if any have it) uv.
+    const withUv = list.some(e => e.geo.attributes.uv), withCol = list.some(e => e.geo.attributes.color);
+    let nv = 0, ni = 0;
+    for (const e of list) { const c = e.geo.attributes.position.count; nv += c; ni += e.geo.index ? e.geo.index.count : c; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = withUv ? new Float32Array(nv * 2) : null, col = withCol ? new Float32Array(nv * 3).fill(1) : null;
+    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    const nm = new THREE.Matrix3(), pv = new THREE.Vector3();
+    let vo = 0, io = 0;
+    for (const { geo, matrix } of list) {
+      const m = toLocal ? new THREE.Matrix4().multiplyMatrices(toLocal, matrix) : matrix;
+      nm.getNormalMatrix(m);
+      const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, C = geo.attributes.color, c = P.count;
+      for (let i = 0; i < c; i++) {
+        pv.fromBufferAttribute(P, i).applyMatrix4(m); pos.set([pv.x, pv.y, pv.z], (vo + i) * 3);
+        if (N) { pv.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.set([pv.x, pv.y, pv.z], (vo + i) * 3); }
+        if (uv && U) uv.set([U.getX(i), U.getY(i)], (vo + i) * 2);
+        if (col && C) col.set([C.getX(i), C.getY(i), C.getZ(i)], (vo + i) * 3);
+      }
+      if (geo.index) for (let i = 0; i < geo.index.count; i++) idx[io++] = geo.index.getX(i) + vo; else for (let i = 0; i < c; i++) idx[io++] = vo + i;
+      vo += c;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+    if (uv) g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+    return g;
+  }
+  const canJoin = o => o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && !o.userData.keep && !o.morphTargetInfluences && o.geometry.attributes.position && !!o.geometry.attributes.normal;
+  // Join the still parts inside one moving thing (a car): the result moves with it.
+  function joinWithin(root, skip) {
+    root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), buckets = new Map();
+    root.traverse(o => { if (o === root || !canJoin(o) || skip(o)) return; const k = o.material.uuid + "|" + o.castShadow + o.receiveShadow + "|" + o.renderOrder + "|" + o.layers.mask; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(o); });
+    for (const list of buckets.values()) {
+      if (list.length < 2) continue;
+      const m = new THREE.Mesh(joinGeometries(list.map(o => ({ geo: o.geometry, matrix: o.matrixWorld })), inv), list[0].material);
+      Object.assign(m, { castShadow: list[0].castShadow, receiveShadow: list[0].receiveShadow, renderOrder: list[0].renderOrder }); m.layers.mask = list[0].layers.mask;
+      list.forEach(o => o.parent.remove(o)); root.add(m);
+    }
+  }
+  // Join the still scenery (lamps, benches, signs, fences, gates...) in world space, in areas of 16 x 16 tiles.
+  function joinScenery() {
+    const buckets = new Map(); let before = 0;
+    scene.updateMatrixWorld(true);
+    for (const top of [...scene.children]) {
+      if (top.type !== "Group" || Object.keys(top.userData).length) continue;
+      top.traverse(o => {
+        if (!canJoin(o)) return;
+        const c = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), area = Math.max(-1, Math.min(4, Math.floor(c.x / 16))) + "," + Math.max(-1, Math.min(3, Math.floor(c.z / 16)));
+        const k = area + "|" + o.material.uuid + "|" + o.castShadow + o.receiveShadow + "|" + o.renderOrder + "|" + o.layers.mask;
+        if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(o); before++;
+      });
+    }
+    let after = 0;
+    for (const list of buckets.values()) {
+      after++;
+      if (list.length < 2) continue;
+      const m = new THREE.Mesh(joinGeometries(list.map(o => ({ geo: o.geometry, matrix: o.matrixWorld }))), list[0].material);
+      Object.assign(m, { castShadow: list[0].castShadow, receiveShadow: list[0].receiveShadow, renderOrder: list[0].renderOrder }); m.layers.mask = list[0].layers.mask;
+      list.forEach(o => o.parent.remove(o)); scene.add(m);
+    }
+    api.joined = [before, after];
+  }
   const rnd = (t, k) => { const h = Math.sin((t.x ?? t[0]) * 12.9898 + (t.y ?? t[1]) * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
   // Bark: grey-brown with vertical cracks.
   const barkTex = (() => { const [c, g] = mk(64, 128); g.fillStyle = "#5a4a3c"; g.fillRect(0, 0, 64, 128);
@@ -704,7 +782,7 @@ function setup() {
   for (let y = 0; y < 40; y++) for (let x = 0; x < W; x++) {
     const v = S.at(x, y);
     if (v === TL.G || v === TL.TREE || v === TL.FLOWER) {
-      const n = ULTRA ? 8 : HIGH ? (touch ? 3 : 5) : 3;
+      const n = SAVER ? 3 : ULTRA ? 8 : HIGH ? (touch ? 3 : 5) : 3;
       for (let i = 0; i < n; i++) tuftSpots.push([x + 0.1 + rnd([x, y], i) * 0.8, y + 0.1 + rnd([x, y], i + 9) * 0.8]);
     }
     if (v === TL.FLOWER) for (let i = 0; i < 5; i++) flowerSpots.push([x + 0.15 + rnd([x, y], i + 20) * 0.7, y + 0.15 + rnd([x, y], i + 30) * 0.7, i]);
@@ -786,7 +864,7 @@ function setup() {
       const head = new THREE.Mesh(headGeo, blackMat); head.position.y = 1.8; head.castShadow = true; g.add(head);
       const lenses = ["red", "amber", "green"].map((n, i) => {
         const yy = 2.0 - i * 0.2;
-        const l = new THREE.Mesh(lensGeo, lightMats[n][0]); l.position.set(0, yy, 0.085); g.add(l);
+        const l = new THREE.Mesh(lensGeo, lightMats[n][0]); l.userData.keep = true; l.position.set(0, yy, 0.085); g.add(l);
         const hood = new THREE.Mesh(hoodGeo, blackMat); hood.position.set(0, yy + 0.01, 0.14); g.add(hood);
         const gl = new THREE.Sprite(glowMatsTL[n]); gl.scale.set(0.5, 0.5, 1); gl.position.set(0, yy, 0.16); gl.visible = false; g.add(gl);
         return [n, l, gl];
@@ -836,7 +914,7 @@ function setup() {
     const water = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshStandardMaterial({ color: 0x24402f, roughness: 0.05, metalness: 0.1, normalMap: pondNormal, normalScale: new THREE.Vector2(0.35, 0.35), transparent: true, opacity: 0.9 }));
     water.rotation.x = -Math.PI / 2; water.scale.set(rx - 0.05, rz - 0.05, 1); water.position.set(cx, 0.03, cz);
     water.receiveShadow = true; scene.add(water); api.pondWater = water;
-    if (ULTRA) {
+    if (ULTRA && !SAVER) {
       const pw = new Water(new THREE.CircleGeometry(1, 64), { textureWidth: 256, textureHeight: 256, waterNormals: mirrorNormals,
         sunDirection: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: 0xfff1dc, waterColor: 0x10281c, distortionScale: 0.7, fog: true });
       pw.material.uniforms.size.value = 3;
@@ -941,7 +1019,7 @@ function setup() {
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.6, 12), lambert(0xe03131)); cap.position.y = 5.75; lh.add(cap);
     const beamGeoL = new THREE.ConeGeometry(1.4, 9, 16, 1, true); beamGeoL.rotateZ(Math.PI / 2); beamGeoL.translate(4.5, 0, 0);
     const lhBeam = new THREE.Mesh(beamGeoL, new THREE.MeshBasicMaterial({ color: 0xfff3bf, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    lhBeam.position.y = 5.15; lh.add(lhBeam);
+    lhBeam.position.y = 5.15; lhBeam.userData.keep = true; lamp.userData.keep = true; lh.add(lhBeam);
     lh.position.set(-3.5, 0, 44.5); scene.add(lh);
     api.lighthouse = lhBeam;
     // Roads carry on out of town past each gate, so cars leaving town stay on the road until they are out of sight.
@@ -1292,6 +1370,7 @@ function setup() {
       const torsoD = new THREE.Mesh(torsoGeoM, cloth(S.player.shirt)); torsoD.scale.set(ADULT, ADULT, ADULT * 0.62); torsoD.position.set(cx + 0.02, h1 + 0.12 - 0.93 * ADULT, 0.1); g.add(torsoD);
       const hair = new THREE.Mesh(new THREE.SphereGeometry(0.068 * ADULT, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), lambert(muted(S.player.hat || S.player.hair, 0.12))); hair.scale.set(0.93, 1.12, 1.04); hair.position.set(cx + 0.02, h1 + 0.125, 0.1); g.add(hair);
     }
+    joinWithin(g, o => wheels.some(w => w === o.parent) || o === beam);
     g.userData = { tail, wheels };
     return g;
   }
@@ -1321,7 +1400,19 @@ function setup() {
     return g;
   }
 
+  // People, pets and cars live on layer 2: drawn and shadowed as usual, but left out of the water reflections.
+  const toL2 = o => { o.traverse(c => c.layers.set(2)); return o; };
+  makePerson = (f => o => toL2(f(o)))(makePerson);
+  makeCar = (f => (c, o) => toL2(f(c, o)))(makeCar);
+  makeAnimal = (f => (t, c) => toL2(f(t, c)))(makeAnimal);
   const npcMeshes = S.NPCS.map(n => { const m = n.dog ? makeAnimal("dog") : makePerson(n); m.userData.npc = n; scene.add(m); return m; });
+  // Far-away people: the same person standing still, joined into about five pieces instead of about thirty.
+  const npcFar = S.NPCS.map(n => {
+    if (n.dog) return null;
+    const f = makePerson(n); f.userData = {}; joinWithin(f, () => false); toL2(f);
+    f.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    f.visible = false; scene.add(f); return f;
+  });
   // Swimmers: their bodies sit low in the water, with a ripple ring round them.
   const rippleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
   const rippleGeo = new THREE.RingGeometry(0.18, 0.24, 24); rippleGeo.rotateX(-Math.PI / 2);
@@ -1445,7 +1536,7 @@ function setup() {
   // ---------- Each frame ----------
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), sunDir = new THREE.Vector3(-0.4, 0.8, 0.3);
   let camReady = false;
-  const ray = new THREE.Raycaster();
+  const ray = new THREE.Raycaster(); ray.layers.enable(2);
   const faceAngle = d => [Math.PI, Math.PI / 2, 0, -Math.PI / 2][d];
   const lerpAngle = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
   let lastNow = performance.now();
@@ -1516,6 +1607,7 @@ function setup() {
     if (slowT > 2000 && notch < steps.length) { while (notch < steps.length && steps[notch++]() === false); slowT = 0; frameAvg = 18; }
     else if (fastT > 10000 && notch > 0 && notch <= 2 && renderer.getPixelRatio() < maxPR) { setPR(Math.min(maxPR, renderer.getPixelRatio() + 0.25)); fastT = 0; notch = Math.max(0, notch - 1); }
   }
+  joinScenery();
   function frame(now) {
     keepSmooth(now - lastNow); frameNo++;
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
@@ -1549,8 +1641,11 @@ function setup() {
     // People far from the camera are skipped, and faces are only drawn up close.
     const cp = camera.position;
     S.NPCS.forEach((n, i) => {
-      const m = npcMeshes[i], dx = n.x / T - cp.x, dz = n.y / T - cp.z, d2 = dx * dx + dz * dz + cp.y * cp.y;
-      m.visible = d2 < (eyes ? 2500 : 1600); if (!m.visible) return;
+      const m = npcMeshes[i], f = npcFar[i], dx = n.x / T - cp.x, dz = n.y / T - cp.z, d2 = dx * dx + dz * dz + (cp.y - 0.5) * (cp.y - 0.5);
+      const show = d2 < (eyes ? 1225 : 1600), far = f && n.sit == null && d2 > 324;
+      m.visible = show && !far; if (f) f.visible = show && far;
+      if (!show) return;
+      if (far) { f.position.set(n.x / T, 0, n.y / T); m.rotation.y = f.rotation.y = lerpAngle(f.rotation.y, faceAngle(n.dir || 0), Math.min(1, dt * 12)); m.position.copy(f.position); return; }
       if (m.userData.face) m.userData.face.visible = d2 < 150;
       placeWalker(m, n, dt);
     });
@@ -1710,13 +1805,14 @@ function setup() {
     } else bubbleEl.classList.add("hidden");
 
     if (physSky) physSky.position.copy(camera.position);
+    if (frameNo % (SAVER ? 3 : 2) === 0 || frameNo < 4) renderer.shadowMap.needsUpdate = true;
     if (composer) { const ao = gtao && !gtaoOff; if (ao) aoHide(); composer.render(dt); if (ao) aoShow(); } else renderer.render(scene, camera);
   }
 
   // ---------- The camera's "film": ambient occlusion, bloom and anti-aliasing (High and Ultra) ----------
   let composer = null, gtao = null, bloom = null, gtaoOff = false;
   const aoList = [];
-  if (HIGH) {
+  if (FX) {
     const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 2 });
     composer = new EffectComposer(renderer, rt);
     composer.addPass(new RenderPass(scene, camera));

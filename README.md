@@ -45,3 +45,13 @@ It is on by default for ages 3 to 5, and any player can switch it on or off with
 The ⚙️ Settings panel (`js/settings-panel.js`) on the home page and every game lets each player pick a music track
 (Happy Hop, Calm Garden, Space Adventure, Retro Racer), set music and sound volumes, choose when questions are read
 aloud and how fast, and turn confetti on or off. Settings are saved per nickname on the device (`js/prefs.js`).
+
+## Versioning (so updates show without a hard refresh)
+
+Before every commit, run:
+
+```
+node tools/stamp-version.mjs
+```
+
+It adds `?v=<file hash>` to every local script and stylesheet in every page, so changed files get a new address and download fresh, and unchanged ones stay cached. It also writes `version.json` and a small check at the top of each page: if someone's browser shows an older copy of a page, the check sees the newer `version.json` and reloads the page once with the new version.
