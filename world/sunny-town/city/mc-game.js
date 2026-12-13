@@ -484,8 +484,56 @@
     g.strokeStyle = "#ff6b00"; g.lineWidth = 2; { const [, y] = toMap(0, W.SEA_LIMIT); g.setLineDash([4, 3]); g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); g.setLineDash([]); }
     g.strokeStyle = "#f8f9fa"; g.lineWidth = 3; { const [x0, y0] = toMap(-250, -250); const [x1, y1] = toMap(250, W.BEACH); g.beginPath(); g.moveTo(x0, y1); g.lineTo(x0, y0); g.lineTo(x1, y0); g.lineTo(x1, y1); g.stroke(); }
     g.font = "bold 13px Arial"; g.textAlign = "center"; g.fillStyle = "#fff"; g.strokeStyle = "rgba(0,0,0,.6)"; g.lineWidth = 3;
-    const ICON = { airport: "✈", police: "🚓", showroom: "🏍", park: "🦆", stunt: "⛰", warehouse: "⚠" };
-    for (const [k, s] of Object.entries(W.spots)) { const [x, y] = toMap(s.x, s.z); g.font = "16px Arial"; g.fillText(ICON[k] || "•", x, y); }
+  }
+  // Names of the buildings, written on the map as seen from the sky (drawn crisp each time the map updates):
+  // an icon on top and the name below, wrapped to fit inside its block so neighbours never overlap.
+  // Built on first use, after the life system has placed your home, the bank and the pet shop.
+  let labels = null;
+  function mapLabels() {
+    if (labels) return labels;
+    const life = window.MetroCity && window.MetroCity.life, PL = life ? life.PL : null;
+    const near = (b, pt) => pt && pt.x > b.x0 - 1 && pt.x < b.x1 + 1 && pt.z > b.z0 - 14 && pt.z < b.z1 + 14;
+    const NAME = { apartments: ["🏢", "Apartments"], office: ["🏬", "Offices"], towers: ["🏙️", "Sky Tower"], hotel: ["🏨", "Grand Hotel"], shops: ["🛍️", "Shops"], mall: ["🛒", "City Mall"],
+      park: ["🦆", "Park & Pond"], police: ["🚓", "Police Station"], gym: ["🥊", "Fight Gym"], services: ["⛽", "Petrol & Paint"], showroom: ["🏍️", "Showroom"],
+      warehouse: ["⚠️", "Gang Warehouse"], stunt: ["⛰️", "Stunt Park"], beachfront: ["☕", "Beach Café"] };
+    labels = [];
+    for (const b of W.blocks) {
+      let [icon, name] = NAME[b.type] || ["", b.type], home = false;
+      if (PL && b.type === "apartments" && near(b, PL.home)) { icon = "🏠"; name = "MY HOME"; home = true; }
+      else if (PL && b.type === "office" && near(b, PL.bank)) { icon = "🏦"; name = "Sunny Bank"; }
+      else if (PL && b.type === "shops" && near(b, PL.pets)) { icon = "🐶"; name = "Pet Shop"; }
+      labels.push({ x: b.cx, z: b.type === "park" ? b.z0 + 9 : b.cz, w: b.w, icon, name, home });
+    }
+    labels.push({ x: -90, z: -217, w: 200, icon: "✈️", name: "Sunny Town Airport", wide: true }, { x: 0, z: (W.BEACH + W.SHORE) / 2, w: 200, icon: "🏖️", name: "Beach", wide: true }, { x: 0, z: W.SHORE + 30, w: 200, icon: "🌊", name: "Sea", wide: true });
+    return labels;
+  }
+  function wrap(text, maxW) {
+    const words = text.split(" "), lines = []; let cur = "";
+    for (const wd of words) { const t = cur ? cur + " " + wd : wd; if (cur && mg.measureText(t).width > maxW) { lines.push(cur); cur = wd; } else cur = t; }
+    if (cur) lines.push(cur); return lines;
+  }
+  function drawLabels(toScreen, w, h) {
+    const k = mapBig ? w / 512 : (w / 150) * (512 / 520) / (512 / 520);   // screen pixels per base-map pixel
+    const pxPerM = k * (512 / 520);
+    mg.textAlign = "center"; mg.textBaseline = "middle";
+    for (const L of mapLabels()) {
+      const [x, y] = toScreen(L.x, L.z);
+      if (x < -80 || x > w + 80 || y < -40 || y > h + 40) continue;
+      const maxW = Math.max(30, L.w * pxPerM - 6);
+      const fs = Math.max(8, Math.min(L.home ? 13 : 11, Math.round(maxW / 6.5)));
+      mg.font = `bold ${fs}px system-ui, Arial`;
+      const lines = L.wide ? [L.icon + " " + L.name] : wrap(L.name, maxW);
+      const iconH = L.wide ? 0 : fs + 3, lh = fs + 2;
+      let tw = 0; for (const ln of lines) tw = Math.max(tw, mg.measureText(ln).width);
+      tw = Math.min(Math.max(tw, fs * 1.4) + 8, L.wide ? 999 : maxW + 6);
+      const th = iconH + lines.length * lh + 4, top = y - th / 2;
+      mg.fillStyle = L.home ? "rgba(47,158,68,.95)" : "rgba(20,24,30,.66)";
+      mg.beginPath(); if (mg.roundRect) mg.roundRect(x - tw / 2, top, tw, th, 5); else mg.rect(x - tw / 2, top, tw, th); mg.fill();
+      if (L.home) { mg.strokeStyle = "#fff"; mg.lineWidth = 1.5; mg.stroke(); }
+      mg.fillStyle = "#fff";
+      if (!L.wide) { mg.font = `${fs + 2}px system-ui, Arial`; mg.fillText(L.icon, x, top + 2 + iconH / 2); mg.font = `bold ${fs}px system-ui, Arial`; }
+      lines.forEach((ln, i) => mg.fillText(ln, x, top + 2 + iconH + lh * (i + 0.5)));
+    }
   }
   let mapBig = false, mapT = 0;
   function toggleMap() { mapBig = !mapBig; mm.classList.toggle("big", mapBig); }
@@ -498,6 +546,7 @@
     if (mapBig) mg.drawImage(BASE, 0, 0, w, h);
     else { const [px, py] = toMap(p.x, p.z), span = 150; mg.drawImage(BASE, px - span / 2, py - span / 2, span, span, 0, 0, w, h); }
     const toScreen = (x, z) => { const [mx, my] = toMap(x, z); if (mapBig) return [mx * w / 512, my * h / 512]; const [px, py] = toMap(p.x, p.z); return [(mx - px) * w / 150 + w / 2, (my - py) * h / 150 + h / 2]; };
+    drawLabels(toScreen, w, h);
     for (const mk of MC.mapMarkers) { const [x, y] = toScreen(mk.x, mk.z); mg.fillStyle = mk.color; mg.beginPath(); mg.arc(x, y, mk.r || 3, 0, 6.3); mg.fill(); }
     const [x, y] = toScreen(p.x, p.z), yaw = (player.vehicle ? player.vehicle.yaw : player.yaw);
     mg.translate(x, y); mg.rotate(-yaw + Math.PI);
