@@ -32,8 +32,8 @@
   }
   function wheel(r, w, spokes) {
     const g = new THREE.Group();
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r * 0.78, r * 0.24, 10, 24), tyreM); t.scale.z = w / (r * 0.48) * 0.5; g.add(t);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.56, r * 0.56, w * 0.6, 18).rotateX(Math.PI / 2), rimM); g.add(hub);
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r * 0.78, r * 0.24, 6, 16), tyreM); t.scale.z = w / (r * 0.48) * 0.5; g.add(t);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.56, r * 0.56, w * 0.6, 12).rotateX(Math.PI / 2), rimM); g.add(hub);
     for (let i = 0; i < (spokes || 5); i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(r * 0.1, r * 1.0, w * 0.65), chrome); s.rotation.z = i / (spokes || 5) * Math.PI; g.add(s); }
     MC.joinChildren(g);
     return g;
@@ -150,7 +150,17 @@
     Object.assign(g.userData, { body, wheels, wr, shadow: sh });
     return g;
   }
-  MC.makeVehicleMesh = (kind, color) => DEFS[kind].bike ? makeBike(kind, color) : makeCar(kind, color);
+  // Far-away version of the wheels: all tyres joined into one simple mesh (1 draw call instead of 12).
+  function addFarWheels(g) {
+    const u = g.userData, B = new MC.Batch();
+    for (const w of u.wheels) {
+      const cyl = new THREE.CylinderGeometry(u.wr, u.wr, 0.22, 10).rotateX(Math.PI / 2);
+      w.updateMatrix(); B.add("t", tyreM, cyl, w.matrix);
+    }
+    const holder = new THREE.Group(); u.body.add(holder); B.build(holder, false);
+    holder.visible = false; u.farWheels = holder;
+  }
+  MC.makeVehicleMesh = (kind, color) => { const g = DEFS[kind].bike ? makeBike(kind, color) : makeCar(kind, color); addFarWheels(g); return g; };
 
   // ---------- Vehicle objects ----------
   const vehicles = MC.vehicles = [];
@@ -429,7 +439,10 @@
       let want = car.cruise;
       if (car.pi === car.junctionAt) {
         const holder = reserved.get(car.junction);
-        if (holder && holder !== car) want = 0;
+        // Traffic lights: north-south cars go on the NS green, east-west cars on the EW green.
+        const ns = car.from[0] === car.to[0], phase = W.lightPhase ? W.lightPhase(MC.clock.t) : (ns ? "ns" : "ew");
+        if (holder !== car && phase !== (ns ? "ns" : "ew")) want = 0;
+        else if (holder && holder !== car) want = 0;
         else {
           const ex = car.path[car.path.length - 1];
           const exitBusy = vehicles.some(v => v !== car && Math.hypot(v.x - ex[0], v.z - ex[1]) < 6);
@@ -597,7 +610,12 @@
       // Hide far vehicles (cheaper); traffic dots on the map.
       for (const v of vehicles) {
         const d = Math.hypot(v.x - player.x, v.z - player.z);
-        v.mesh.visible = d < MC.Q.draw * 0.7;
+        v.mesh.visible = d < MC.Q.draw * 0.55;
+        const far = d > 55, u = v.mesh.userData;
+        if (v.far !== far) { v.far = far; for (const w of u.wheels) w.visible = !far; u.farWheels.visible = far; }
+        // Only nearby vehicles cast shadows (the shadow pass is a big part of the GPU's work).
+        const cast = d < 45;
+        if (v.cast !== cast) { v.cast = cast; v.mesh.traverse(o => { if (o.isMesh && o !== v.mesh.userData.shadow) o.castShadow = cast; }); }
         if (v.slot && d < 60) continue;
       }
       if (player.vehicle) MC.mapMarkers.push({ x: player.vehicle.x, z: player.vehicle.z, color: "#ffd43b", r: 2 });
