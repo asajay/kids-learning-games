@@ -234,14 +234,17 @@
     body.scale.setScalar(scale);
     const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.position.y = 0.03; sh.renderOrder = -1; g.add(sh);
     const face = new THREE.Group();
+    P.all.push(g);
     g.userData = {
       body, hips: b.hips, spine: b.spine, head: b.head, face, shadow: sh, parts: [mesh], mesh, pal, phase: R() * TAU2, scale,
       legs: [{ hip: b.hipL, knee: b.kneeL }, { hip: b.hipR, knee: b.kneeR }],
       arms: [{ sh: b.shL, elbow: b.elbowL }, { sh: b.shR, elbow: b.elbowR }],
-      top: o.jacket ?? shirtC, skin: skinC,
+      top: o.jacket ?? shirtC, skin: skinC, elbowL: b.elbowL, umbC: Math.floor(Math.random() * 64), umbF: -1,
     };
     return g;
   };
+  // Every person made (the weather draws their umbrellas). P.rain: 1 while it rains, P.frame: frame stamp.
+  P.all = []; P.rain = 0; P.frame = 0;
   P.templateCount = () => templates.size;
   // ----- Poses -----
   // st: { move: 0..1 walk amount, run: bool, phase, mode: stand|sit|swim|ride|pedal|ko|punch|kick, act: 0..1 action time,
@@ -332,6 +335,12 @@
       u.spine.rotation.x = -0.35; u.head.rotation.x = 0.3; A[0].sh.rotation.z = -0.6; A[1].sh.rotation.z = 0.6;
     } else if (mode === "talk") {
       A[1].sh.rotation.x = -0.5 - Math.sin(ph * 1.5) * 0.2; A[1].elbow.rotation.x = -1.1;
+    }
+    // Rain: hold an umbrella up in the left hand (not while fighting, swimming, riding or lying down).
+    const calm = (mode === "stand" && !st.guard && !st.air) || mode === "talk" || mode === "phone" || mode === "sit";
+    if (P.rain && calm) {
+      A[0].sh.rotation.set(-0.18, 0, 0.22); A[0].elbow.rotation.set(-2.05, 0, 0);
+      u.umbF = P.frame;
     }
   };
   // Hide small face parts when far away (cheaper).

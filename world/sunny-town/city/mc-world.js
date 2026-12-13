@@ -136,6 +136,7 @@
     };
     const fac = {};
     W.nightMats = [];
+    W.wetMats = [M.road, M.cross, M.asphalt, M.paving];   // these turn darker and shinier in the rain
     const facMat = k => fac[k] || (fac[k] = (() => {
       const m = MC.texMat(T[k], k.startsWith("glass") || k === "terminal" ? 0.18 : 0.75, k.startsWith("glass") || k === "terminal" ? 0.55 : 0);
       if (T[k + "Lit"]) { m.emissiveMap = T[k + "Lit"]; m.emissive.set(0xffffff); m.emissiveIntensity = 0; W.nightMats.push(m); }
@@ -488,7 +489,7 @@
     // ----- Airport -----
     {
       const tarmac = MC.texMat(MC.T.asphalt, 0.9);
-      tarmac.map = MC.T.asphalt;
+      tarmac.map = MC.T.asphalt; W.wetMats.push(tarmac);
       // Runway and taxiway sit far enough from the terminal and hangars that a 32 m wingspan always clears them.
       const RW = W.RW = -230, TW = W.TW = -207;
       B.add("road-asphalt", M.asphalt, MC.floorGeo(470, 30, 12), mtx(0, 0.03, RW));        // runway

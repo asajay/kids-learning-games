@@ -536,7 +536,7 @@
   // ---------- Per-frame ----------
   let arrestT = 0, frame = 0;
   const order = [], crowd = P.crowd(400), crowdM = new THREE.Matrix4(), cpos = new THREE.Vector3(), cq = new THREE.Quaternion(), cup = new THREE.Vector3(0, 1, 0), csc = new THREE.Vector3(), ccol = new THREE.Color();
-  crowd.body.receiveShadow = crowd.head.receiveShadow = true;
+  crowd.body.receiveShadow = crowd.head.receiveShadow = true; MC.crowd = crowd;
   scene.add(crowd.body); scene.add(crowd.head);
   const shadowNear = 28, visFar = Math.min(170, Q.draw * 0.5);
   MC.systems.push({

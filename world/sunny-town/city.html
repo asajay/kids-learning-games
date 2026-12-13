@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="7d328d4a7b">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "7d328d4a7b";
+  <script data-version="280475d5c0">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "280475d5c0";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -107,6 +107,12 @@
           <button class="chip" data-time="day" type="button">☀️ Always day</button>
           <button class="chip" data-time="night" type="button">🌙 Always night</button>
         </div>
+        <p class="mc-small">Weather</p>
+        <div class="mc-chips">
+          <button class="chip" data-weather="sunny" type="button">☀️ Sunny</button>
+          <button class="chip" data-weather="cloudy" type="button">☁️ Cloudy</button>
+          <button class="chip" data-weather="rainy" type="button">🌧️ Rainy</button>
+        </div>
         <label class="mc-small mc-sens">Look speed <input id="sens" type="range" min="0.4" max="2.5" step="0.1"></label>
       </details>
       <a class="mc-home" href="../../index.html">🏠 Back to BrainArcade</a>
@@ -126,13 +132,14 @@
   <script>BrainPanel.mount(document.getElementById("mc-tools"));</script>
   <script type="module" src="city/three-global.js?v=25d5a29bca"></script>
   <script defer src="city/mc-core.js?v=bb9c407c11"></script>
-  <script defer src="city/mc-world.js?v=ffca7d0109"></script>
+  <script defer src="city/mc-world.js?v=11def7b576"></script>
   <script defer src="city/mc-details.js?v=515db63235"></script>
-  <script defer src="city/mc-people.js?v=bcfa1c295a"></script>
-  <script defer src="city/mc-game.js?v=1cfbd9f461"></script>
+  <script defer src="city/mc-people.js?v=5746c8516f"></script>
+  <script defer src="city/mc-game.js?v=5f1d13dce1"></script>
   <script defer src="city/mc-vehicles.js?v=2f08f94565"></script>
-  <script defer src="city/mc-npcs.js?v=38ea78c8bb"></script>
+  <script defer src="city/mc-npcs.js?v=9e28412c6f"></script>
   <script defer src="city/mc-missions.js?v=0fd0a0bfbc"></script>
+  <script defer src="city/mc-weather.js?v=382974981c"></script>
   <script defer src="city/mc-life.js?v=b8cc73fb6e"></script>
 </body>
 </html>
