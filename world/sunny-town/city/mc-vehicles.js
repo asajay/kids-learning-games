@@ -745,17 +745,21 @@
   }
   const plane = makePlane(), parkedPlanes = [];
   // Two more planes parked at the terminal (solid).
-  for (const [x, z, yaw] of [[-125, -184, Math.PI], [-75, -184, Math.PI]]) {
+  for (const [x, z, yaw] of W.planeStands) {
     const pl = makePlane(); pl.g.position.set(x, 0, z); pl.g.rotation.y = yaw; parkedPlanes.push(pl);
     for (let o = -12; o <= 13; o += 5) W.addCircle(x + Math.sin(yaw) * o, z + Math.cos(yaw) * o, 2.1, 6, "plane");
     for (const w of [-7, 7]) W.addCircle(x + Math.cos(yaw) * w, z - Math.sin(yaw) * w, 1.5, 3, "plane-engine");
   }
-  // Path waypoints [x, y, z, speed]. Runway is at z = -218, taxiway at z = -193.
-  const RW = -218, TW = -193;
+  // Path waypoints [x, y, z, speed] on the runway (W.RW) and taxiway (W.TW). The plane never comes near a building:
+  // the whole loop is checked against every building box in the tests.
+  const RW = W.RW, TW = W.TW;
   const route = [
-    [-205, 0, RW, 4], [-170, 0, RW, 30], [-60, 0, RW, 55], [40, 6, RW, 65], [180, 40, RW, 70], [360, 110, -120, 75], [380, 150, 160, 75],
-    [0, 170, 360, 75], [-380, 150, 160, 75], [-420, 90, -120, 70], [-380, 35, RW, 60], [-300, 12, RW, 55], [-230, 1, RW, 45], [-170, 0, RW, 30],
-    [-40, 0, RW, 12], [20, 0, RW, 7], [40, 0, TW - 6, 6], [30, 0, TW, 6], [-150, 0, TW, 7], [-200, 0, TW, 5], [-212, 0, RW + 8, 3], [-205, 0, RW, 2],
+    // Take off east, climb up the east grass strip, cross high over the sea, come down the west strip and land.
+    // The whole loop stays inside the map border and never passes over a building.
+    [-205, 0, RW, 4], [-170, 0, RW, 30], [-60, 0, RW, 55], [40, 4, RW, 65], [150, 30, RW, 70], [212, 60, -205, 72], [228, 110, -120, 75],
+    [228, 170, 0, 75], [212, 210, 150, 75], [100, 230, 222, 75], [-100, 230, 222, 75], [-212, 210, 150, 75], [-228, 170, 0, 72],
+    [-228, 110, -110, 65], [-229, 52, -178, 55], [-212, 18, -222, 45], [-170, 3, RW, 38], [-120, 0, RW, 30],
+    [-40, 0, RW, 12], [10, 0, RW, 7], [32, 0, RW + 9, 6], [20, 0, TW, 6], [-150, 0, TW, 7], [-195, 0, TW, 5], [-214, 0, RW + 10, 3], [-205, 0, RW, 2],
   ];
   const curve = new THREE.CatmullRomCurve3(route.map(([x, y, z]) => new THREE.Vector3(x, y, z)), true, "catmullrom", 0.2);
   const curveLen = curve.getLength();

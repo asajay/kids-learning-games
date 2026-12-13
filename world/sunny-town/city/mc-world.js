@@ -143,7 +143,7 @@
     })());
     const mtx = MC.mtx;
     const beacons = W.beacons = [], signs = [];
-    W.footprints = []; W.tallest = null;
+    W.footprints = []; W.tallest = null; W.solids = [];
 
     // Ground: one big grass field (city + farmland beyond the wall).
     {
@@ -192,6 +192,7 @@
     function building(x, z, w, d, h, kind, opts = {}) {
       const y0 = opts.y0 ?? PLAZA, mat = facMat(kind), tile = opts.tile || 8;
       if (y0 <= PLAZA + 0.01 && !opts.noCollide) W.footprints.push({ x, z, w, d, y0 });
+      W.solids.push({ x, z, w: w + 0.8, d: d + 0.8, y0, h: h + 1, tag: opts.tag || kind });   // with parapet/cornice margin (used by the plane checks)
       for (const [ww, px, pz, ry] of [[w, x, z + d / 2, 0], [w, x, z - d / 2, Math.PI], [d, x + w / 2, z, Math.PI / 2], [d, x - w / 2, z, -Math.PI / 2]])
         B.add("fac-" + kind, mat, MC.wallGeo(ww, h, tile, tile), mtx(px, y0 + h / 2, pz, ry));
       B.add("roof", M.roof, MC.floorGeo(w, d, 6), mtx(x, y0 + h, z));
@@ -226,6 +227,7 @@
       if (!W.tallest || h > W.tallest.h) W.tallest = { x, z, y, w: ww / 0.78, d: dd / 0.78, h };
       if (h > 70) {
         B.add("antenna", MC.mat(0x9aa0a6, 0.4, 0.8), new THREE.CylinderGeometry(0.25, 0.5, h * 0.18, 6), mtx(x, y + h * 0.09, z));
+        W.solids.push({ x, z, w: 1.2, d: 1.2, y0: y, h: h * 0.18 + 1, tag: "antenna" });
         beacons.push(new THREE.Vector3(x, y + h * 0.18 + 0.5, z));
       }
     }
@@ -487,15 +489,19 @@
     {
       const tarmac = MC.texMat(MC.T.asphalt, 0.9);
       tarmac.map = MC.T.asphalt;
-      B.add("road-asphalt", M.asphalt, MC.floorGeo(470, 30, 12), mtx(0, 0.03, -218));        // runway
-      B.add("road-asphalt", M.asphalt, MC.floorGeo(380, 14, 12), mtx(0, 0.03, -193));        // taxiway
+      // Runway and taxiway sit far enough from the terminal and hangars that a 32 m wingspan always clears them.
+      const RW = W.RW = -230, TW = W.TW = -207;
+      B.add("road-asphalt", M.asphalt, MC.floorGeo(470, 30, 12), mtx(0, 0.03, RW));        // runway
+      B.add("road-asphalt", M.asphalt, MC.floorGeo(380, 14, 12), mtx(0, 0.03, TW));        // taxiway
+      B.add("road-asphalt", M.asphalt, MC.floorGeo(80, 42, 12), mtx(-200, 0.032, -177));   // remote stands for the parked planes
       B.add("road-asphalt", M.asphalt, MC.floorGeo(200, 24, 12), mtx(-60, 0.03, -175));      // apron
-      for (let x = -225; x < 230; x += 18) B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(9, 0.8, 9), mtx(x, 0.045, -218));
-      for (let i = -5; i <= 5; i++) { B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(-225, 0.045, -218 + i * 2.4)); B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(225, 0.045, -218 + i * 2.4)); }
-      [-232.5, -203.5].forEach(z => B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(470, 0.5, 9), mtx(0, 0.045, z)));
-      for (let x = -170; x <= 170; x += 12) B.add("taxi-mark", MC.mat(0xf2c200, 0.7), MC.floorGeo(6, 0.4, 6), mtx(x, 0.045, -193));
+      for (let x = -225; x < 230; x += 18) B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(9, 0.8, 9), mtx(x, 0.045, RW));
+      for (let i = -5; i <= 5; i++) { B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(-225, 0.045, RW + i * 2.4)); B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(225, 0.045, RW + i * 2.4)); }
+      [RW - 14.5, RW + 14.5].forEach(z => B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(470, 0.5, 9), mtx(0, 0.045, z)));
+      for (let x = -170; x <= 170; x += 12) B.add("taxi-mark", MC.mat(0xf2c200, 0.7), MC.floorGeo(6, 0.4, 6), mtx(x, 0.045, TW));
       // Terminal with a long glass front, roof overhang and sign.
       building(-90, -168, 80, 18, 14, "terminal", { y0: 0, tile: 6, base: 0xdee2e6, tag: "terminal" });
+      W.solids.push({ x: -90, z: -168, w: 87, d: 25, y0: 0, h: 16, tag: "terminal-roof" });
       B.add("term-roof", MC.mat(0xe9ecef, 0.4, 0.3), new THREE.BoxGeometry(86, 0.8, 24), mtx(-90, 14.6, -168));
       sign(-90, -158.8, "SUNNY TOWN AIRPORT", 34, 3.4, 10, 0, "#0b7285", "#fff");
       // Control tower.
@@ -503,15 +509,17 @@
       B.add("tower-cab", new THREE.MeshStandardMaterial({ color: 0x5c7f99, roughness: 0.1, metalness: 0.6 }), new THREE.CylinderGeometry(5, 4, 4, 16), mtx(-30, 32, -170));
       B.add("tower-top", MC.mat(0x495057, 0.5), new THREE.CylinderGeometry(5.4, 5.4, 0.7, 16), mtx(-30, 34.3, -170));
       W.addCircle(-30, -170, 3.2, 50, "tower");
+      W.solids.push({ x: -30, z: -170, w: 10.8, d: 10.8, y0: 0, h: 35, tag: "control-tower" });
       beacons.push(new THREE.Vector3(-30, 36, -170));
       // Hangars: curved roofs.
       [60, 110, 160].forEach(x => {
-        building(x, -172, 40, 26, 9, "hangar", { y0: 0, noClutter: true, tag: "hangar" });
+        building(x, -170, 40, 26, 9, "hangar", { y0: 0, noClutter: true, tag: "hangar" });
+        W.solids.push({ x, z: -170, w: 41, d: 27, y0: 0, h: 15.6, tag: "hangar-roof" });
         const arch = new THREE.CylinderGeometry(20, 20, 26, 24, 1, false, -Math.PI / 2, Math.PI); arch.rotateX(Math.PI / 2); arch.rotateZ(Math.PI / 2); arch.scale(1, 0.32, 1);
-        B.add("hangar-roof", MC.mat(0xadb5bd, 0.4, 0.6), arch, mtx(x, 9, -172));
+        B.add("hangar-roof", MC.mat(0xadb5bd, 0.4, 0.6), arch, mtx(x, 9, -170));
       });
       W.spots.airport = { x: -90, z: -154, label: "Airport" };
-      W.planeSpots = [[-120, -186, 0], [-60, -186, 0], [110, -196, Math.PI]];
+      W.planeStands = [[-210, -172.5, 0], [-163, -172.5, 0]];   // nose-in, facing the airport road
     }
 
     // ----- Beach -----
