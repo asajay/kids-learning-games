@@ -583,11 +583,20 @@
       // Outside the wall: woods, rolling hills and far mountains (looks only, you can never reach them).
       const hill = MC.mat(0x5b8a3c, 1), far = MC.mat(0x6c8fa8, 1);
       const hg = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-      for (let i = 0; i < 70; i++) {
+      // Every hill must sit fully outside the wall (with a 10 m gap), so none can poke into the town.
+      // The hill is an ellipse (sx, sz) on the ground; the nearest point of the town box is found per axis.
+      const keepOut = LIMIT + 10, hillClear = (x, z, sx, sz) => {
+        const px = Math.max(-keepOut, Math.min(keepOut, x)), pz = Math.max(-keepOut, Math.min(SEA_LIMIT + 30, z));
+        return ((px - x) / sx) ** 2 + ((pz - z) / sz) ** 2 > 1;
+      };
+      W.hills = [];
+      for (let i = 0, tries = 0; i < 70 && tries < 2000; tries++) {
         const a = -Math.PI * 0.08 - MC.rand() * Math.PI * 0.84 - Math.PI * 0.08, r = rr(330, 520);
         const x = Math.cos(a) * r * 1.2, z = Math.sin(a) * r;
-        if (z > 120) continue;
-        B.add("hill", hill, hg, MC.mtx(x, -2, z, 0, rr(50, 110), rr(18, 45), rr(40, 90)));
+        const sx = rr(50, 110), sy = rr(18, 45), sz = rr(40, 90);
+        if (z > 120 || !hillClear(x, z, sx, sz)) continue;
+        B.add("hill", hill, hg, MC.mtx(x, -2, z, 0, sx, sy, sz));
+        W.hills.push({ x, z, sx, sy, sz }); i++;
       }
       for (let i = 0; i < 26; i++) {
         const a = Math.PI + i / 25 * Math.PI, r = 900;
