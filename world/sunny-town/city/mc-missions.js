@@ -110,6 +110,7 @@
       opts.push(["🏁 Checkpoint race", () => { closePanel(); if (!v) return MC.toast("Get on a vehicle first: car, motorbike or cycle."); startRace(); }]);
     }
     if (usesFuel(v) && v.fuel < 40) opts.push(["🔧 Roadside help: +40% fuel ($40)", () => { closePanel(); if (MC.cash < 40) return MC.toast("You need $40 for roadside help."); MC.addCash(-40); v.fuel = Math.min(100, v.fuel + 40); MC.toast("A mechanic tops you up. +40% fuel."); chaChing(); }]);
+    if (MC.storyMenu) opts.unshift(["📖 Story missions", () => MC.storyMenu()]);
     if (MC.questsMenu) opts.push([`⭐ Quests (${MC.questsDone()}/${MC.questCount()})`, () => MC.questsMenu()]);
     opts.push(["Where's the petrol station?", () => { $("shop-text").textContent = "West side of the city, on the corner by the beach road. The paint shop is right next to it. Drive into a pump bay and stop to fill up."; }]);
     opts.push(["Close", closePanel]);
@@ -228,5 +229,7 @@
       if (W.spots.petrol) MC.mapMarkers.push({ x: W.spots.petrol.x, z: W.spots.petrol.z - 9, color: "#ff6b6b", r: 3 });
     },
   });
+  // Shared kit for the story missions (mc-story.js).
+  MC.jobKit = { marker, place, arrowTo, line, popup, chaChing, kerbSpot, busy: () => !!job };
   Object.assign(window.MetroCity || (window.MetroCity = {}), { jobs: { get job() { return job; }, startTaxi, startRace, jobsMenu, endJob } });
 })();
