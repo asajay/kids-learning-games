@@ -291,7 +291,7 @@
     if (player.mode === "sit" || player.mode === "swim") return;
     if (v.traffic) return;
     player.vehicle = v; v.parked = false; v.speed = 0; player.headYaw = 0; player.headPitch = 0;
-    MC.toast(`${v.def.name}: W drive · S brake/reverse · A/D steer · Space handbrake · H horn · E get off`, 4200);
+    MC.toast(`${v.def.name}: ↑ drive · ↓ brake/reverse · ← → steer · Space handbrake · H horn · E get off`, 4200);
     $("speedo").hidden = false;
     MC.sfx("click");
   }
