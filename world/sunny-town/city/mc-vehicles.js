@@ -379,6 +379,17 @@
     if (MC.planeHit && MC.planeHit(x, z, r)) return true;
     return false;
   };
+  // Same, but ignoring people (lets a walker squeeze past someone who is blocking the path).
+  MC.dynamicHitNoPeople = function (x, z, r = 0.35, self) {
+    for (const v of vehicles) {
+      if (v === self) continue;
+      if (Math.abs(v.x - x) > 6 || Math.abs(v.z - z) > 6) continue;
+      for (const [cx, cz, cr] of circlesOf(v)) if ((cx - x) ** 2 + (cz - z) ** 2 < (cr + r) ** 2) return true;
+    }
+    if (self && self.type && !player.vehicle && (player.x - x) ** 2 + (player.z - z) ** 2 < (r + 0.35) ** 2) return true;
+    if (MC.planeHit && MC.planeHit(x, z, r)) return true;
+    return false;
+  };
   // Can this vehicle stand here? (walls, border, other things, too-high ground, water)
   function blocked(v, x, z, yaw) {
     const lim = W.LIMIT, seaLim = W.SEA_LIMIT;
