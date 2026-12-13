@@ -66,3 +66,5 @@
 .mc-hurt.show { box-shadow: inset 0 0 140px rgba(255,40,40,.55); }
 .mc-ko { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: #000; opacity: 0; transition: opacity .5s; }
 .mc-ko.show { opacity: .85; transition: opacity .1s; }
+.mc-mission { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 5; background: rgba(12,18,34,.82); color: #fff; padding: 6px 14px; border-radius: 999px; font-weight: bold; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+#shop .mc-talk-opts button { min-width: 44px; }

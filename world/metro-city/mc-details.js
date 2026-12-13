@@ -86,7 +86,7 @@
     {
       const bins = [], hyd = [], plant = [], bush = [];
       for (const b of W.blocks) {
-        if (b.type === "stunt") continue;
+        if (b.type === "stunt" || b.type === "services") continue;
         for (let k = 0; k < 4; k++) {
           const t = rr(0.15, 0.85), side = k;
           const x = side < 2 ? b.x0 + t * b.w : side === 2 ? b.x0 + 1.2 : b.x1 - 1.2, z = side < 2 ? (side === 0 ? b.z0 + 1.2 : b.z1 - 1.2) : b.z0 + t * b.d;

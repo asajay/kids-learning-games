@@ -26,7 +26,7 @@
     ["apartments", "hotel", "office", "office", "apartments", "warehouse"],
     ["shops", "apartments", "towers", "towers", "police", "gym"],
     ["mall", "park", "towers", "towers", "apartments", "office"],
-    ["apartments", "shops", "apartments", "showroom", "office", "stunt"],
+    ["services", "shops", "apartments", "showroom", "office", "stunt"],
     ["beachfront", "beachfront", "beachfront", "beachfront", "beachfront", "beachfront"],
   ];
   const blocks = W.blocks = [];
@@ -135,7 +135,12 @@
       curb: MC.mat(0xbdb8ae, 0.8), wall: MC.texMat(T.wall, 0.9),
     };
     const fac = {};
-    const facMat = k => fac[k] || (fac[k] = MC.texMat(T[k], k.startsWith("glass") || k === "terminal" ? 0.18 : 0.75, k.startsWith("glass") || k === "terminal" ? 0.55 : 0));
+    W.nightMats = [];
+    const facMat = k => fac[k] || (fac[k] = (() => {
+      const m = MC.texMat(T[k], k.startsWith("glass") || k === "terminal" ? 0.18 : 0.75, k.startsWith("glass") || k === "terminal" ? 0.55 : 0);
+      if (T[k + "Lit"]) { m.emissiveMap = T[k + "Lit"]; m.emissive.set(0xffffff); m.emissiveIntensity = 0; W.nightMats.push(m); }
+      return m;
+    })());
     const mtx = MC.mtx;
     const beacons = W.beacons = [], signs = [];
     W.footprints = []; W.tallest = null;
@@ -261,6 +266,7 @@
         case "mall": building(cx, cz - 2, 46, 38, 16, "glass", { tile: 6 }); sign(cx, cz + 17.25, "CITY MALL", 18, 3.5, 12, 0, "#5f3dc4", "#fff"); trees(streetTreesAround(b)); break;
         case "gym": building(cx, cz, 36, 30, 12, "brick"); sign(cx, cz + 15.25, "FIGHT GYM", 16, 3, 9, 0, "#111", "#ff6b6b"); trees(streetTreesAround(b)); break;
         case "police": buildPolice(b); break;
+        case "services": buildServices(b); break;
         case "showroom": buildShowroom(b); break;
         case "warehouse": buildWarehouse(b); break;
         case "park": buildPark(b); break;
@@ -284,6 +290,49 @@
     }
     W.sign = sign;
 
+    // Petrol station (drive into a bay and stop to fill up) and a paint shop (drive in and stop to repaint).
+    function buildServices(b) {
+      const { cx, cz } = b, Y = PLAZA;
+      const white = MC.mat(0xf1f3f5, 0.5, 0.1), red = MC.mat(0xc92a2a, 0.5, 0.1), steel = MC.mat(0x868e96, 0.35, 0.8), darkM = MC.mat(0x212529, 0.6);
+      // Forecourt slab (concrete) so it reads as a station.
+      B.add("concrete-pad", MC.texMat(T.concrete, 0.85), MC.floorGeo(28, 20, 4), mtx(cx + 6, Y + 0.02, cz + 8));
+      // Canopy on four pillars with a red fascia.
+      const px = cx + 6, pz = cz + 8;
+      B.add("canopy", white, new THREE.BoxGeometry(24, 0.5, 14), mtx(px, Y + 5.4, pz));
+      B.add("canopy-red", red, new THREE.BoxGeometry(24.2, 0.9, 14.2), mtx(px, Y + 5.0, pz));
+      for (const [dx, dz] of [[-9, -5], [9, -5], [-9, 5], [9, 5]]) { B.add("pillar", white, new THREE.CylinderGeometry(0.3, 0.3, 5, 12), mtx(px + dx, Y + 2.5, pz + dz)); W.addCircle(px + dx, pz + dz, 0.35, 5, "canopy"); }
+      // Two pump islands with two pumps each. Bays are the lanes on either side.
+      W.fuelBays = [];
+      for (const dz of [-2.6, 2.6]) {
+        B.add("island", MC.mat(0xadb5bd, 0.8), new THREE.BoxGeometry(9, 0.25, 1.3), mtx(px, Y + 0.12, pz + dz));
+        W.addBox(px - 4.5, px + 4.5, pz + dz - 0.65, pz + dz + 0.65, 2, "pump");
+        for (const dx of [-2.5, 2.5]) {
+          B.add("pump", white, new THREE.BoxGeometry(0.9, 1.7, 0.6), mtx(px + dx, Y + 1.1, pz + dz));
+          B.add("pump-red", red, new THREE.BoxGeometry(0.92, 0.35, 0.62), mtx(px + dx, Y + 1.8, pz + dz));
+          B.add("pump-screen", darkM, new THREE.BoxGeometry(0.5, 0.3, 0.64), mtx(px + dx, Y + 1.35, pz + dz));
+          B.add("hose", darkM, new THREE.TorusGeometry(0.3, 0.03, 4, 10, Math.PI), mtx(px + dx + 0.46, Y + 1.1, pz + dz, Math.PI / 2));
+        }
+      }
+      for (const dz of [-5.2, 0, 5.2]) W.fuelBays.push({ x0: px - 6, x1: px + 6, z0: pz + dz - 1.5, z1: pz + dz + 1.5, x: px, z: pz + dz });
+      sign(px, pz + 7.12, "⛽ METRO FUEL", 12, 0.9, Y + 5.0, 0, "#c92a2a", "#fff");
+      building(px, cz - 14, 18, 10, 4.5, "brick", { tag: "fuel-shop" });
+      sign(px, cz - 8.95, "SHOP · SNACKS", 10, 1.3, Y + 3.6, 0, "#212529", "#ffd43b");
+      // Paint shop: open-fronted garage (back and side walls, roof). Drive in from the south.
+      const gx = cx - 15, g0 = cz - 6, g1 = cz + 10, gw = 13;
+      const wallM = MC.texMat(T.hangar, 0.7, 0.2);
+      B.add("paint-wall", wallM, new THREE.BoxGeometry(gw, 5, 0.4), mtx(gx, Y + 2.5, g0));
+      W.addBox(gx - gw / 2, gx + gw / 2, g0 - 0.3, g0 + 0.3, 5, "paint-wall");
+      for (const sd of [-1, 1]) { B.add("paint-wall", wallM, new THREE.BoxGeometry(0.4, 5, g1 - g0), mtx(gx + sd * gw / 2, Y + 2.5, (g0 + g1) / 2)); W.addBox(gx + sd * gw / 2 - 0.3, gx + sd * gw / 2 + 0.3, g0, g1, 5, "paint-wall"); }
+      B.add("paint-roof", MC.mat(0x495057, 0.6, 0.3), new THREE.BoxGeometry(gw + 0.8, 0.4, g1 - g0 + 0.6), mtx(gx, Y + 5.2, (g0 + g1) / 2));
+      B.add("paint-floor", MC.mat(0x3a3f44, 0.4, 0.2), MC.floorGeo(gw - 0.6, g1 - g0 - 0.6, 2), mtx(gx, Y + 0.03, (g0 + g1) / 2));
+      // Spray guns hanging on the back wall, colour stripes.
+      ["#e03131", "#1971c2", "#2f9e44", "#f59f00", "#ae3ec9"].forEach((c, i) => B.add("paint-stripe" + i, MC.mat(new THREE.Color(c).getHex(), 0.4), new THREE.BoxGeometry(1.6, 0.25, 0.05), mtx(gx - 4 + i * 2, Y + 3.4, g0 + 0.25)));
+      sign(gx, g1 + 0.25, "🎨 PAINT SHOP", 10, 1.2, Y + 4.4, 0, "#5f3dc4", "#fff");
+      W.paintZone = { x0: gx - gw / 2 + 1.4, x1: gx + gw / 2 - 1.4, z0: g0 + 1.2, z1: g1 - 1.5, x: gx, z: (g0 + g1) / 2 };
+      W.spots.petrol = { x: px, z: pz + 9, label: "Petrol Station" };
+      W.spots.paint = { x: gx, z: g1 + 3, label: "Paint Shop" };
+      trees(streetTreesAround(b).filter(([x, z]) => z < cz - 4 || x > cx + 22));
+    }
     function buildPolice(b) {
       const { cx, cz } = b;
       building(cx, cz - 6, 40, 26, 14, "police", { base: 0x1c3f94, tag: "police" });
@@ -590,6 +639,22 @@
     const lh = new THREE.InstancedMesh(headG, MC.mat(0xf8f9fa, 0.3, 0, { emissive: 0x555544 }), lampOK.length);
     lampOK.forEach(([x, z, ry], i) => { const m = MC.mtx(x, PLAZA, z, ry); lp.setMatrixAt(i, m); la.setMatrixAt(i, m); lh.setMatrixAt(i, m); W.addCircle(x, z, 0.15, 7, "lamp"); });
     [lp, la, lh].forEach(m => { m.castShadow = true; scene.add(m); });
+    // Night: lamp heads glow and throw a soft pool of light on the ground (a cheap additive decal, no real lights).
+    {
+      const [c, g] = MC.canvas(128, 128), gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+      gr.addColorStop(0, "rgba(255,214,150,.85)"); gr.addColorStop(0.45, "rgba(255,200,130,.35)"); gr.addColorStop(1, "rgba(255,190,120,0)");
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      const poolM = new THREE.MeshBasicMaterial({ map: MC.tex(c, false), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, fog: true });
+      const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), poolM, lampOK.length);
+      lampOK.forEach(([x, z, ry], i) => { const px = x - 1.6 * Math.sin(ry), pz = z - 1.6 * Math.cos(ry); pools.setMatrixAt(i, MC.mtx(px, W.ground(px, pz) + 0.04, pz)); });
+      pools.visible = false; pools.renderOrder = 2; scene.add(pools);
+      const headMat = lh.material;
+      W.setNight = n => {
+        pools.visible = n > 0.25; poolM.opacity = clamp((n - 0.25) * 1.6, 0, 1);
+        headMat.emissive.setHex(n > 0.25 ? 0xffe2a0 : 0x555544); headMat.emissiveIntensity = n > 0.25 ? 2.2 : 1;
+        for (const m of W.nightMats) m.emissiveIntensity = n * 0.9;
+      };
+    }
     // Benches: wooden slats on metal legs. Collider is the bench footprint (you sit on it with E).
     const slat = MC.mat(0x9c6b3e, 0.75), legM = MC.mat(0x343a40, 0.4, 0.7);
     for (const bn of W.benches) {
