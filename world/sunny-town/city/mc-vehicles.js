@@ -666,7 +666,7 @@
       for (const y of [10.2, -8.4]) g.strokeRect(W2 * (u + dir * 0.005) - (dir < 0 ? W2 * 0.06 : 0), vY(y + 0.45), W2 * 0.06, vY(y - 0.45) - vY(y + 0.45));
       // Airline name, reading front to back from either side.
       g.save(); g.translate(W2 * (u + dir * 0.085), vY(6)); g.rotate(dir * Math.PI / 2);
-      g.fillStyle = "#1864ab"; g.font = "bold 30px Arial"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("METRO AIR", 0, 0); g.restore();
+      g.fillStyle = "#1864ab"; g.font = "bold 30px Arial"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("SUNNY AIR", 0, 0); g.restore();
     }
     // Cockpit windows round the nose.
     g.fillStyle = "#11181f";

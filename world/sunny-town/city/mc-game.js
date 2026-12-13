@@ -6,12 +6,12 @@
   const $ = id => document.getElementById(id);
   MC.systems = MC.systems || [];
 
-  // ---------- Age gate: Metro City is for the 16 to 18+ group only. ----------
+  // ---------- Age gate: the city edition of Sunny Town is for the 16 to 18+ group only. ----------
   const settings = window.BrainSettings ? window.BrainSettings.get() : { older: false };
   if (!settings.older) { $("age-lock").hidden = false; $("menu").hidden = true; return; }
 
   function webglOK() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; } }
-  if (!webglOK()) { $("menu-msg").textContent = "Your browser can't show 3D graphics (WebGL is off), so Metro City can't run here."; $("play-btn").disabled = true; return; }
+  if (!webglOK()) { $("menu-msg").textContent = "Your browser can't show 3D graphics (WebGL is off), so Sunny Town can't run here."; $("play-btn").disabled = true; return; }
 
   // ---------- Renderer, scene, camera ----------
   const canvas = $("view");
