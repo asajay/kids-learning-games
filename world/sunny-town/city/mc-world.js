@@ -556,6 +556,18 @@
           B.add("border-pillar", pillarM, new THREE.BoxGeometry(1.8, wh + 0.8, 1.8), mtx(px, (wh + 0.8) / 2, pz));
         }
       }
+      // Airport wall: where the west grass strip meets the remote-stand tarmac (z = -156), a wall in the
+      // same style runs from the west border wall to the edge of the x = -210 road, so the grass and the
+      // tarmac are not open to each other. It sits on the grass side, clear of the parked planes.
+      {
+        const AZ = W.AIRPORT_WALL_Z = -155.4, ax = -LIMIT, bx = XR[0] - ROAD / 2 - 0.6, len = bx - ax, thick = 1.2;
+        B.add("border-wall", wallM, MC.boxGeo(len, wh, thick, 4), mtx((ax + bx) / 2, wh / 2, AZ));
+        B.add("border-cap", cap, new THREE.BoxGeometry(len + 0.4, 0.35, thick + 0.4), mtx((ax + bx) / 2, wh + 0.17, AZ));
+        for (let x = ax + 10; x < bx - 4; x += 10) B.add("border-pillar", pillarM, new THREE.BoxGeometry(1.8, wh + 0.8, 1.8), mtx(x, (wh + 0.8) / 2, AZ));
+        B.add("border-pillar", pillarM, new THREE.BoxGeometry(1.8, wh + 0.8, 1.8), mtx(bx - 0.9, (wh + 0.8) / 2, AZ));
+        W.addBox(ax, bx, AZ - thick / 2 - 0.3, AZ + thick / 2 + 0.3, wh, "airport-wall");
+        W.solids.push({ x: (ax + bx) / 2, z: AZ, w: len, d: thick + 0.6, y0: 0, h: wh + 0.8, tag: "airport-wall" });
+      }
       // Hedge strip in front of the wall on the city side.
       const hedge = MC.mat(0x2f6b2f, 0.95);
       B.add("hedge", hedge, MC.boxGeo(2, 1.4, LIMIT + BEACH, 2), mtx(-LIMIT + 1.6, 0.7, (BEACH - LIMIT) / 2));
