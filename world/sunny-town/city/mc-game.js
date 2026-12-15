@@ -483,6 +483,12 @@
     g.fillStyle = "#3a8fb7"; { const [x, y] = toMap(W.POND.x, W.POND.z); g.beginPath(); g.arc(x, y, W.POND.r * S, 0, 6.3); g.fill(); }
     g.strokeStyle = "#ff6b00"; g.lineWidth = 2; { const [, y] = toMap(0, W.SEA_LIMIT); g.setLineDash([4, 3]); g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); g.setLineDash([]); }
     g.strokeStyle = "#f8f9fa"; g.lineWidth = 3; { const [x0, y0] = toMap(-250, -250); const [x1, y1] = toMap(250, W.BEACH); g.beginPath(); g.moveTo(x0, y1); g.lineTo(x0, y0); g.lineTo(x1, y0); g.lineTo(x1, y1); g.stroke(); }
+    // Airport wall with its one gate (green when an arm is up).
+    if (W.AIRPORT_WALL_Z) {
+      const G = W.GATE, [ax, ay] = toMap(-250, W.AIRPORT_WALL_Z), [g0] = toMap(G.x - G.half, 0), [g1] = toMap(G.x + G.half, 0), [bx] = toMap(250, 0);
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(g0, ay); g.moveTo(g1, ay); g.lineTo(bx, ay); g.stroke();
+      g.strokeStyle = G.open[0] > 0.9 || G.open[1] > 0.9 ? "#40c057" : "#fa5252"; g.beginPath(); g.moveTo(g0, ay); g.lineTo(g1, ay); g.stroke();
+    }
     g.font = "bold 13px Arial"; g.textAlign = "center"; g.fillStyle = "#fff"; g.strokeStyle = "rgba(0,0,0,.6)"; g.lineWidth = 3;
   }
   // Names of the buildings, written on the map as seen from the sky (drawn crisp each time the map updates):

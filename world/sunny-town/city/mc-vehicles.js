@@ -634,7 +634,7 @@
   // Parking lots on the grass strips along the walls and next to the airport.
   const lots = [];
   for (const sx of [-1, 1]) for (const z of [-120, -50, 20, 90]) for (let k = 0; k < 3; k++) lots.push([sx * 232, z + k * 4, sx > 0 ? -Math.PI / 2 : Math.PI / 2]);
-  for (let k = 0; k < 5; k++) lots.push([-60 + k * 5, -180, 0]);
+  for (let k = 0; k < 5; k++) lots.push([5 + k * 5, -180, 0]);
   lots.forEach(([x, z, yaw], i) => { if (MC.rand() < 0.55 && !W.hits(x, z, 1.2)) spawn(MC.pick(["sedan", "sedan", "suv", "sports", "taxi", "motorbike", "cycle"]), x, z, yaw, { parked: true }); });
   // A few ramps on the beach sand, pointing along the beach.
   for (const [x, z, dir, col] of [[-150, 186, "+x", 0xf08c00], [110, 186, "-x", 0x1c7ed6]]) {
@@ -749,6 +749,76 @@
   }
   spawnTraffic(MC.Q.traffic);
   MC.addTraffic = kind => spawnTraffic(trafficCars.length + 1, null, kind);   // used by tests
+
+  // ---------- Airport drop-off: a taxi, a motorbike and a cycle that use the sensor gate ----------
+  // Loop (left-hand traffic): east along the airport road, left in through the gate's west lane, along the terminal
+  // kerb (stop to drop someone off), round the turning circle by the control tower, back along the wall, out through
+  // the east lane, right across to the westbound lane, U-turn and round again. They give way before pulling out.
+  const G = W.GATE, inX = (G.lanes[0][0] + G.lanes[0][1]) / 2, outX = (G.lanes[1][0] + G.lanes[1][1]) / 2;
+  const KERB = W.TERMINAL_Z + 12.8, BACK = -159.6, EB = ZR[0] - LANE, WB = ZR[0] + LANE;
+  const shuttlePath = (() => {
+    const pts = [];
+    const line = (x, z) => pts.push([x, z]);
+    const bez = (c, e, n = 8) => { const [sx, sz] = pts[pts.length - 1]; for (let k = 1; k <= n; k++) { const t = k / n, a = (1 - t) ** 2, b = 2 * (1 - t) * t, d = t * t; pts.push([a * sx + b * c[0] + d * e[0], a * sz + b * c[1] + d * e[1]]); } };
+    line(-112, EB); line(-100, EB);
+    bez([inX, EB], [inX, -158.5]); line(inX, -161);
+    bez([inX, KERB], [inX + 5.5, KERB]); line(-75, KERB); pts.stopAt = pts.length - 1; line(-58, KERB);
+    for (const p of [[-50, KERB - 1.4], [-43.5, KERB - 4], [-38.5, KERB - 1.6], [-38.6, BACK - 1.2], [-43, BACK + 0.6], [-52, BACK]]) line(...p);
+    line(-80, BACK); pts.yieldAt = pts.length - 1;
+    bez([outX, BACK], [outX, -154]);
+    bez([outX, WB], [outX - 6.5, WB]); line(-115, WB); pts.uturnAt = pts.length - 1;
+    for (let k = 1; k <= 8; k++) { const a = k / 8 * Math.PI; pts.push([-115 - Math.sin(a) * LANE, ZR[0] + Math.cos(a) * LANE]); }
+    return pts;
+  })();
+  const shuttleLen = [0]; for (let i = 1; i <= shuttlePath.length; i++) { const [ax, az] = shuttlePath[i - 1], [bx, bz] = shuttlePath[i % shuttlePath.length]; shuttleLen.push(shuttleLen[i - 1] + Math.hypot(bx - ax, bz - az)); }
+  const shuttles = [];
+  ["taxi", "motorbike", "cycle"].forEach((kind, k) => {
+    // Spread them round the loop.
+    const want = shuttleLen[shuttleLen.length - 1] * (0.08 + k * 0.33);
+    let i = 1; while (shuttleLen[i] < want) i++;
+    const [ax, az] = shuttlePath[i - 1], [bx, bz] = shuttlePath[i % shuttlePath.length];
+    const v = spawn(kind, ax, az, Math.atan2(bx - ax, bz - az), { traffic: true });
+    Object.assign(v, { path: shuttlePath, pi: i % shuttlePath.length, turn: 0, shuttle: true, stopT: 0, wait: 0, cruise: kind === "cycle" ? 5 : kind === "motorbike" ? 8 : 7.5 });
+    addDriver(v); shuttles.push(v);
+  });
+  MC.shuttles = shuttles;
+  const onRoad = (v, x0, x1, z0, z1) => v.x > x0 && v.x < x1 && v.z > z0 && v.z < z1;
+  function updateShuttles(dt) {
+    for (const car of shuttles) {
+      if (!car.traffic || !vehicles.includes(car)) continue;   // stolen
+      const P = car.path, others = vehicles.filter(o => o !== car && Math.abs(o.speed) > 0.3);
+      // Hold points: the drop-off stop, giving way before pulling out of the gate, and before the U-turn.
+      const hold = i => {
+        if (i === P.stopAt) { if (car.dropped) return false; if (car.stopT <= 0) car.stopT = 6; car.stopT -= dt; if (car.stopT <= 0) { car.dropped = true; return false; } return true; }
+        if (i === P.yieldAt) return others.some(o => onRoad(o, -118, -62, ZR[0] - 6.5, ZR[0] + 6.5));
+        if (i === P.uturnAt) return others.some(o => onRoad(o, -140, -108, ZR[0] - 6.5, ZR[0] + 0.5));
+        return false;
+      };
+      if (car.pi === P.uturnAt) car.dropped = false;
+      let want = car.cruise;
+      if (car.z < ZR[0] - W.ROAD / 2 + 0.5) want = Math.min(want, 4.5);                       // airport side: slow
+      if (car.pi > P.uturnAt || car.pi === 0) want = Math.min(want, 3.5);                     // U-turn
+      // Slow down for the next hold point (a smooth stop, not a jolt).
+      for (const h of [P.stopAt, P.yieldAt, P.uturnAt]) if (car.pi === h) { const d = Math.hypot(P[h][0] - car.x, P[h][1] - car.z); want = Math.min(want, Math.max(1.2, d * 0.9)); }
+      // The arm must be up before we roll under it.
+      const lane = Math.abs(car.x - inX) < 3 ? 0 : Math.abs(car.x - outX) < 3 ? 1 : -1;
+      if (lane >= 0 && Math.abs(car.z - G.armZ) < 4.5 && G.open[lane] < 0.9) want = 0;
+      if (aheadBlocked(car)) { want = 0; car.wait += dt; } else car.wait = 0;
+      car.speed = damp(car.speed, want, want < car.speed ? 5 : 1.5, dt);
+      let move = car.speed * dt;
+      while (move > 0) {
+        const [tx, tz] = P[car.pi], dx = tx - car.x, dz = tz - car.z, d = Math.hypot(dx, dz);
+        if (d > 0.01) { const ny = Math.atan2(dx, dz); car.steer = clamp(wrapAngle(ny - car.yaw) * 6, -1, 1); car.yaw = ny; }
+        if (d > move) { car.x += dx / d * move; car.z += dz / d * move; break; }
+        car.x = tx; car.z = tz; move -= d;
+        if (hold(car.pi)) { car.speed = 0; break; }
+        car.pi = (car.pi + 1) % P.length;
+      }
+      if (car.speed === 0 && Math.hypot(P[car.pi][0] - car.x, P[car.pi][1] - car.z) < 0.01) hold(car.pi);   // keep counting the stop
+      car.y = 0;
+      placeMesh(car, dt);
+    }
+  }
   function aheadBlocked(car) {
     const s = Math.sin(car.yaw), c = Math.cos(car.yaw), look = 4.5 + Math.abs(car.speed) * 0.7;
     const check = (x, z, r) => { const dx = x - car.x, dz = z - car.z, fwd = dx * s + dz * c, side = Math.abs(dx * c - dz * s); return fwd > 1.5 && fwd < look + r && side < 1.3 + r; };
@@ -913,24 +983,87 @@
     for (let o = -12; o <= 13; o += 5) W.addCircle(x + Math.sin(yaw) * o, z + Math.cos(yaw) * o, 2.1, 6, "plane");
     for (const w of [-7, 7]) W.addCircle(x + Math.cos(yaw) * w, z - Math.sin(yaw) * w, 1.5, 3, "plane-engine");
   }
-  // Path waypoints [x, y, z, speed] on the runway (W.RW) and taxiway (W.TW). The plane never comes near a building:
-  // the whole loop is checked against every building box in the tests.
-  const RW = W.RW, TW = W.TW;
-  const route = [
-    // Take off east, climb up the east grass strip, cross high over the sea, come down the west strip and land.
-    // The whole loop stays inside the map border and never passes over a building.
-    [-205, 0, RW, 4], [-170, 0, RW, 30], [-60, 0, RW, 55], [40, 4, RW, 65], [150, 30, RW, 70], [212, 60, -205, 72], [228, 110, -120, 75],
-    [228, 170, 0, 75], [212, 210, 150, 75], [100, 230, 222, 75], [-100, 230, 222, 75], [-212, 210, 150, 75], [-228, 170, 0, 72],
-    [-228, 110, -110, 65], [-229, 52, -178, 55], [-212, 18, -222, 45], [-170, 3, RW, 38], [-120, 0, RW, 30],
-    [-40, 0, RW, 12], [10, 0, RW, 7], [32, 0, RW + 9, 6], [20, 0, TW, 6], [-150, 0, TW, 7], [-195, 0, TW, 5], [-214, 0, RW + 10, 3], [-205, 0, RW, 2],
-  ];
-  const curve = new THREE.CatmullRomCurve3(route.map(([x, y, z]) => new THREE.Vector3(x, y, z)), true, "catmullrom", 0.2);
-  const curveLen = curve.getLength();
-  // Speed at each route point by arc length.
-  const lens = curve.getLengths(route.length * 40);
-  const speedAt = u => { const f = u * route.length, i = Math.floor(f) % route.length, k = f - Math.floor(f); return lerp(route[i][3], route[(i + 1) % route.length][3], k); };
-  let planeU = 0, planeHold = 8, planeSpeed = 0;
-  const planePos = new THREE.Vector3(), planeAhead = new THREE.Vector3();
+  // ---------- Flight path ----------
+  // The ground track is built like a pilot flies it, from straight legs and constant-radius turns (so the bank
+  // angle can come from the real turn rate), with a separate height profile and speed profile along the track:
+  //   take-off roll east from the hold point, rotate at Vr, lift off, climb straight out past the east wall,
+  //   right-hand circuit (east side, downwind over the sea, west side), long straight final lined up with the
+  //   runway on a 5 degree glide slope, flare, touchdown on the main wheels, nose wheel down, rollout with brakes,
+  //   U-turn off the end onto the taxiway, taxi back and U-turn onto the runway hold point.
+  // Everything is sampled every metre into tables, so a frame only looks values up.
+  const RW = W.RW, TW = W.TW, DEG = Math.PI / 180;
+  const FP = (() => {
+    const X = [], Z = [], PSI = [], K = [];
+    let x = -200, z = RW, psi = Math.PI / 2;   // hold point, nose east
+    const mark = {};
+    const push = k => { X.push(x); Z.push(z); PSI.push(psi); K.push(k); };
+    function line(len) { for (let i = 0; i < Math.round(len); i++) { push(0); x += Math.sin(psi); z += Math.cos(psi); } }
+    // Right turns have a falling heading (psi = atan2(dx, dz)).
+    function arc(R, deg, dir) {
+      const k = (dir === "R" ? -1 : 1) / R, n = Math.round(R * deg * DEG), ds = R * deg * DEG / n;   // steps of about a metre, exact angle
+      for (let i = 0; i < n; i++) {
+        push(k);
+        const p1 = psi + k * ds;
+        x += (Math.cos(psi) - Math.cos(p1)) / k; z += (Math.sin(p1) - Math.sin(psi)) / k; psi = p1;
+      }
+    }
+    line(620); mark.turn1 = X.length;
+    arc(170, 90, "R"); line(200); arc(170, 90, "R"); mark.down = X.length;
+    line(990); mark.base = X.length;
+    arc(170, 90, "R"); line(200); arc(170, 90, "R"); mark.final = X.length;   // lined up with the runway at x = -570
+    mark.td = mark.final + 450;                                              // touchdown at x = -120 (the west wall is crossed 11 m up)
+    line(670); mark.exit = X.length;                                         // rollout ends at x = 100
+    arc(11.5, 180, "R"); mark.taxi = X.length;
+    line(305); arc(11.5, 180, "R"); line(5);
+    mark.end = X.length;
+    return { X, Z, PSI, K, mark, L: X.length, end: [x, z] };
+  })();
+  const M8 = FP.mark;
+  // Monotone cubic (PCHIP) through [s, value] points: smooth, and never overshoots (no dips under the runway).
+  function pchip(pts) {
+    const n = pts.length, h = [], d = [], m = [];
+    for (let i = 0; i < n - 1; i++) { h[i] = pts[i + 1][0] - pts[i][0]; d[i] = (pts[i + 1][1] - pts[i][1]) / h[i]; }
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 3 * (h[i - 1] + h[i]) / ((2 * h[i] + h[i - 1]) / d[i - 1] + (h[i] + 2 * h[i - 1]) / d[i]);
+    return s => {
+      if (s <= pts[0][0]) return pts[0][1]; if (s >= pts[n - 1][0]) return pts[n - 1][1];
+      let i = 0; while (s > pts[i + 1][0]) i++;
+      const t = (s - pts[i][0]) / h[i], t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * pts[i][1] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * pts[i + 1][1] + (t3 - t2) * h[i] * m[i + 1];
+    };
+  }
+  const S_LO = 294;                                     // lift-off, 294 m down the runway (x = 94); 14 m up over the east wall
+  const GLIDE = Math.tan(5 * DEG), TD = M8.td, FIN = M8.final;
+  const heightAt = (() => {
+    const f = pchip([
+      [S_LO, 0], [S_LO + 40, 1.2], [S_LO + 100, 6.5], [S_LO + 170, 16], [M8.turn1, 30], [M8.turn1 + 267, 64], [M8.turn1 + 467, 88], [M8.down, 100],
+      [M8.base, 100], [M8.base + 267, 76], [M8.base + 467, 57], [FIN, 450 * GLIDE],
+      [FIN + 150, 300 * GLIDE], [FIN + 300, 150 * GLIDE],   // straight 5 degree glide slope
+      [TD - 60, 4.4], [TD - 32, 1.6], [TD - 14, 0.4], [TD, 0],   // flare: the sink rate dies away to a gentle touchdown
+    ]);
+    return s => (s <= S_LO || s >= TD ? 0 : Math.max(0, f(s)));
+  })();
+  // Speed profile (m/s). Between points the speed changes at a constant rate (v squared is linear in distance).
+  const SPD = [[0, 0], [S_LO, 42], [M8.turn1, 58], [M8.turn1 + 267, 65], [M8.base, 65], [M8.base + 267, 60], [M8.base + 467, 54], [FIN, 48], [TD, 40],
+    [M8.exit, 8], [M8.taxi, 6], [M8.taxi + 140, 9], [M8.taxi + 305, 6], [M8.end - 5, 4], [M8.end, 0]];
+  const speedAt = s => { let i = 0; while (i < SPD.length - 2 && s > SPD[i + 1][0]) i++; const [s0, v0] = SPD[i], [s1, v1] = SPD[i + 1], t = clamp((s - s0) / (s1 - s0), 0, 1); return Math.sqrt(v0 * v0 + (v1 * v1 - v0 * v0) * t); };
+  const V_R = 36, S_ROT = V_R * V_R / (2 * 42 * 42 / (2 * S_LO));   // where the take-off roll reaches Vr
+  const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  // Angle of attack along the flight (how far the nose sits above the flight path).
+  const alphaAt = s => s < M8.turn1 ? lerp(8.5, 3, smooth((s - S_LO) / 160)) : s < FIN ? lerp(3, 2.2, smooth((s - M8.turn1) / 200)) : s < TD - 60 ? lerp(2.2, 5, smooth((s - FIN) / 100)) : lerp(5, 7.5, smooth((s - (TD - 60)) / 60));
+  const gammaAt = s => Math.atan((heightAt(s + 1.5) - heightAt(s - 1.5)) / 3);
+  const TD_PITCH = 7.5 * DEG + Math.atan((heightAt(TD - 0.5) - heightAt(TD - 3.5)) / 3);
+  // Target nose-up pitch (radians) at a point of the flight.
+  function pitchAt(s) {
+    if (s < S_ROT) return 0;                                                       // nose wheel on the runway
+    if (s < S_LO) return 8.5 * DEG * smooth((s - S_ROT) / (S_LO - S_ROT));          // rotation about the main wheels
+    if (s < TD) return gammaAt(s) + alphaAt(s) * DEG;
+    if (s < TD + 70) return TD_PITCH * (1 - smooth((s - TD) / 70));                // nose wheel lowered after touchdown
+    return 0;
+  }
+  const sample = (A, s) => { const i = clamp(Math.floor(s), 0, FP.L - 1), j = (i + 1) % FP.L, t = s - Math.floor(s); return A[i] + (A[j] - A[i]) * t; };
+  let planeS = 0, planeHold = 8, planeSpeed = 0, planePitch = 0, planeBank = 0;
+  const planePos = new THREE.Vector3(), MAIN = new THREE.Vector3(), tmpE = new THREE.Euler(0, 0, 0, "YXZ");
   MC.planeHit = (x, z, r) => {
     if (planePos.y > 3) return false;
     const s = Math.sin(plane.g.rotation.y), c = Math.cos(plane.g.rotation.y);
@@ -939,35 +1072,40 @@
     for (const w of [-7, 7]) if ((planePos.x + c * w - x) ** 2 + (planePos.z - s * w - z) ** 2 < (1.6 + r) ** 2) return true;
     return false;
   };
-  void lens;
+  const taxiing = s => s < S_ROT * 0.4 || s > M8.exit - 40;
   function updatePlane(dt) {
     if (planeHold > 0) { planeHold -= dt; planeSpeed = 0; }
     else {
-      let want = speedAt(planeU);
-      // On the ground the plane waits for anything in its way.
-      if (planePos.y < 3) {
+      let want = Math.max(speedAt(planeS), planeS < 20 ? 3 : 0.8);
+      // Taxiing and early on the roll, the plane waits for anything in its way.
+      if (taxiing(planeS) && planePos.y < 1) {
         const s = Math.sin(plane.g.rotation.y), c = Math.cos(plane.g.rotation.y);
         const ahead = (x, z, r) => { const dx = x - planePos.x, dz = z - planePos.z, f = dx * s + dz * c, sd = Math.abs(dx * c - dz * s); return f > 0 && f < 40 && sd < 18 + r; };
         if (!player.vehicle ? ahead(player.x, player.z, 0.4) : ahead(player.vehicle.x, player.vehicle.z, 2)) want = 0;
         if (vehicles.some(v => ahead(v.x, v.z, 2))) want = 0;
-      }
-      planeSpeed = damp(planeSpeed, want, want < planeSpeed ? 2 : 0.5, dt);
-      const before = planeU;
-      planeU = (planeU + planeSpeed * dt / curveLen) % 1;
-      if (planeU < before) planeHold = 25;   // back at the gate: wait before the next flight
+        planeSpeed = damp(planeSpeed, want, want < planeSpeed ? 2.5 : 1, dt);
+      } else planeSpeed = want;   // on the roll and in the air the speed follows the profile exactly
+      planeS += planeSpeed * dt;
+      if (planeS >= FP.L - 0.01) { planeS = 0; planeHold = 25; }   // back at the hold point: wait before the next flight
     }
-    curve.getPointAt(planeU, planePos); curve.getPointAt((planeU + 0.002) % 1, planeAhead);
-    const dx = planeAhead.x - planePos.x, dy = planeAhead.y - planePos.y, dz = planeAhead.z - planePos.z;
-    plane.g.position.copy(planePos);
-    if (Math.hypot(dx, dz) > 0.01) {
-      const yaw = Math.atan2(dx, dz), prev = plane.g.rotation.y;
-      plane.g.rotation.order = "YXZ";
-      plane.g.rotation.y = yaw; plane.g.rotation.x = -Math.atan2(dy, Math.hypot(dx, dz));
-      plane.g.rotation.z = planePos.y > 10 ? clamp(-wrapAngle(yaw - prev) * 40, -0.5, 0.5) : 0;
-    }
-    plane.gear.visible = planePos.y < 25;
+    const s = planeS, y = heightAt(s), psi = sample(FP.PSI, s);
+    MAIN.set(sample(FP.X, s), y, sample(FP.Z, s));   // where the main wheels touch (or would touch)
+    // Bank from the turn rate (coordinated turn: tan(bank) = v^2 / (g R)), rolled in and out smoothly, kept small near the ground.
+    const k = FP.K[clamp(Math.floor(s), 0, FP.L - 1)], v = Math.max(planeSpeed, speedAt(s));
+    const bankWant = y > 1 ? clamp(Math.atan(v * v * -k / 9.81), -0.45, 0.45) * clamp(y / 15, 0, 1) : 0;
+    planeBank += (bankWant - planeBank) * Math.min(1, dt * 0.9);
+    const pw = pitchAt(s);
+    planePitch += (pw - planePitch) * Math.min(1, dt * 6);
+    // Turn the plane about its main wheels (so rotating for take-off lifts the nose, not the whole plane).
+    tmpE.set(-planePitch, psi, planeBank);
+    plane.g.rotation.copy(tmpE);
+    const off = new THREE.Vector3(0, 0, -1).applyEuler(tmpE);
+    planePos.copy(MAIN);
+    plane.g.position.copy(MAIN).sub(off);
+    plane.gear.visible = y < 25;
     MC.mapMarkers.push({ x: planePos.x, z: planePos.z, color: "#e9ecef", r: 4 });
   }
+  W.flightPath = { FP, heightAt, pitchAt, speedAt, S_LO, S_ROT, TD };   // for the tests
 
   // ---------- Engine sound ----------
   let eng = null;
@@ -1028,6 +1166,7 @@
       for (const v of vehicles) if (v.doorT > 0) updateDoor(v, dt);
       if (player.vehicle) { placeMesh(player.vehicle, dt); if (player.vehicle.def.bike) placeRider(player.vehicle); }
       updateTraffic(dt);
+      updateShuttles(dt);
       updatePlane(dt);
       flashPlane(plane, MC.clock.t); for (const p of parkedPlanes) flashPlane(p, MC.clock.t + 0.4);
       upkeepShowroom(dt);
@@ -1047,5 +1186,5 @@
     },
   });
   // Test hooks.
-  Object.assign(window.MetroCity, { vehicles, enter, exit, steal, drive, blocked, trafficCars, plane: () => ({ pos: planePos.clone(), u: planeU }) });
+  Object.assign(window.MetroCity, { vehicles, enter, exit, steal, drive, blocked, trafficCars, plane: () => ({ pos: planePos.clone(), s: planeS, L: FP.L, speed: planeSpeed, pitch: planePitch, bank: planeBank, yaw: plane.g.rotation.y, hold: planeHold, g: plane.g }) });
 })();
