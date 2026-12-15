@@ -25,28 +25,17 @@
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2200);
   MC.scene = scene; MC.camera = camera; MC.renderer = renderer;
 
-  // Sky dome: gradient with a soft sun glow. Also baked into an environment map for reflections.
+  // Sky dome: gradient, sun and moon discs, stars and moving clouds (mc-fx.js). Also the live reflection map.
   const SUN_DIR = new THREE.Vector3(0.45, 0.62, -0.64).normalize();
   const HORIZON = new THREE.Color(0xcfe3f2);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3d7cc9) }, hor: { value: HORIZON }, sun: { value: SUN_DIR }, glow: { value: 1 }, glowC: { value: new THREE.Color(1, 0.9, 0.7) } },
-    vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: "uniform vec3 top; uniform vec3 hor; uniform vec3 sun; uniform float glow; uniform vec3 glowC; varying vec3 vD; void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55)); if (vD.y < 0.0) c = mix(hor, vec3(0.55,0.62,0.66), clamp(-vD.y*4.0,0.0,1.0)); float s = max(dot(normalize(vD), sun), 0.0); c += glowC * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.25 * glow); gl_FragColor = vec4(c, 1.0); }",
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), skyMat);
+  MC.FX.horizon = HORIZON;
+  const skyMat = MC.FX.makeSky(SUN_DIR, HORIZON);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 48, 24), skyMat);
   sky.renderOrder = -10; sky.frustumCulled = false;
-  {
-    const pm = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat));
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6f7a68 }));
-    ground.position.y = -5; envScene.add(ground);
-    scene.environment = pm.fromScene(envScene, 0.02).texture;
-    scene.environmentIntensity = 0.7;
-    pm.dispose();
-  }
+  MC.FX.initEnv(renderer, scene, skyMat);
+  scene.environmentIntensity = 0.8;
   scene.add(sky);
-  scene.fog = new THREE.Fog(HORIZON, Q.draw * 0.35, Q.draw);
+  scene.fog = new THREE.Fog(HORIZON, Q.draw * MC.FX.fogNear, Q.draw);
   scene.background = HORIZON;
 
   const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x7a6a4a, 1.0); scene.add(hemi);
@@ -54,8 +43,8 @@
   scene.add(sun); scene.add(sun.target);
   if (Q.shadows) {
     sun.castShadow = true; sun.shadow.mapSize.set(Q.shadows, Q.shadows);
-    const s = Q.shadows >= 2048 ? 70 : 55; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 400 });
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+    const s = Q.shadowBox; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 420 });
+    sun.shadow.bias = -0.0003; sun.shadow.normalBias = Q.shadows >= 4096 ? 0.03 : 0.04; sun.shadow.radius = Q.post ? 3 : 2;
   }
 
   // ---------- Day and night ----------
@@ -63,7 +52,7 @@
   // and the world's lamps, windows and car lights switch on (all emissive tricks, no extra real lights).
   const DN = { mode: localStorage.getItem("metro:time") || "cycle", t: 0 };
   MC.tod = DN.mode === "night" ? 22 : 10; MC.night = 0;
-  const SKYC = { dayTop: new THREE.Color(0x3d7cc9), dayHor: new THREE.Color(0xcfe3f2), setTop: new THREE.Color(0x3b4a7a), setHor: new THREE.Color(0xf2a066), nightTop: new THREE.Color(0x030713), nightHor: new THREE.Color(0x141d33) };
+  const SKYC = { dayTop: new THREE.Color(0x1652b5), dayHor: new THREE.Color(0xb4d0ea), setTop: new THREE.Color(0x3b4a7a), setHor: new THREE.Color(0xf2a066), nightTop: new THREE.Color(0x030713), nightHor: new THREE.Color(0x141d33) };
   const MOON_DIR = new THREE.Vector3(-0.35, 0.7, 0.62).normalize();
   const stars = (() => {
     const n = 700, p = new Float32Array(n * 3);
@@ -85,12 +74,14 @@
     HORIZON.copy(SKYC.nightHor).lerp(SKYC.dayHor, day).lerp(SKYC.setHor, dusk * 0.7);
     scene.fog.color.copy(HORIZON);
     skyMat.uniforms.glow.value = el > -0.04 ? 1 : 0.15; skyMat.uniforms.glowC.value.setRGB(el > -0.04 ? 1 : 0.75, el > -0.04 ? 0.9 : 0.8, el > -0.04 ? 0.7 : 0.9);
-    scene.environmentIntensity = lerp(0.15, 0.7, day);
+    scene.environmentIntensity = MC.FX.envEvery < Infinity ? lerp(0.35, 0.85, day) : lerp(0.15, 0.7, day);
     stars.material.opacity = clamp(MC.night * 1.3 - 0.3, 0, 1); stars.visible = stars.material.opacity > 0.01;
     if (W.setNight) W.setNight(MC.night);
     if (MC.carMats) MC.carMats.headM.emissiveIntensity = 0.6 + MC.night * 2.6;
     if (W.clouds) W.clouds.material.color.setHex(0x2a3348).lerp(tc.setHex(0xffffff), day).lerp(tc.setHex(0xffb38a), dusk * 0.5);
     if (MC.weatherTint) MC.weatherTint(day);
+    skyMat.uniforms.moon.value.copy(MOON_DIR);
+    MC.FX.afterTime(MC.sky || { sun, skyMat, HORIZON }, day, dusk);
     const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
     $("clock").textContent = `${MC.weatherIcon ? MC.weatherIcon(MC.night > 0.5) : MC.night > 0.5 ? "🌙" : "☀️"} ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
   };
@@ -591,7 +582,7 @@
   // ---------- Resize ----------
   function resize() {
     const w = innerWidth, h = innerHeight;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); MC.FX.resize(w, h);
     const s = mapBig ? Math.min(w, h) * 0.8 : (MC.touch ? 120 : 170);
     mm.width = mm.height = Math.round(s);
   }
@@ -625,6 +616,9 @@
     if (W.updateLights) W.updateLights(t);
     if ((chunkT -= dt) <= 0) { chunkT = 0.25; MC.updateChunks(camera.position.x, camera.position.z); }
     updateTime(dt);
+    MC.FX.time.value = t;
+    MC.FX.updateLights(dt, camera, player);
+    MC.FX.tickEnv(dt, renderer, scene);
     if (W.fountainSpray) { W.fountainSpray.scale.set(1 + Math.sin(t * 6) * 0.05, 1 + Math.sin(t * 4) * 0.08, 1 + Math.cos(t * 6) * 0.05); }
     if (W.clouds) W.clouds.position.x = Math.sin(t * 0.004) * 350;
     // Sun and shadow box follow the player (snapped to whole texels so shadows don't shimmer).
@@ -654,13 +648,19 @@
     render();
     // Automatic sharpness drop if the device struggles (keeps it smooth and cool).
     avgMs = avgMs * 0.95 + dt * 1000 * 0.05;
-    if (avgMs > 1000 / cap * 1.5) { slowT += dt; if (slowT > 3 && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); slowT = 0; } } else slowT = 0;
+    if (avgMs > 1000 / cap * 1.5) {
+      slowT += dt;
+      // Ultra first switches off its heaviest effects, then (like every level) lowers the sharpness.
+      if (slowT > 3) { slowT = 0; if (!MC.FX.stepDown() && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); } }
+    } else slowT = 0;
   }
   function render() {
     frameNo++;
     if (Q.shadows) renderer.shadowMap.needsUpdate = frameNo < 3 || frameNo % Q.shadowEvery === 0;
-    renderer.render(scene, camera);
+    MC.FX.render(renderer, scene, camera, 1 / 60);
   }
+  MC.FX.initLights(scene);
+  MC.FX.initPost(renderer, scene, camera);
   requestAnimationFrame(frame);
 
   // Test hooks (used by the automated border tests).

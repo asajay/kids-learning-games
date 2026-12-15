@@ -12,15 +12,20 @@
   };
   MC.ls = ls;
   const touch = MC.touch = matchMedia("(pointer: coarse)").matches;
-  // Graphics levels. Kept deliberately light: there is no "ultra", because the heavy look heated laptops in Sunny Town.
+  // Graphics levels. Low, Medium and High stay light so phones and laptops keep cool. Ultra is the peak look for
+  // strong computers: film-style post effects (bloom, ambient occlusion, colour grading), big soft shadows, real
+  // street-lamp light at night and mirror water. If Ultra struggles it switches its heaviest effects off by itself.
+  // clouds: octaves of the moving cloud layer in the sky shader (0 = the old puff clouds). tex: texture detail scale.
+  // lights: real lights that follow the nearest street lamps at night. post: bloom / AO / grading pipeline.
   const PROFILES = {
     // npcs: walkers. near/maxFull: only the nearest people (within `near` metres, at most `maxFull`) get the full
     // jointed model; everyone else is drawn as one instanced crowd (2 draw calls), which keeps big crowds cheap.
     // smallFar / midFar: small props (grass, bins, signal lenses) and mid-size ones (trees, lamps) are hidden past
     // these distances, in 90 m chunks, so the GPU only draws what you can actually see.
-    low:    { pr: 1,    shadows: 0,    shadowEvery: 0, npcs: 45,  near: 22, maxFull: 10, traffic: 12, draw: 240, trees: 0.5, grass: 0,    aa: false, fancy: false, smallFar: 60,  midFar: 150 },
-    medium: { pr: 1.25, shadows: 1024, shadowEvery: 3, npcs: 85,  near: 30, maxFull: 16, traffic: 18, draw: 380, trees: 0.8, grass: 2500, aa: true,  fancy: false, smallFar: 85,  midFar: 220 },
-    high:   { pr: 1.5,  shadows: 2048, shadowEvery: 3, npcs: 125, near: 40, maxFull: 24, traffic: 26, draw: 560, trees: 1,   grass: 6000, aa: true,  fancy: true,  smallFar: 110, midFar: 300 },
+    low:    { pr: 1,    shadows: 0,    shadowEvery: 0, shadowBox: 55,  npcs: 45,  near: 22, maxFull: 10, traffic: 12, draw: 240, trees: 0.5, grass: 0,     aa: false, fancy: false, smallFar: 60,  midFar: 150, clouds: 0, tex: 1, lights: 0, post: false, detail: 0 },
+    medium: { pr: 1.25, shadows: 1024, shadowEvery: 3, shadowBox: 55,  npcs: 85,  near: 30, maxFull: 16, traffic: 18, draw: 380, trees: 0.8, grass: 2500,  aa: true,  fancy: false, smallFar: 85,  midFar: 220, clouds: 3, tex: 2, lights: 0, post: false, detail: 1 },
+    high:   { pr: 1.5,  shadows: 2048, shadowEvery: 3, shadowBox: 70,  npcs: 125, near: 40, maxFull: 24, traffic: 26, draw: 560, trees: 1,   grass: 6000,  aa: true,  fancy: true,  smallFar: 110, midFar: 300, clouds: 4, tex: 2, lights: 0, post: false, detail: 2 },
+    ultra:  { pr: 2,    shadows: 4096, shadowEvery: 2, shadowBox: 95,  npcs: 140, near: 48, maxFull: 28, traffic: 30, draw: 760, trees: 1,   grass: 14000, aa: false, fancy: true,  smallFar: 150, midFar: 400, clouds: 5, tex: 4, lights: 8, post: true,  detail: 3 },
   };
   let gfx = ls.get("metro:gfx", touch ? "low" : "medium");
   if (!PROFILES[gfx]) gfx = "medium";
@@ -33,7 +38,8 @@
   if (MC.saver) {
     const Q = MC.Q;
     Object.assign(Q, {
-      pr: Math.min(Q.pr, 1) * 0.85, shadows: Math.min(Q.shadows, 1024), shadowEvery: Q.shadows ? 6 : 0, aa: false, fancy: false,
+      pr: Math.min(Q.pr, 1) * 0.85, shadows: Math.min(Q.shadows, 1024), shadowEvery: Q.shadows ? 6 : 0, shadowBox: 55, aa: false, fancy: false, post: false, lights: 0,
+      clouds: Math.min(Q.clouds, 3), tex: Math.min(Q.tex, 2), detail: Math.min(Q.detail, 1),
       npcs: Math.round(Q.npcs * 0.6), maxFull: Math.round(Q.maxFull * 0.6), near: Q.near * 0.8, traffic: Math.round(Q.traffic * 0.7),
       draw: Math.round(Q.draw * 0.75), trees: Q.trees * 0.8, grass: Math.round(Q.grass * 0.4), smallFar: Math.round(Q.smallFar * 0.65), midFar: Math.round(Q.midFar * 0.75),
     });
@@ -68,12 +74,13 @@
         const part = new THREE.InstancedMesh(geo, o.material, idx.length);
         idx.forEach((src, k) => { o.getMatrixAt(src, m4); part.setMatrixAt(k, m4); if (o.instanceColor) { o.getColorAt(src, c); part.setColorAt(k, c); } });
         Object.assign(part, { castShadow: o.castShadow, receiveShadow: o.receiveShadow, renderOrder: o.renderOrder, name: o.name });
+        if (MC.FX && MC.FX.noAO.has(o)) MC.FX.noAO.add(part);
         part.layers.mask = o.layers.mask;
         part.computeBoundingSphere();
         scene.add(part);
         if (far < Infinity) chunks.push({ m: part, x: part.boundingSphere.center.x, z: part.boundingSphere.center.z, r: part.boundingSphere.radius, far });
       }
-      scene.remove(o);
+      scene.remove(o); if (MC.FX) MC.FX.noAO.delete(o);
     }
     return chunks.length;
   };

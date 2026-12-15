@@ -143,16 +143,25 @@
   // ---------- Building the scene ----------
   W.build = function (scene) {
     const B = new MC.Batch(), T = MC.T;
+    // MC.ground (mc-tex.js) adds large-scale colour variation so tiles never repeat, and rain puddles on hard ground.
+    const G = MC.ground || (m => m);
     const M = {
-      grass: MC.texMat(T.grass, 0.95), road: MC.texMat(T.road, 0.9), cross: MC.texMat(T.cross, 0.9), asphalt: MC.texMat(T.asphalt, 0.9),
-      paving: MC.texMat(T.paving, 0.85), concrete: MC.texMat(T.concrete, 0.9), sand: MC.texMat(T.sand, 1), roof: MC.texMat(T.roof, 0.95),
-      curb: MC.mat(0xbdb8ae, 0.8), wall: MC.texMat(T.wall, 0.9),
+      grass: G(MC.texMat(T.grass, 0.95), { amt: 0.2, tint: 0xd9c47a, tintAmt: 0.4, scale: 45 }),
+      road: G(MC.texMat(T.road, 0.9), { amt: 0.1, puddles: true, scale: 70 }), cross: G(MC.texMat(T.cross, 0.9), { amt: 0.1, puddles: true, scale: 70 }),
+      asphalt: G(MC.texMat(T.asphalt, 0.9), { amt: 0.12, puddles: true, scale: 70 }),
+      paving: G(MC.texMat(T.paving, 0.85), { amt: 0.1, puddles: true, scale: 40 }), concrete: G(MC.texMat(T.concrete, 0.9), { amt: 0.14, puddles: true, scale: 40 }),
+      sand: G(MC.texMat(T.sand, 1), { amt: 0.1, tint: 0xfff2d8, tintAmt: 0.3, scale: 90 }), roof: G(MC.texMat(T.roof, 0.95), { amt: 0.12, scale: 30 }),
+      curb: MC.T.concreteN ? MC.texMat(T.concrete, 0.8, 0, { color: 0xe4e0d8 }) : MC.mat(0xbdb8ae, 0.8), wall: MC.texMat(T.wall, 0.9),
     };
     const fac = {};
     W.nightMats = [];
     W.wetMats = [M.road, M.cross, M.asphalt, M.paving];   // these turn darker and shinier in the rain
     const facMat = k => fac[k] || (fac[k] = (() => {
-      const m = MC.texMat(T[k], k.startsWith("glass") || k === "terminal" ? 0.18 : 0.75, k.startsWith("glass") || k === "terminal" ? 0.55 : 0);
+      const shiny = k.startsWith("glass") || k === "terminal";
+      // With detail maps (Medium and up): glass panes are mirror-smooth and reflect the sky, frames are metal,
+      // walls are matte, and the normal map lifts sills, frames and bricks off the wall.
+      const m = T[k + "N"] ? new THREE.MeshStandardMaterial({ map: T[k], normalMap: T[k + "N"], normalScale: new THREE.Vector2(1, 1), roughnessMap: T[k + "R"], metalnessMap: T[k + "R"], roughness: 1, metalness: 1, envMapIntensity: shiny ? 1.25 : 1 })
+        : MC.texMat(T[k], shiny ? 0.18 : 0.75, shiny ? 0.55 : 0);
       if (T[k + "Lit"]) { m.emissiveMap = T[k + "Lit"]; m.emissive.set(0xffffff); m.emissiveIntensity = 0; W.nightMats.push(m); }
       return m;
     })());
@@ -625,7 +634,7 @@
         G.built = true;
       }
       // Hedge strip in front of the wall on the city side.
-      const hedge = MC.mat(0x2f6b2f, 0.95);
+      const hedge = W.flora ? W.flora.hedgeMat : MC.mat(0x2f6b2f, 0.95);
       B.add("hedge", hedge, MC.boxGeo(2, 1.4, LIMIT + BEACH, 2), mtx(-LIMIT + 1.6, 0.7, (BEACH - LIMIT) / 2));
       B.add("hedge", hedge, MC.boxGeo(2, 1.4, LIMIT + BEACH, 2), mtx(LIMIT - 1.6, 0.7, (BEACH - LIMIT) / 2));
       B.add("hedge", hedge, MC.boxGeo(2 * LIMIT, 1.4, 2, 2), mtx(0, 0.7, -LIMIT + 1.6));
@@ -666,10 +675,11 @@
         if (z > 120 || !hillClear(x, z, sx, sz)) continue;
         // Keep the planes' climb-out (east) and final approach (west) clear: no hills under the runway line there.
         if ((x + sx > 240 || x - sx < -240) && z + sz > -300 && z - sz < -20) continue;
-        B.add("hill", hill, hg, MC.mtx(x, -2, z, 0, sx, sy, sz));
+        if (W.flora) W.flora.hill(B, x, z, sx, sy, sz); else B.add("hill", hill, hg, MC.mtx(x, -2, z, 0, sx, sy, sz));
         W.hills.push({ x, z, sx, sy, sz }); i++;
       }
-      for (let i = 0; i < 26; i++) {
+      if (W.flora) { W.flora.finishHills(scene); W.flora.mountains(scene, MC.FX.horizon || new THREE.Color(0xb4d0ea)); }
+      else for (let i = 0; i < 26; i++) {
         const a = Math.PI + i / 25 * Math.PI, r = 900;
         const s = rr(120, 220);
         const cone = new THREE.ConeGeometry(1, 1, 6);
@@ -683,35 +693,38 @@
     // ----- Trees (instanced), palms, lamps, benches -----
     // Street trees can't stand in a building: drop any that would.
     const treeList = (W._trees || []).filter(([x, z]) => !W.hits(x, z, 1.4, 0) && MC.rand() < MC.Q.trees + 0.2);
-    const n = treeList.length;
-    const trunkG = new THREE.CylinderGeometry(0.18, 0.28, 3.2, 7); trunkG.translate(0, 1.6, 0);
-    const leafG = new THREE.IcosahedronGeometry(1.9, 1);
-    const trunks = new THREE.InstancedMesh(trunkG, MC.mat(0x5a4632, 0.9), n);
-    const leaves = new THREE.InstancedMesh(leafG, MC.mat(0x3f7a33, 0.85), n * 3);
-    const leafCols = [0x3f7a33, 0x4f8a3a, 0x356b2b, 0x5a9440].map(c => new THREE.Color(c));
-    treeList.forEach(([x, z], i) => {
-      const s = rr(0.85, 1.25), y = W.ground(x, z);
-      trunks.setMatrixAt(i, MC.mtx(x, y, z, rr(0, 6), s, s, s));
-      for (let k = 0; k < 3; k++) {
-        const j = i * 3 + k, ox = [0, 0.9, -0.8][k] * s, oz = [0, 0.5, -0.6][k] * s, oy = [4.3, 3.6, 3.7][k] * s, ls = [1, 0.75, 0.7][k] * s;
-        leaves.setMatrixAt(j, MC.mtx(x + ox, y + oy, z + oz, rr(0, 6), ls, ls * 0.9, ls));
-        leaves.setColorAt(j, leafCols[(i + k) % 4]);
-      }
-      W.addCircle(x, z, 0.35, 6, "tree");
-    });
-    [trunks, leaves].forEach(m => { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
-    // Palms.
     const palms = W._palms || [];
-    const ptg = new THREE.CylinderGeometry(0.16, 0.26, 6, 7); ptg.translate(0, 3, 0);
-    const pt = new THREE.InstancedMesh(ptg, MC.mat(0x8a7356, 0.9), palms.length);
-    const frondG = new THREE.ConeGeometry(0.5, 3.6, 4); frondG.rotateZ(Math.PI / 2); frondG.translate(1.8, 0, 0); frondG.scale(1, 0.25, 1);
-    const pf = new THREE.InstancedMesh(frondG, MC.mat(0x2f7d32, 0.8), palms.length * 7);
-    palms.forEach(([x, z], i) => {
-      const y = W.ground(x, z); pt.setMatrixAt(i, MC.mtx(x, y, z, 0, 1, 1, 1, rr(-0.08, 0.08), rr(-0.08, 0.08)));
-      for (let k = 0; k < 7; k++) pf.setMatrixAt(i * 7 + k, MC.mtx(x, y + 6, z, k / 7 * Math.PI * 2, 1, 1, 1, 0, -0.35));
-      W.addCircle(x, z, 0.3, 7, "palm");
-    });
-    [pt, pf].forEach(m => { m.castShadow = true; scene.add(m); });
+    if (W.flora) { W.flora.trees(scene, treeList); W.flora.palms(scene, palms); }
+    else {
+      const n = treeList.length;
+      const trunkG = new THREE.CylinderGeometry(0.18, 0.28, 3.2, 7); trunkG.translate(0, 1.6, 0);
+      const leafG = new THREE.IcosahedronGeometry(1.9, 1);
+      const trunks = new THREE.InstancedMesh(trunkG, MC.mat(0x5a4632, 0.9), n);
+      const leaves = new THREE.InstancedMesh(leafG, MC.mat(0x3f7a33, 0.85), n * 3);
+      const leafCols = [0x3f7a33, 0x4f8a3a, 0x356b2b, 0x5a9440].map(c => new THREE.Color(c));
+      treeList.forEach(([x, z], i) => {
+        const s = rr(0.85, 1.25), y = W.ground(x, z);
+        trunks.setMatrixAt(i, MC.mtx(x, y, z, rr(0, 6), s, s, s));
+        for (let k = 0; k < 3; k++) {
+          const j = i * 3 + k, ox = [0, 0.9, -0.8][k] * s, oz = [0, 0.5, -0.6][k] * s, oy = [4.3, 3.6, 3.7][k] * s, ls = [1, 0.75, 0.7][k] * s;
+          leaves.setMatrixAt(j, MC.mtx(x + ox, y + oy, z + oz, rr(0, 6), ls, ls * 0.9, ls));
+          leaves.setColorAt(j, leafCols[(i + k) % 4]);
+        }
+        W.addCircle(x, z, 0.35, 6, "tree");
+      });
+      [trunks, leaves].forEach(m => { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+      // Palms.
+      const ptg = new THREE.CylinderGeometry(0.16, 0.26, 6, 7); ptg.translate(0, 3, 0);
+      const pt = new THREE.InstancedMesh(ptg, MC.mat(0x8a7356, 0.9), palms.length);
+      const frondG = new THREE.ConeGeometry(0.5, 3.6, 4); frondG.rotateZ(Math.PI / 2); frondG.translate(1.8, 0, 0); frondG.scale(1, 0.25, 1);
+      const pf = new THREE.InstancedMesh(frondG, MC.mat(0x2f7d32, 0.8), palms.length * 7);
+      palms.forEach(([x, z], i) => {
+        const y = W.ground(x, z); pt.setMatrixAt(i, MC.mtx(x, y, z, 0, 1, 1, 1, rr(-0.08, 0.08), rr(-0.08, 0.08)));
+        for (let k = 0; k < 7; k++) pf.setMatrixAt(i * 7 + k, MC.mtx(x, y + 6, z, k / 7 * Math.PI * 2, 1, 1, 1, 0, -0.35));
+        W.addCircle(x, z, 0.3, 7, "palm");
+      });
+      [pt, pf].forEach(m => { m.castShadow = true; scene.add(m); });
+    }
     // Street lamps along every road edge.
     const lamps = [];
     for (const b of blocks) {
@@ -725,6 +738,7 @@
     const lp = new THREE.InstancedMesh(poleG, MC.mat(0x495057, 0.4, 0.7), lampOK.length);
     const la = new THREE.InstancedMesh(armG, MC.mat(0x495057, 0.4, 0.7), lampOK.length);
     const lh = new THREE.InstancedMesh(headG, MC.mat(0xf8f9fa, 0.3, 0, { emissive: 0x555544 }), lampOK.length);
+    W.lampSpots = lampOK.map(([x, z, ry]) => ({ x: x - 1.2 * Math.sin(ry), y: PLAZA + 5.95, z: z - 1.2 * Math.cos(ry) }));
     lampOK.forEach(([x, z, ry], i) => { const m = MC.mtx(x, PLAZA, z, ry); lp.setMatrixAt(i, m); la.setMatrixAt(i, m); lh.setMatrixAt(i, m); W.addCircle(x, z, 0.15, 7, "lamp"); });
     [lp, la, lh].forEach(m => { m.castShadow = true; scene.add(m); });
     // Night: lamp heads glow and throw a soft pool of light on the ground (a cheap additive decal, no real lights).
@@ -738,9 +752,11 @@
       pools.visible = false; pools.renderOrder = 2; scene.add(pools);
       const headMat = lh.material;
       W.setNight = n => {
-        pools.visible = n > 0.25; poolM.opacity = clamp((n - 0.25) * 1.6, 0, 1);
-        headMat.emissive.setHex(n > 0.25 ? 0xffe2a0 : 0x555544); headMat.emissiveIntensity = n > 0.25 ? 2.2 : 1;
-        for (const m of W.nightMats) m.emissiveIntensity = n * 0.9;
+        // Ultra lights the nearest lamps for real, so its painted pools are softer; detailed windows are dimmer
+        // because the glow (bloom) makes them bright enough.
+        pools.visible = n > 0.25; poolM.opacity = clamp((n - 0.25) * 1.6, 0, 1) * (MC.Q.lights ? 0.45 : 1);
+        headMat.emissive.setHex(n > 0.25 ? 0xffe2a0 : 0x555544); headMat.emissiveIntensity = n > 0.25 ? (MC.Q.post ? 3.2 : 2.2) : 1;
+        for (const m of W.nightMats) m.emissiveIntensity = n * (MC.Q.post ? 0.5 : MC.Q.tex > 1 ? 0.75 : 0.9);
       };
     }
     // Benches: wooden slats on metal legs. Collider is the bench footprint (you sit on it with E).

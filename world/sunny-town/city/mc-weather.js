@@ -9,6 +9,7 @@
   // wx eases towards the target, so switching weather fades instead of jumping. cloud: 0..1, rain: 0..1.
   const wx = { cloud: 0, rain: 0 }, target = () => ({ cloud: kind === "sunny" ? 0 : 1, rain: kind === "rainy" ? 1 : 0 });
   Object.assign(wx, target());
+  MC.wx = wx;   // read by the sky and fog (mc-fx.js)
 
   // ---------- Overcast layer: big grey puffs, hidden on sunny days ----------
   const puffs = [];
@@ -23,7 +24,7 @@
   scene.add(overcast);
 
   // ---------- Rain: line drops in a box that follows the camera ----------
-  const DROPS = Math.round(({ low: 1200, medium: 2400, high: 3600 }[MC.GFX] || 1800) * (MC.saver ? 0.5 : 1)), BOX = 40, H = 26;
+  const DROPS = Math.round(({ low: 1200, medium: 2400, high: 3600, ultra: 6000 }[MC.GFX] || 1800) * (MC.saver ? 0.5 : 1)), BOX = 40, H = 26;
   const off = new Float32Array(DROPS * 2 * 3), end = new Float32Array(DROPS * 2);
   for (let i = 0; i < DROPS; i++) {
     const x = Math.random() * BOX, y = Math.random() * H, z = Math.random() * BOX;
@@ -149,13 +150,13 @@
     skyMat.uniforms.top.value.lerp(tc, c * 0.8);
     HORIZON.lerp(tc.multiplyScalar(1.12), c * 0.65);
     scene.fog.color.copy(HORIZON);
-    scene.fog.near = draw * (0.35 - r * 0.25); scene.fog.far = draw * (1 - r * 0.45);
+    scene.fog.near = draw * (MC.FX.fogNear - r * 0.25); scene.fog.far = draw * (1 - r * 0.45);
     skyMat.uniforms.glow.value *= 1 - c * 0.85;
     scene.environmentIntensity *= 1 - c * 0.35;
     stars.material.opacity *= 1 - c; stars.visible = stars.material.opacity > 0.01;
     if (W.clouds) W.clouds.material.color.lerp(tc.copy(greyN).lerp(grey, day), c * 0.7);
     ocMat.opacity = c * 0.92; ocMat.color.copy(greyN).lerp(grey, day); ocMat.emissive.setHex(0x1a1f26).lerp(tc.setHex(0x6f7780), day);
-    overcast.visible = c > 0.01;
+    overcast.visible = c > 0.01 && !(MC.Q.clouds > 0);   // Medium and up draw clouds in the sky shader instead
     rainMat.uniforms.uA.value = r * (0.6 - (1 - day) * 0.12);
     rainMat.uniforms.uC.value.setHex(0x7c8a9c).lerp(tc.setHex(0xe8eef5), day);
     rain.visible = r > 0.01;
