@@ -29,7 +29,11 @@
   const rubberM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.05 });
   const alloyM = new THREE.MeshStandardMaterial({ color: 0xc9cdd2, roughness: 0.22, metalness: 0.92, envMapIntensity: 1.3 });
   const alloyDarkM = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.3, metalness: 0.85 });
-  const glassM = new THREE.MeshStandardMaterial({ color: 0x1a2530, roughness: 0.03, metalness: 0.4, envMapIntensity: 1.8, transparent: true, opacity: 0.55 });
+  // Car glass is fully blacked-out (opaque, glossy so it still shows sky reflections): nobody outside can see the
+  // cabin or the driver. Faces point outward and are single-sided, so from the inside camera the glass is culled
+  // and the player still sees out clearly.
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.06, metalness: 0.55, envMapIntensity: 1.6 });
+  const visorM = new THREE.MeshStandardMaterial({ color: 0x1a2530, roughness: 0.03, metalness: 0.4, envMapIntensity: 1.8, transparent: true, opacity: 0.55 });
   const headM = MC.mat(0xfffbe8, 0.1, 0, { emissive: 0xfff2c0, emissiveIntensity: 0.6 });
   const tailM = MC.mat(0x8a1010, 0.3, 0, { emissive: 0xff1a10, emissiveIntensity: 0.35 });
   const amberM = MC.mat(0xffa21a, 0.3, 0, { emissive: 0xff9a00, emissiveIntensity: 2.2 });
@@ -318,7 +322,7 @@
       const fair = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), paint); fair.scale.set(0.9, 1, 0.9); fair.position.set(0.66, 0.92, 0); body.add(fair);
       const hl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), headM); hl.position.set(0.84, 0.9, 0); body.add(hl);
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.14), tailM); tl.position.set(-0.68, 0.84, 0); body.add(tl);
-      const scr = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.35), glassM); scr.scale.set(0.5, 1, 0.75); scr.rotation.z = -0.9; scr.position.set(0.66, 1.0, 0); body.add(scr);
+      const scr = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.35), visorM); scr.scale.set(0.5, 1, 0.75); scr.rotation.z = -0.9; scr.position.set(0.66, 1.0, 0); body.add(scr);
       for (const sd of [-1, 1]) { put(body, new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5), trimM, 0.6, 1.18, sd * 0.3, T.plastic); put(body, new THREE.BoxGeometry(0.03, 0.05, 0.08), trimM, 0.6, 1.27, sd * 0.32, T.plastic); }
       put(body, new THREE.BoxGeometry(0.02, 0.1, 0.16), trimM, -0.72, 0.68, 0, T.plate);
       for (const sd of [-1, 1]) put(body, new THREE.BoxGeometry(0.1, 0.03, 0.03), trimM, -0.68, 0.84, sd * 0.12, 0xff9a00);
