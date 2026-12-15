@@ -1475,34 +1475,137 @@
   const sample = (A, s) => { const i = clamp(Math.floor(s), 0, FP.L - 1), j = (i + 1) % FP.L, t = s - Math.floor(s); return A[i] + (A[j] - A[i]) * t; };
   let planeS = 0, planeHold = 8, planeSpeed = 0, planePitch = 0, planeBank = 0;
   const planePos = new THREE.Vector3(), MAIN = new THREE.Vector3(), tmpE = new THREE.Euler(0, 0, 0, "YXZ");
-  MC.planeHit = (x, z, r) => {
-    if (planePos.y > 3) return false;
-    const s = Math.sin(plane.g.rotation.y), c = Math.cos(plane.g.rotation.y);
-    for (let o = -12; o <= 13; o += 5) if ((planePos.x + s * o - x) ** 2 + (planePos.z + c * o - z) ** 2 < (2.2 + r) ** 2) return true;
-    // Wings and engines when on the ground.
-    for (const w of [-7, 7]) if ((planePos.x + c * w - x) ** 2 + (planePos.z - s * w - z) ** 2 < (1.6 + r) ** 2) return true;
+  // ---------- The plane is solid, and never drives into anything ----------
+  // Footprint of the plane seen from above, in its own frame (x = right wing, z = nose), around the group origin
+  // (1 m ahead of the main wheels): fuselage, wings, engines and the tail plane, with a safety margin. The whole
+  // plane fits in a circle of 17.5 m round the main wheels.
+  const WING = [[-16, -4.6], [-1.5, 3.2], [1.5, 3.2], [16, -4.6], [16, -6.1], [1.5, -3.4], [-1.5, -3.4], [-16, -6.1]];
+  const HTAIL = [[-6, -13.8], [-1, -11.2], [1, -11.2], [6, -13.8], [6, -14.9], [1, -13.7], [-1, -13.7], [-6, -14.9]];
+  const PLANE_PAD = 0.3;
+  function polyHit(P, x, z, r) {
+    let inside = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const [ax, az] = P[j], [bx, bz] = P[i];
+      if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) inside = !inside;
+      const ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez), 0, 1);
+      if ((ax + ex * t - x) ** 2 + (az + ez * t - z) ** 2 < r * r) return true;
+    }
+    return inside;
+  }
+  // Does a circle (x, z, r) touch a plane whose group origin is at (gx, gz) facing yaw?
+  function planeFoot(gx, gz, yaw, x, z, r) {
+    const dx = x - gx, dz = z - gz;
+    if (dx * dx + dz * dz > (17.5 + r) ** 2) return false;
+    const s = Math.sin(yaw), c = Math.cos(yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
+    r += PLANE_PAD;
+    if (lz > -15 - r && lz < 15 + r && Math.abs(lx) < fusR(clamp(lz, -15, 15)) + r) return true;                 // fuselage
+    for (const ex of [-6.6, 6.6]) if ((lx - ex) ** 2 + (lz - clamp(lz, -2.5, 2.3)) ** 2 < (1.1 + r) ** 2) return true;   // engines
+    if (lz < 3.2 + r && lz > -6.1 - r && polyHit(WING, lx, lz, r)) return true;
+    if (lz < -11.2 + r && Math.abs(lx) < 6 + r && polyHit(HTAIL, lx, lz, r)) return true;
     return false;
+  }
+  MC.planeFoot = planeFoot;
+  MC.planeHit = (x, z, r) => {
+    for (const p of parkedPlanes) if (planeFoot(p.g.position.x, p.g.position.z, p.g.rotation.y, x, z, r)) return true;
+    if (planePos.y > 3) return false;
+    return planeFoot(plane.g.position.x, plane.g.position.z, plane.g.rotation.y, x, z, r);
   };
-  const taxiing = s => s < S_ROT * 0.4 || s > M8.exit - 40;
+  // Everything the plane must not run into: you (on foot or in any vehicle), all vehicles, and people.
+  const obs = [];
+  function gatherObstacles(range) {
+    obs.length = 0;
+    const near = (x, z) => (x - planePos.x) ** 2 + (z - planePos.z) ** 2 < (range + 20) ** 2;
+    if (!player.vehicle && near(player.x, player.z)) obs.push([player.x, player.z, 0.4, "you"]);
+    for (const v of vehicles) {
+      if (!near(v.x, v.z)) continue;
+      for (const [cx, cz, cr] of circlesOf(v)) obs.push([cx, cz, cr, v === player.vehicle ? "you" : "car"]);
+    }
+    for (const n of MC.npcs || []) if (n.state !== "swim" && near(n.x, n.z)) obs.push([n.x, n.z, n.state === "lie" || n.state === "ko" ? 1 : 0.35, "person"]);
+    return obs;
+  }
+  // How far the plane can move along its path before it would touch something (Infinity = clear). Only the parts
+  // of the path where the plane is lower than 5 m count (higher up it passes safely over cars and people).
+  const LOW = 5;
+  function clearRun(maxAdv) {
+    if (!gatherObstacles(maxAdv).length) return { d: Infinity };
+    for (let a = 0; a <= maxAdv; a += 1) {
+      const s = planeS + a; if (s > FP.L - 0.01) break;
+      if (heightAt(s) > LOW) continue;
+      const psi = sample(FP.PSI, s), gx = sample(FP.X, s) + Math.sin(psi), gz = sample(FP.Z, s) + Math.cos(psi);
+      for (const o of obs) if (planeFoot(gx, gz, psi, o[0], o[1], o[2])) return { d: a, who: o[3] };
+    }
+    return { d: Infinity };
+  }
+  // Go-around: if the runway is not clear on final approach, the plane climbs away straight ahead along the
+  // runway and joins the normal climb-out, then flies the circuit again and tries another landing.
+  const GA_S = M8.turn1 - 60, GA_X = FP.X[GA_S], GA_H = heightAt(GA_S), GA_V = speedAt(GA_S);
+  let ga = null, planeHornT = 0, waitT = 0, rto = false;   // rto: a rejected take-off
+  const easeOut = t => 1 - (1 - t) * (1 - t);
+  function goAround(why) {
+    ga = { x0: MAIN.x, h0: MAIN.y, v0: planeSpeed, z0: MAIN.z, x: MAIN.x, h: MAIN.y };
+    gaStats.count++;
+    if (why === "you" && Math.hypot(player.x - MAIN.x, player.z - MAIN.z) < 700) MC.toast("✈️ Sunny Air is going around: the runway is not clear!", 3200);
+  }
+  const gaStats = { count: 0 };
   // Air travel hooks (mc-travel.js): the plane waits at the stand while people get off and on (flight.busy), and
   // tells the travel system when it has landed, is back at the stand and has taken off.
   const flight = MC.flight = { busy: null, onLand: null, onStand: null, onTakeoff: null, plane: plane.g, stand: { x: FP.X[0], z: FP.Z[0], psi: FP.PSI[0] },
-    atStand: () => planeS === 0 && planeHold > 0, phase: () => planeS === 0 ? "stand" : planeS < S_LO ? "roll" : planeS < TD ? "air" : "taxi" };
+    atStand: () => planeS === 0 && planeHold > 0 && !ga, phase: () => ga ? "air" : rto ? "roll" : planeS === 0 ? "stand" : planeS < S_LO ? "roll" : planeS < TD ? "air" : "taxi" };
+  const BRAKE = 3.5;   // m/s^2 the plane can always brake with on the ground
   function updatePlane(dt) {
+    planeHornT -= dt;
+    if (ga) {
+      // Straight climb along the runway line into the normal climb-out.
+      const t = clamp((ga.x - ga.x0) / (GA_X - ga.x0), 0, 1), v = Math.max(45, lerp(ga.v0, GA_V, t));
+      planeSpeed = v; ga.x += v * dt;
+      const t2 = clamp((ga.x - ga.x0) / (GA_X - ga.x0), 0, 1);
+      ga.h = ga.h0 + (GA_H - ga.h0) * easeOut(t2);
+      const gamma = Math.atan((GA_H - ga.h0) * 2 * (1 - t2) / (GA_X - ga.x0));
+      MAIN.set(ga.x, ga.h, lerp(ga.z0, FP.Z[GA_S], t2));
+      planeBank += (0 - planeBank) * Math.min(1, dt * 0.9);
+      planePitch += (gamma + 4 * DEG - planePitch) * Math.min(1, dt * 3);
+      tmpE.set(-planePitch, Math.PI / 2, planeBank);
+      plane.g.rotation.copy(tmpE);
+      const off = new THREE.Vector3(0, 0, -1).applyEuler(tmpE);
+      planePos.copy(MAIN); plane.g.position.copy(MAIN).sub(off);
+      plane.gear.visible = ga.h < 25;
+      if (ga.x >= GA_X) { planeS = GA_S; ga = null; }
+      MC.mapMarkers.push({ x: planePos.x, z: planePos.z, color: "#e9ecef", r: 4 });
+      return;
+    }
     const s0 = planeS;
     if (planeHold > 0) { planeHold -= dt; planeSpeed = 0; if (planeHold <= 0 && flight.busy && flight.busy()) planeHold = 0.1; }
     else {
-      let want = Math.max(speedAt(planeS), planeS < 20 ? 3 : 0.8);
-      // Taxiing and early on the roll, the plane waits for anything in its way.
-      if (taxiing(planeS) && planePos.y < 1) {
-        const s = Math.sin(plane.g.rotation.y), c = Math.cos(plane.g.rotation.y);
-        const ahead = (x, z, r) => { const dx = x - planePos.x, dz = z - planePos.z, f = dx * s + dz * c, sd = Math.abs(dx * c - dz * s); return f > 0 && f < 40 && sd < 18 + r; };
-        if (!player.vehicle ? ahead(player.x, player.z, 0.4) : ahead(player.vehicle.x, player.vehicle.z, 2)) want = 0;
-        if (vehicles.some(v => ahead(v.x, v.z, 2))) want = 0;
-        planeSpeed = damp(planeSpeed, want, want < planeSpeed ? 2.5 : 1, dt);
-      } else planeSpeed = want;   // on the roll and in the air the speed follows the profile exactly
-      planeS += planeSpeed * dt;
-      if (planeS >= FP.L - 0.01) { planeS = 0; planeHold = 25; if (flight.onStand) flight.onStand(); }   // back at the hold point: wait before the next flight
+      let want = Math.max(speedAt(planeS), planeS < 20 ? 3 : 0.8), room = Infinity;
+      if (planeS >= FIN && planeS < TD) {
+        // On final: the whole runway (down to the end of the landing roll) must be clear, or go around.
+        const c = clearRun(M8.exit + 25 - planeS);
+        if (c.d < Infinity) { goAround(c.who); return updatePlane(0); }
+        planeSpeed = want;
+      } else if (planeS < S_LO || planeS >= TD) {
+        // On the ground (taxi, take-off roll, landing roll): look ahead as far as it takes to stop, and brake so the
+        // plane always stops at least 6 m short of anything in its way. A take-off is rejected the same way.
+        const c = clearRun(Math.min(FP.L, Math.max(planeSpeed, want) ** 2 / (2 * BRAKE) + 40));
+        room = c.d - 6;
+        // Something on the runway or under the climb-out: the take-off is rejected and the plane stays on the ground.
+        if (planeS < S_LO && c.d < Infinity) { room = Math.min(room, S_LO - 1 - planeS); if (planeS > 20) rto = true; }
+        // Stopped too far down the runway to take off again: taxi to the end, turn and taxi back to the hold point.
+        if (rto && planeS < S_LO && planeSpeed < 0.3 && c.d === Infinity && planeS > 170) { planeS = TD + (FP.X[Math.floor(planeS)] - FP.X[TD]); want = 0; }
+        if (rto && planeS >= TD) want = Math.min(want, 9);
+        const cap = room > 0 ? Math.sqrt(2 * BRAKE * room) : 0;
+        if (cap < want) {
+          want = cap; waitT += dt;
+          if (c.who === "you" && planeSpeed < 2 && planeHornT <= 0 && Math.hypot(player.x - planePos.x, player.z - planePos.z) < 90) {
+            MC.sfx("horn"); planeHornT = 5;
+            if (waitT > 1.5) MC.toast("✈️ The plane is waiting for you to clear the way.", 2600);
+          }
+        } else waitT = 0;
+        const up = planeS < S_LO && planeS > 20 ? 6 : 1.5;   // speeding up: take-off power, or gently when taxiing
+        planeSpeed = want > planeSpeed ? Math.min(want, planeSpeed + up * dt) : want;
+      } else planeSpeed = want > planeSpeed ? Math.min(want, planeSpeed + 6 * dt) : want;   // climbing away
+      planeS += Math.min(planeSpeed * dt, Math.max(0, room));
+      if (planeS >= FP.L - 0.01) { planeS = 0; if (rto) { rto = false; planeHold = 6; } else { planeHold = 25; if (flight.onStand) flight.onStand(); } }
+      else if (rto && s0 < S_LO && planeS >= S_LO) rto = false;   // took off normally after all   // back at the hold point: wait before the next flight
       else if (s0 < S_LO && planeS >= S_LO && flight.onTakeoff) flight.onTakeoff();
       else if (s0 < TD && planeS >= TD && flight.onLand) flight.onLand();
     }
@@ -1605,5 +1708,6 @@
     },
   });
   // Test hooks.
-  Object.assign(window.MetroCity, { vehicles, enter, exit, steal, drive, blocked, trafficCars, plane: () => ({ pos: planePos.clone(), s: planeS, L: FP.L, speed: planeSpeed, pitch: planePitch, bank: planeBank, yaw: plane.g.rotation.y, hold: planeHold, g: plane.g }) });
+  Object.assign(window.MetroCity, { vehicles, enter, exit, steal, drive, blocked, trafficCars, plane: () => ({ pos: planePos.clone(), s: planeS, L: FP.L, speed: planeSpeed, pitch: planePitch, bank: planeBank, yaw: plane.g.rotation.y, hold: planeHold, g: plane.g, ga: !!ga, rto, goArounds: gaStats.count }),
+    planeSet: (s, hold = 0, speed = speedAt(s)) => { planeS = s; planeHold = hold; planeSpeed = speed; ga = null; rto = false; }, planeMarks: { ...M8, FIN, TD, S_LO } });
 })();
