@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="b75df32eb8">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "b75df32eb8";
+  <script data-version="0f76e0650b">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "0f76e0650b";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -90,11 +90,12 @@
       </details>
       <details class="mc-sec">
         <summary>🖼️ Graphics</summary>
-        <p class="mc-small">Lower settings keep laptops and phones cool. The game also lowers its sharpness by itself if it starts to struggle.</p>
+        <p class="mc-small">Lower settings keep laptops and phones cool. 🌟 Ultra is the most realistic look (glow, soft shadows, real lamp light, mirror water) for strong computers. The game turns effects down by itself if it starts to struggle.</p>
         <div class="mc-chips">
           <button class="chip" data-gfx="low" type="button">⚡ Low</button>
           <button class="chip" data-gfx="medium" type="button">✨ Medium</button>
           <button class="chip" data-gfx="high" type="button">💎 High</button>
+          <button class="chip" data-gfx="ultra" type="button">🌟 Ultra</button>
         </div>
         <p class="mc-small">🔋 Battery saver: the coolest, quietest way to play. Locks 30 fps, lowers sharpness, shadows, crowds and view distance (on top of the level above). The game reloads.</p>
         <div class="mc-chips">
@@ -136,15 +137,19 @@
 
   <script>BrainPanel.mount(document.getElementById("mc-tools"));</script>
   <script type="module" src="city/three-global.js?v=25d5a29bca"></script>
-  <script defer src="city/mc-core.js?v=2fe1f1a6b6"></script>
-  <script defer src="city/mc-world.js?v=b7b947801e"></script>
-  <script defer src="city/mc-details.js?v=515db63235"></script>
+  <script defer src="city/mc-core.js?v=a44b9d21c6"></script>
+  <script defer src="city/mc-fx.js?v=8f795424b4"></script>
+  <script defer src="city/mc-tex.js?v=0605fe46f8"></script>
+  <script defer src="city/mc-world.js?v=43a6625798"></script>
+  <script defer src="city/mc-flora.js?v=031a37ba2c"></script>
+  <script defer src="city/mc-props.js?v=89a7ac633e"></script>
+  <script defer src="city/mc-details.js?v=a5657852f1"></script>
   <script defer src="city/mc-people.js?v=37e943c7cf"></script>
-  <script defer src="city/mc-game.js?v=06a70ae659"></script>
-  <script defer src="city/mc-vehicles.js?v=e4faa3a602"></script>
+  <script defer src="city/mc-game.js?v=c81b0808b7"></script>
+  <script defer src="city/mc-vehicles.js?v=420db6643e"></script>
   <script defer src="city/mc-npcs.js?v=d4595265b6"></script>
   <script defer src="city/mc-missions.js?v=90f7d33174"></script>
-  <script defer src="city/mc-weather.js?v=5549769b22"></script>
+  <script defer src="city/mc-weather.js?v=8b082dbc54"></script>
   <script defer src="city/mc-life.js?v=b8cc73fb6e"></script>
   <script defer src="city/mc-story.js?v=479843ba7e"></script>
 </body>

@@ -50,8 +50,9 @@
           lamps["ew" + k].push([px + 0.2, 4.4 + dy, pz]); lamps["ew" + k].push([px - 0.2, 4.4 + dy, pz]);
         }
       }
-      inst(new THREE.CylinderGeometry(0.07, 0.09, 4.0, 6).translate(0, 2, 0), MC.mat(0x343a40, 0.4, 0.7), poles, ([x, z]) => mtx(x, PLAZA, z));
-      inst(new THREE.BoxGeometry(0.34, 0.75, 0.34), MC.mat(0x212529, 0.5, 0.3), heads, ([x, z]) => mtx(x, 4.4, z), { shadow: false });
+      const PR = W.props;
+      inst(PR ? PR.signalPole : new THREE.CylinderGeometry(0.07, 0.09, 4.0, 6).translate(0, 2, 0), MC.mat(0x343a40, 0.4, 0.7), poles, ([x, z]) => mtx(x, PLAZA, z));
+      inst(PR ? PR.signalHead : new THREE.BoxGeometry(0.34, 0.75, 0.34), MC.mat(0x212529, 0.5, 0.3), heads, ([x, z]) => mtx(x, 4.4, z), { shadow: !!PR });
       const lampG = new THREE.SphereGeometry(0.1, 8, 6);
       const mk = col => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.1, roughness: 0.3 });
       W.lightMats = { nsR: mk(0xff2a1a), nsG: mk(0x20e060), ewR: mk(0xff2a1a), ewG: mk(0x20e060) };
@@ -108,12 +109,24 @@
         }
       }
       const binM = MC.mat(0x2b8a3e, 0.6, 0.2);
-      inst(new THREE.CylinderGeometry(0.28, 0.24, 0.95, 10).translate(0, 0.475, 0), binM, bins, ([x, z]) => mtx(x, PLAZA, z), { shadow: false });
-      inst(new THREE.CylinderGeometry(0.13, 0.15, 0.7, 8).translate(0, 0.35, 0), MC.mat(0xc92a2a, 0.4, 0.3), hyd, ([x, z]) => mtx(x, PLAZA, z), { shadow: false });
+      const PRb = W.props;
+      inst(PRb ? PRb.bin : new THREE.CylinderGeometry(0.28, 0.24, 0.95, 10).translate(0, 0.475, 0), binM, bins, ([x, z]) => mtx(x, PLAZA, z, Math.abs(x * 12.99 + z * 78.23) % 6.28), { shadow: false });
+      inst(PRb ? PRb.hydrant : new THREE.CylinderGeometry(0.13, 0.15, 0.7, 8).translate(0, 0.35, 0), MC.mat(0xc92a2a, 0.4, 0.3), hyd, ([x, z]) => mtx(x, PLAZA, z, Math.abs(x * 7.31 + z * 3.17) % 6.28), { shadow: false });
       inst(new THREE.CylinderGeometry(0.75, 0.65, 0.55, 12).translate(0, 0.275, 0), MC.texMat(MC.T.concrete, 0.8), plant, ([x, z]) => mtx(x, PLAZA, z));
-      inst(new THREE.IcosahedronGeometry(0.6, 1).translate(0, 0.85, 0), MC.mat(0x3d7a35, 0.9), plant, ([x, z]) => mtx(x, PLAZA, z, 0, 1, 0.8, 1));
-      const bushCols = [0x2f6b2f, 0x3d7a35, 0x4a8a3c].map(c => new THREE.Color(c));
-      inst(new THREE.IcosahedronGeometry(0.75, 1), MC.mat(0xffffff, 0.9), bush, ([x, z, s]) => mtx(x, PLAZA + 0.45 * s, z, rr(0, 6), s, s * 0.75, s), { color: (_, i) => bushCols[i % 3], shadow: false });
+      const FL = W.flora;
+      if (FL) {
+        // Leafy bushes made of leaf clusters (sway a little in the wind).
+        const tints = [0xd5e3c8, 0xc5d8b6, 0xe2ebcf].map(c => new THREE.Color(c));
+        const pb = inst(FL.bushGeo, FL.bushMat, plant, ([x, z]) => mtx(x, PLAZA + 0.45, z, rr(0, 6), 0.75, 0.75, 0.75), { color: (_, i) => tints[i % 3] });
+        const bb = inst(FL.bushGeo, FL.bushMat, bush, ([x, z, s]) => mtx(x, PLAZA, z, rr(0, 6), s * 1.05, s * 0.95, s * 1.05), { color: (_, i) => tints[(i + 1) % 3] });
+        MC.FX.noAO.add(pb); MC.FX.noAO.add(bb);
+        // Soil in the planters.
+        inst(new THREE.CircleGeometry(0.66, 12).rotateX(-Math.PI / 2), MC.mat(0x3b2a1e, 1), plant, ([x, z]) => mtx(x, PLAZA + 0.53, z), { shadow: false });
+      } else {
+        inst(new THREE.IcosahedronGeometry(0.6, 1).translate(0, 0.85, 0), MC.mat(0x3d7a35, 0.9), plant, ([x, z]) => mtx(x, PLAZA, z, 0, 1, 0.8, 1));
+        const bushCols = [0x2f6b2f, 0x3d7a35, 0x4a8a3c].map(c => new THREE.Color(c));
+        inst(new THREE.IcosahedronGeometry(0.75, 1), MC.mat(0xffffff, 0.9), bush, ([x, z, s]) => mtx(x, PLAZA + 0.45 * s, z, rr(0, 6), s, s * 0.75, s), { color: (_, i) => bushCols[i % 3], shadow: false });
+      }
     }
 
     // ---------- Bus stops (with a bench you can sit on) ----------
@@ -190,8 +203,16 @@
       for (const g of tuft) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
       const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); tg.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
       const gcols = [0x5f9a3d, 0x6fae47, 0x4f8233, 0x7ab84f].map(c => new THREE.Color(c));
-      inst(tg, MC.mat(0xffffff, 0.9), spots, ([x, z]) => mtx(x, W.ground(x, z), z, rr(0, 6), rr(0.8, 1.4), rr(0.8, 1.5), rr(0.8, 1.4)), { shadow: false, color: (_, i) => gcols[i % 4] });
+      if (W.flora) {
+        // Cut-out grass cards: hundreds of real-looking blades per tuft, bending in the wind.
+        const tc = [0xffffff, 0xe8f0d8, 0xf4f0d0, 0xdfe9d2].map(c => new THREE.Color(c));
+        const m = inst(W.flora.tuftGeo, W.flora.tuftMat, spots, ([x, z]) => mtx(x, W.ground(x, z), z, rr(0, 6), rr(0.9, 1.5), rr(0.7, 1.4), rr(0.9, 1.5)), { shadow: false, color: (_, i) => tc[i % 4] });
+        MC.FX.noAO.add(m);
+      } else inst(tg, MC.mat(0xffffff, 0.9), spots, ([x, z]) => mtx(x, W.ground(x, z), z, rr(0, 6), rr(0.8, 1.4), rr(0.8, 1.5), rr(0.8, 1.4)), { shadow: false, color: (_, i) => gcols[i % 4] });
     }
+
+    // ---------- Finer street detail (mc-props.js, Medium and up) ----------
+    if (W.props) W.props.street(B, scene, { inst, free });
 
     // ---------- Clouds ----------
     {

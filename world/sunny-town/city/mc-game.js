@@ -25,28 +25,17 @@
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2200);
   MC.scene = scene; MC.camera = camera; MC.renderer = renderer;
 
-  // Sky dome: gradient with a soft sun glow. Also baked into an environment map for reflections.
+  // Sky dome: gradient, sun and moon discs, stars and moving clouds (mc-fx.js). Also the live reflection map.
   const SUN_DIR = new THREE.Vector3(0.45, 0.62, -0.64).normalize();
   const HORIZON = new THREE.Color(0xcfe3f2);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3d7cc9) }, hor: { value: HORIZON }, sun: { value: SUN_DIR }, glow: { value: 1 }, glowC: { value: new THREE.Color(1, 0.9, 0.7) } },
-    vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: "uniform vec3 top; uniform vec3 hor; uniform vec3 sun; uniform float glow; uniform vec3 glowC; varying vec3 vD; void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55)); if (vD.y < 0.0) c = mix(hor, vec3(0.55,0.62,0.66), clamp(-vD.y*4.0,0.0,1.0)); float s = max(dot(normalize(vD), sun), 0.0); c += glowC * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.25 * glow); gl_FragColor = vec4(c, 1.0); }",
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), skyMat);
+  MC.FX.horizon = HORIZON;
+  const skyMat = MC.FX.makeSky(SUN_DIR, HORIZON);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 48, 24), skyMat);
   sky.renderOrder = -10; sky.frustumCulled = false;
-  {
-    const pm = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat));
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6f7a68 }));
-    ground.position.y = -5; envScene.add(ground);
-    scene.environment = pm.fromScene(envScene, 0.02).texture;
-    scene.environmentIntensity = 0.7;
-    pm.dispose();
-  }
+  MC.FX.initEnv(renderer, scene, skyMat);
+  scene.environmentIntensity = 0.8;
   scene.add(sky);
-  scene.fog = new THREE.Fog(HORIZON, Q.draw * 0.35, Q.draw);
+  scene.fog = new THREE.Fog(HORIZON, Q.draw * MC.FX.fogNear, Q.draw * MC.FX.fogFar);
   scene.background = HORIZON;
 
   const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x7a6a4a, 1.0); scene.add(hemi);
@@ -54,8 +43,8 @@
   scene.add(sun); scene.add(sun.target);
   if (Q.shadows) {
     sun.castShadow = true; sun.shadow.mapSize.set(Q.shadows, Q.shadows);
-    const s = Q.shadows >= 2048 ? 70 : 55; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 400 });
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+    const s = Q.shadowBox; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 420 });
+    sun.shadow.bias = -0.0003; sun.shadow.normalBias = Q.shadows >= 4096 ? 0.03 : 0.04; sun.shadow.radius = Q.post ? 3 : 2;
   }
 
   // ---------- Day and night ----------
@@ -63,7 +52,7 @@
   // and the world's lamps, windows and car lights switch on (all emissive tricks, no extra real lights).
   const DN = { mode: localStorage.getItem("metro:time") || "cycle", t: 0 };
   MC.tod = DN.mode === "night" ? 22 : 10; MC.night = 0;
-  const SKYC = { dayTop: new THREE.Color(0x3d7cc9), dayHor: new THREE.Color(0xcfe3f2), setTop: new THREE.Color(0x3b4a7a), setHor: new THREE.Color(0xf2a066), nightTop: new THREE.Color(0x030713), nightHor: new THREE.Color(0x141d33) };
+  const SKYC = { dayTop: new THREE.Color(0x1652b5), dayHor: new THREE.Color(0xb4d0ea), setTop: new THREE.Color(0x3b4a7a), setHor: new THREE.Color(0xf2a066), nightTop: new THREE.Color(0x030713), nightHor: new THREE.Color(0x141d33) };
   const MOON_DIR = new THREE.Vector3(-0.35, 0.7, 0.62).normalize();
   const stars = (() => {
     const n = 700, p = new Float32Array(n * 3);
@@ -85,12 +74,14 @@
     HORIZON.copy(SKYC.nightHor).lerp(SKYC.dayHor, day).lerp(SKYC.setHor, dusk * 0.7);
     scene.fog.color.copy(HORIZON);
     skyMat.uniforms.glow.value = el > -0.04 ? 1 : 0.15; skyMat.uniforms.glowC.value.setRGB(el > -0.04 ? 1 : 0.75, el > -0.04 ? 0.9 : 0.8, el > -0.04 ? 0.7 : 0.9);
-    scene.environmentIntensity = lerp(0.15, 0.7, day);
+    scene.environmentIntensity = MC.FX.envEvery < Infinity ? lerp(0.35, 0.85, day) : lerp(0.15, 0.7, day);
     stars.material.opacity = clamp(MC.night * 1.3 - 0.3, 0, 1); stars.visible = stars.material.opacity > 0.01;
     if (W.setNight) W.setNight(MC.night);
     if (MC.carMats) MC.carMats.headM.emissiveIntensity = 0.6 + MC.night * 2.6;
     if (W.clouds) W.clouds.material.color.setHex(0x2a3348).lerp(tc.setHex(0xffffff), day).lerp(tc.setHex(0xffb38a), dusk * 0.5);
     if (MC.weatherTint) MC.weatherTint(day);
+    skyMat.uniforms.moon.value.copy(MOON_DIR);
+    MC.FX.afterTime(MC.sky || { sun, skyMat, HORIZON }, day, dusk);
     const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
     $("clock").textContent = `${MC.weatherIcon ? MC.weatherIcon(MC.night > 0.5) : MC.night > 0.5 ? "🌙" : "☀️"} ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
   };
@@ -107,20 +98,63 @@
   // Far mountains stay visible through the fog as a blue haze.
   scene.traverse(o => { if (o.isMesh && /mountain/.test(o.name)) { o.material = o.material.clone(); o.material.fog = false; o.material.color.set(0x8fa9bd); } });
 
-  // Sea and pond water: shiny, moving ripples, see-through near the shore.
-  const seaMat = new THREE.MeshStandardMaterial({ color: 0x1b6a86, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86, normalMap: MC.T.waterN, normalScale: new THREE.Vector2(0.55, 0.55) });
-  seaMat.normalMap.repeat.set(160, 120);
+  // Sea and pond water: shiny, moving ripples, see-through near the shore. Medium and up mix two ripple layers
+  // moving different ways (mc-fx.js); Ultra swaps in real mirror water near you.
+  const HQW = !!MC.T.waterN2, wn = HQW ? MC.T.waterN2 : MC.T.waterN;
+  const seaMat = new THREE.MeshStandardMaterial({ color: HQW ? 0x145c76 : 0x1b6a86, roughness: HQW ? 0.04 : 0.08, metalness: 0.1, transparent: true, opacity: 0.86, normalMap: wn, normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: HQW ? 1.3 : 1 });
+  seaMat.normalMap.repeat.set(HQW ? 260 : 160, HQW ? 156 : 120);
+  if (HQW) MC.FX.waterMat(seaMat);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 2400).rotateX(-Math.PI / 2), seaMat);
   sea.position.set(0, W.SEA_Y, W.SHORE - 0.5 + 1200); sea.receiveShadow = true; scene.add(sea);
-  const pondTex = MC.T.waterN.clone(); pondTex.repeat.set(4, 4); pondTex.needsUpdate = true;
+  const pondTex = wn.clone(); pondTex.repeat.set(HQW ? 6 : 4, HQW ? 6 : 4); pondTex.needsUpdate = true;
   const pondMat = new THREE.MeshStandardMaterial({ color: 0x2f6650, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.88, normalMap: pondTex, normalScale: new THREE.Vector2(0.4, 0.4) });
+  if (HQW) MC.FX.waterMat(pondMat);
   const pond = new THREE.Mesh(new THREE.CircleGeometry(W.POND.r + 0.02, 64).rotateX(-Math.PI / 2), pondMat);
   pond.position.set(W.POND.x, W.POND.y, W.POND.z); pond.receiveShadow = true; scene.add(pond);
   // Foam where waves meet the sand.
   const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
-  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1.4).rotateX(-Math.PI / 2), foamMat);
+  if (MC.FX.foamTex) { foamMat.map = MC.FX.foamTex; foamMat.map.repeat.set(140, 1); }
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1400, HQW ? 3 : 1.4).rotateX(-Math.PI / 2), foamMat);
   foam.position.set(0, W.SEA_Y + 0.02, W.SHORE + 0.3); scene.add(foam);
-
+  MC.FX.noAO.add(foam);
+  // Ultra: mirror water (reflects the towers, palms, sky and sun) for the sea and the pond while you are near.
+  const mirrors = MC.FX.mirrors = []; let skip = null;
+  MC.FX.whenReady(mod => {
+    const mk = (geo, col, dist, size, fallback, near) => {
+      const w = new mod.Water(geo, { textureWidth: 512, textureHeight: 512, waterNormals: MC.T.waterN2 || MC.T.waterN, sunDirection: SUN_DIR.clone(), sunColor: 0xffffff, waterColor: col, distortionScale: dist, fog: true });
+      w.material.uniforms.size.value = size;
+      // Deeper colour under the reflections (the stock shader looks grey in haze).
+      w.material.fragmentShader = w.material.fragmentShader
+        .replace("vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;", "vec3 scatter = ( 0.45 + max( 0.0, dot( surfaceNormal, eyeDirection ) ) ) * waterColor * 1.5;")
+        .replace("reflectionSample + specularLight, reflectance", "reflectionSample * vec3( 0.78, 0.9, 0.97 ) + specularLight, reflectance * 0.85");
+      w.position.copy(fallback.position); w.rotation.x = -Math.PI / 2; w.receiveShadow = true;   // Water wants a flat XY plane turned to lie down
+      // Only one mirror pass at a time (no mirror inside a mirror).
+      const orig = w.onBeforeRender;
+      // The reflection skips small things (grass, bins, signal lenses, rain): they would cost a lot and barely show.
+      w.onBeforeRender = function (r, sc, cam) {
+        if (MC.FX.inMirror) return;
+        if (!skip) { skip = []; scene.traverse(o => { if ((o.isInstancedMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 1.3) || o.isPoints || o.isLineSegments || o.isSprite) skip.push(o); }); }
+        const hid = []; for (const o of skip) if (o.visible) { o.visible = false; hid.push(o); }
+        MC.FX.inMirror = true;
+        try { orig.call(this, r, sc, cam); } finally { MC.FX.inMirror = false; for (const o of hid) o.visible = true; }
+      };
+      scene.add(w);
+      mirrors.push({ w, fallback, near }); return w;
+    };
+    mk(new THREE.PlaneGeometry(4000, 2400), 0x0d6c86, 4.5, 2.0, sea, p => p.z > 70 && p.y < 120);
+    mk(new THREE.CircleGeometry(W.POND.r + 0.02, 64), 0x1f4a3c, 1.4, 4.0, pond, p => Math.hypot(p.x - W.POND.x, p.z - W.POND.z) < 95 && p.y < 60);
+    updateMirrors(0);
+  });
+  function updateMirrors(t) {
+    const cp = camera.position, night = MC.night || 0;
+    for (const m of mirrors) {
+      const on = m.near(cp); m.w.visible = on; m.fallback.visible = !on;
+      const u = m.w.material.uniforms;
+      u.time.value = t * 0.55; u.sunDirection.value.copy(SUN_DIR);
+      u.sunColor.value.copy(sun.color).multiplyScalar(Math.min(1.2, sun.intensity / 2.2));
+    }
+    void night;
+  }
   // Blinking red lights on top of the towers.
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2020, fog: false });
   const beacons = W.beacons.map(p => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), beaconMat); m.position.copy(p); scene.add(m); return m; });
@@ -591,7 +625,7 @@
   // ---------- Resize ----------
   function resize() {
     const w = innerWidth, h = innerHeight;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); MC.FX.resize(w, h);
     const s = mapBig ? Math.min(w, h) * 0.8 : (MC.touch ? 120 : 170);
     mm.width = mm.height = Math.round(s);
   }
@@ -620,11 +654,16 @@
     updateCamera(dt);
     // Water ripples drift, foam breathes, beacons blink.
     seaMat.normalMap.offset.set(t * 0.004, t * 0.009); pondTex.offset.set(t * 0.01, -t * 0.006);
+    if (mirrors.length) updateMirrors(t);
     foamMat.opacity = 0.25 + Math.sin(t * 0.9) * 0.18; foam.position.z = W.SHORE + 0.2 + Math.sin(t * 0.9) * 0.5;
     const on = (t % 1.6) < 0.25; for (const b of beacons) b.visible = on;
     if (W.updateLights) W.updateLights(t);
+    if (W.props) W.props.update(t);
     if ((chunkT -= dt) <= 0) { chunkT = 0.25; MC.updateChunks(camera.position.x, camera.position.z); }
     updateTime(dt);
+    MC.FX.time.value = t;
+    MC.FX.updateLights(dt, camera, player);
+    MC.FX.tickEnv(dt, renderer, scene);
     if (W.fountainSpray) { W.fountainSpray.scale.set(1 + Math.sin(t * 6) * 0.05, 1 + Math.sin(t * 4) * 0.08, 1 + Math.cos(t * 6) * 0.05); }
     if (W.clouds) W.clouds.position.x = Math.sin(t * 0.004) * 350;
     // Sun and shadow box follow the player (snapped to whole texels so shadows don't shimmer).
@@ -654,13 +693,19 @@
     render();
     // Automatic sharpness drop if the device struggles (keeps it smooth and cool).
     avgMs = avgMs * 0.95 + dt * 1000 * 0.05;
-    if (avgMs > 1000 / cap * 1.5) { slowT += dt; if (slowT > 3 && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); slowT = 0; } } else slowT = 0;
+    if (avgMs > 1000 / cap * 1.5) {
+      slowT += dt;
+      // Ultra first switches off its heaviest effects, then (like every level) lowers the sharpness.
+      if (slowT > 3) { slowT = 0; if (!MC.FX.stepDown() && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); } }
+    } else slowT = 0;
   }
   function render() {
     frameNo++;
     if (Q.shadows) renderer.shadowMap.needsUpdate = frameNo < 3 || frameNo % Q.shadowEvery === 0;
-    renderer.render(scene, camera);
+    MC.FX.render(renderer, scene, camera, 1 / 60);
   }
+  MC.FX.initLights(scene);
+  MC.FX.initPost(renderer, scene, camera);
   requestAnimationFrame(frame);
 
   // Test hooks (used by the automated border tests).
