@@ -344,6 +344,44 @@
       u.umbF = P.frame;
     }
   };
+  // ----- Reaching (two-bone IK) -----
+  // Bends a leg (hip + knee) or an arm (shoulder + elbow) so its end lands on a point, e.g. a foot on a pedal or
+  // a hand on the steering wheel. target and pole are in the person's own space (m's local space, metres);
+  // pole says which way the knee or elbow should point. end = [y, z] of the foot/hand point in the lower bone's
+  // frame. bend +1 for knees (shin swings back), -1 for elbows (forearm swings forward).
+  // Call m.updateMatrixWorld(true) once after the base pose, before the first P.ik of that pose.
+  const ikRel = new THREE.Matrix4(), ikInv = new THREE.Matrix4(), ikM = new THREE.Matrix4();
+  const iH = new THREE.Vector3(), iT = new THREE.Vector3(), iP = new THREE.Vector3(), iU = new THREE.Vector3(), iW = new THREE.Vector3();
+  const iK = new THREE.Vector3(), iF = new THREE.Vector3(), iX = new THREE.Vector3(), iY = new THREE.Vector3(), iZ = new THREE.Vector3();
+  P.ik = function (m, upper, lower, target, pole, L1, end, bend) {
+    ikRel.copy(m.matrixWorld).invert().multiply(upper.parent.matrixWorld);   // parent bone space -> person space
+    ikInv.copy(ikRel).invert();
+    iT.copy(target).applyMatrix4(ikInv);          // all the work happens in the parent bone's space (bone units)
+    iP.copy(pole).transformDirection(ikInv);
+    iH.copy(upper.position);
+    const L2 = Math.hypot(end[0], end[1]);
+    iU.subVectors(iT, iH); let d = iU.length(); iU.divideScalar(d || 1);
+    d = Math.min(Math.max(d, Math.abs(L1 - L2) + 1e-3), L1 + L2 - 1e-3);
+    const ca = Math.min(1, Math.max(-1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))), sa = Math.sqrt(1 - ca * ca);
+    iW.copy(iP).addScaledVector(iU, -iP.dot(iU));
+    if (iW.lengthSq() < 1e-8) iW.set(0, 0, 1).addScaledVector(iU, -iU.z);
+    iW.normalize();
+    iK.copy(iH).addScaledVector(iU, L1 * ca).addScaledVector(iW, L1 * sa);   // knee / elbow
+    iF.copy(iH).addScaledVector(iU, d);                                       // foot / hand (within reach)
+    // Upper bone: its -Y runs down the thigh; the foot sits on its -Z side for knees, +Z for elbows.
+    iY.subVectors(iH, iK).normalize();
+    iZ.subVectors(iK, iF); iZ.addScaledVector(iY, -iZ.dot(iY)).normalize().multiplyScalar(bend);
+    iX.crossVectors(iY, iZ);
+    upper.quaternion.setFromRotationMatrix(ikM.makeBasis(iX, iY, iZ));
+    // Lower bone: one hinge angle, so the end point (with its small forward offset) lands on the target.
+    iF.sub(iK);
+    lower.rotation.set(Math.atan2(iF.dot(iZ), iF.dot(iY)) - Math.atan2(end[1], end[0]), 0, 0);
+  };
+  P.FOOT = [-0.49, 0.08];   // ball of the foot in the knee bone's frame
+  P.HEEL = [-0.502, -0.085]; // bottom of the heel (for seated feet: no ankle, so the heel rests and the toes tilt up)
+  P.HAND = [-0.31, 0.01];   // palm in the elbow bone's frame
+  P.LEG = 0.44; P.ARM = 0.29;
+
   // Hide small face parts when far away (cheaper).
   P.lod = function (m, dist) {
     // Faces are part of the single body mesh now, so nothing to switch.
