@@ -61,8 +61,22 @@
     return out;
   };
   // Does a circle at (x,z) of radius r, with feet at height y, hit any solid thing?
+  // Airport sensor gate: two lanes (in = west, out = east) each closed by a boom arm. A lane whose arm is
+  // down is solid; mc-npcs.js lifts the arms when a person or vehicle comes near (W.GATE.open[k], 0..1).
+  const GATE = W.GATE = { x: -90, z: -156.5, armZ: -157.3, half: 7, post: 1.1, island: 0.8, open: [0, 0], lanes: [[-97, -90.8], [-89.2, -83]] };
+  function gateHit(x, z, r) {
+    if (Math.abs(z - GATE.armZ) > r + 0.35 || x < GATE.x - GATE.half - r || x > GATE.x + GATE.half + r) return false;
+    for (let k = 0; k < 2; k++) {
+      if (GATE.open[k] > 0.55) continue;
+      const [x0, x1] = GATE.lanes[k], cx = clamp(x, x0, x1), cz = clamp(z, GATE.armZ - 0.15, GATE.armZ + 0.15);
+      if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) return true;
+    }
+    return false;
+  }
+  W.gateHit = gateHit;
   W.hits = function (x, z, r, y = 0) {
     if (x - r < -LIMIT || x + r > LIMIT || z - r < -LIMIT || z + r > SEA_LIMIT) return true;   // the map border
+    if (GATE.built && gateHit(x, z, r)) return true;
     for (const o of W.near(x, z, r + 1)) {
       if (o.kind === "box") {
         const cx = clamp(x, o.x0, o.x1), cz = clamp(z, o.z0, o.z1);
@@ -162,8 +176,8 @@
       B.add("road", M.road, g, mtx(x, 0.02, (ZR[r] + ZR[r + 1]) / 2));
     }
     for (const x of XR) for (const z of ZR) { const g = new THREE.PlaneGeometry(ROAD, ROAD); g.rotateX(-Math.PI / 2); B.add("road-x", M.cross, g, mtx(x, 0.021, z)); }
-    // Short road from the airport road into the airport.
-    { const g = MC.floorGeo(ROAD, 30, 12); B.add("road-asphalt", M.asphalt, g, mtx(0, 0.02, -171)); }
+    // Drop-off forecourt in front of the terminal, reached only through the airport gate (x = W.GATE.x).
+    { const g = MC.floorGeo(84, 11.2, 12); B.add("road-asphalt", M.asphalt, g, mtx(-90, 0.031, -161.6)); }
 
     // Blocks: paved slab with curb, then whatever stands on it.
     for (const b of blocks) {
@@ -500,11 +514,16 @@
       for (let i = -5; i <= 5; i++) { B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(-225, 0.045, RW + i * 2.4)); B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(225, 0.045, RW + i * 2.4)); }
       [RW - 14.5, RW + 14.5].forEach(z => B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(470, 0.5, 9), mtx(0, 0.045, z)));
       for (let x = -170; x <= 170; x += 12) B.add("taxi-mark", MC.mat(0xf2c200, 0.7), MC.floorGeo(6, 0.4, 6), mtx(x, 0.045, TW));
-      // Terminal with a long glass front, roof overhang and sign.
-      building(-90, -168, 80, 18, 14, "terminal", { y0: 0, tile: 6, base: 0xdee2e6, tag: "terminal" });
-      W.solids.push({ x: -90, z: -168, w: 87, d: 25, y0: 0, h: 16, tag: "terminal-roof" });
-      B.add("term-roof", MC.mat(0xe9ecef, 0.4, 0.3), new THREE.BoxGeometry(86, 0.8, 24), mtx(-90, 14.6, -168));
-      sign(-90, -158.8, "SUNNY TOWN AIRPORT", 34, 3.4, 10, 0, "#0b7285", "#fff");
+      // Terminal with a long glass front, roof overhang and sign. It stands 8 m back from the airport wall so
+      // there is a drop-off forecourt between the gate and its front doors.
+      const TZ = W.TERMINAL_Z = -176;
+      building(-90, TZ, 80, 18, 14, "terminal", { y0: 0, tile: 6, base: 0xdee2e6, tag: "terminal" });
+      W.solids.push({ x: -90, z: TZ, w: 87, d: 25, y0: 0, h: 16, tag: "terminal-roof" });
+      B.add("term-roof", MC.mat(0xe9ecef, 0.4, 0.3), new THREE.BoxGeometry(86, 0.8, 24), mtx(-90, 14.6, TZ));
+      sign(-90, TZ + 9.2, "SUNNY TOWN AIRPORT", 34, 3.4, 10, 0, "#0b7285", "#fff");
+      // Glass entrance doors and a kerb along the forecourt.
+      for (const dx of [-24, 0, 24]) B.add("term-door", MC.mat(0x2b3a46, 0.15, 0.6), new THREE.BoxGeometry(6, 3.2, 0.2), mtx(-90 + dx, 1.6, TZ + 9.08));
+      B.add("curb", M.curb, new THREE.BoxGeometry(80, 0.18, 2.2), mtx(-90, 0.09, TZ + 10.1));
       // Control tower.
       B.add("tower-shaft", MC.mat(0xdee2e6, 0.5), new THREE.CylinderGeometry(2.4, 3, 30, 16), mtx(-30, 15, -170));
       B.add("tower-cab", new THREE.MeshStandardMaterial({ color: 0x5c7f99, roughness: 0.1, metalness: 0.6 }), new THREE.CylinderGeometry(5, 4, 4, 16), mtx(-30, 32, -170));
@@ -519,7 +538,7 @@
         const arch = new THREE.CylinderGeometry(20, 20, 26, 24, 1, false, -Math.PI / 2, Math.PI); arch.rotateX(Math.PI / 2); arch.rotateZ(Math.PI / 2); arch.scale(1, 0.32, 1);
         B.add("hangar-roof", MC.mat(0xadb5bd, 0.4, 0.6), arch, mtx(x, 9, -170));
       });
-      W.spots.airport = { x: -90, z: -154, label: "Airport" };
+      W.spots.airport = { x: -90, z: -160, label: "Airport" };
       W.planeStands = [[-210, -172.5, 0], [-163, -172.5, 0]];   // nose-in, facing the airport road
     }
 
@@ -556,17 +575,54 @@
           B.add("border-pillar", pillarM, new THREE.BoxGeometry(1.8, wh + 0.8, 1.8), mtx(px, (wh + 0.8) / 2, pz));
         }
       }
-      // Airport wall: where the west grass strip meets the remote-stand tarmac (z = -156), a wall in the
-      // same style runs from the west border wall to the edge of the x = -210 road, so the grass and the
-      // tarmac are not open to each other. It sits on the grass side, clear of the parked planes.
+      // Airport wall: one long wall along the north edge of the airport road, from the west border wall past the
+      // hangars and the gang warehouse to the east border wall, so the whole airport is closed off from the city.
+      // The only way in is the automatic sensor gate under the SUNNY TOWN AIRPORT sign (W.GATE).
       {
-        const AZ = W.AIRPORT_WALL_Z = -155.4, ax = -LIMIT, bx = XR[0] - ROAD / 2 - 0.6, len = bx - ax, thick = 1.2;
-        B.add("border-wall", wallM, MC.boxGeo(len, wh, thick, 4), mtx((ax + bx) / 2, wh / 2, AZ));
-        B.add("border-cap", cap, new THREE.BoxGeometry(len + 0.4, 0.35, thick + 0.4), mtx((ax + bx) / 2, wh + 0.17, AZ));
-        for (let x = ax + 10; x < bx - 4; x += 10) B.add("border-pillar", pillarM, new THREE.BoxGeometry(1.8, wh + 0.8, 1.8), mtx(x, (wh + 0.8) / 2, AZ));
-        B.add("border-pillar", pillarM, new THREE.BoxGeometry(1.8, wh + 0.8, 1.8), mtx(bx - 0.9, (wh + 0.8) / 2, AZ));
-        W.addBox(ax, bx, AZ - thick / 2 - 0.3, AZ + thick / 2 + 0.3, wh, "airport-wall");
-        W.solids.push({ x: (ax + bx) / 2, z: AZ, w: len, d: thick + 0.6, y0: 0, h: wh + 0.8, tag: "airport-wall" });
+        const AZ = W.AIRPORT_WALL_Z = -156.5, thick = 0.9, G = W.GATE;
+        const runs = [[-LIMIT, G.x - G.half - G.post], [G.x + G.half + G.post, LIMIT]];
+        for (const [ax, bx] of runs) {
+          const len = bx - ax, mx = (ax + bx) / 2;
+          B.add("border-wall", wallM, MC.boxGeo(len, wh, thick, 4), mtx(mx, wh / 2, AZ));
+          B.add("border-cap", cap, new THREE.BoxGeometry(len + 0.4, 0.35, thick + 0.4), mtx(mx, wh + 0.17, AZ));
+          for (let x = ax + 10; x < bx - 4; x += 10) B.add("border-pillar", pillarM, new THREE.BoxGeometry(1.6, wh + 0.8, 1.6), mtx(x, (wh + 0.8) / 2, AZ));
+          W.addBox(ax, bx, AZ - thick / 2 - 0.25, AZ + thick / 2 + 0.25, wh, "airport-wall");
+          W.solids.push({ x: mx, z: AZ, w: len, d: thick + 0.6, y0: 0, h: wh + 0.8, tag: "airport-wall" });
+        }
+        buildGate(AZ);
+      }
+      // The gate: two posts in the wall line, a guard booth on the middle island, boom arms with red and white
+      // stripes, sensor heads facing both ways and a red/green lamp per lane. The arms move in mc-npcs.js.
+      function buildGate(AZ) {
+        const G = W.GATE, post = MC.mat(0xcfcac0, 0.7), dark = MC.mat(0x343a40, 0.5, 0.5), yellow = MC.mat(0xf2c200, 0.6);
+        for (const sx of [-1, 1]) {
+          const px = G.x + sx * (G.half + G.post);
+          B.add("gate-post", post, new THREE.BoxGeometry(G.post * 2, wh + 1.2, 1.6), mtx(px, (wh + 1.2) / 2, AZ));
+          W.addBox(px - G.post, px + G.post, AZ - 0.8, AZ + 0.8, wh, "gate-post");
+        }
+        // Island with the booth (glass windows, flat roof) and yellow-black bollard caps.
+        B.add("gate-island", MC.mat(0xadb5bd, 0.8), new THREE.BoxGeometry(G.island * 2, 0.2, 6.6), mtx(G.x, 0.1, AZ - 2.8));
+        B.add("gate-booth", MC.mat(0xe9ecef, 0.5), new THREE.BoxGeometry(1.5, 2.5, 2.2), mtx(G.x, 1.45, AZ - 3.2));
+        B.add("gate-glass", MC.mat(0x2b3a46, 0.1, 0.6), new THREE.BoxGeometry(1.56, 0.9, 1.6), mtx(G.x, 1.9, AZ - 3.2));
+        B.add("gate-roof", dark, new THREE.BoxGeometry(2.2, 0.18, 3), mtx(G.x, 2.8, AZ - 3.2));
+        W.addBox(G.x - G.island, G.x + G.island, AZ - 6.1, AZ + 0.5, 2.9, "gate-island");
+        for (const dz of [-5.6]) B.add("gate-bollard", yellow, new THREE.CylinderGeometry(0.22, 0.22, 0.9, 10), mtx(G.x, 0.55, AZ + dz));
+        // Pivot housings, sensor heads and lamps per lane. Lane 0 pivots at its west post, lane 1 at its east post.
+        G.pivots = [];
+        G.lanes.forEach(([x0, x1], k) => {
+          const px = k === 0 ? x0 + 0.3 : x1 - 0.3;
+          W.addBox(px - 0.3, px + 0.3, G.armZ - 0.3, G.armZ + 0.3, 1.1, "gate-housing");
+          B.add("gate-housing", yellow, new THREE.BoxGeometry(0.6, 1.1, 0.6), mtx(px, 0.55, G.armZ));
+          // Sensor heads on top of the housing, one looking out at the road and one looking in.
+          for (const dz of [0.32, -0.32]) B.add("gate-sensor", dark, new THREE.BoxGeometry(0.34, 0.24, 0.12), mtx(px, 1.25, G.armZ + dz));
+          G.pivots.push({ x: px, y: 0.95, z: G.armZ, dir: k === 0 ? 1 : -1, len: (x1 - x0) - 0.45 });
+        });
+        sign(G.x, AZ + 0.82, "AIRPORT GATE · SENSOR", 5.6, 0.7, wh + 0.75, 0, "#0b7285", "#fff");
+        sign(G.x, AZ - 0.82, "EXIT · DRIVE SLOW", 5.6, 0.7, wh + 0.75, Math.PI, "#0b7285", "#fff");
+        // Painted lane arrows on the road outside and the forecourt inside.
+        B.add("gate-arrow", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(0.4, 6, 6), mtx((G.lanes[0][0] + G.lanes[0][1]) / 2, 0.045, AZ - 4));
+        B.add("gate-arrow", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(0.4, 6, 6), mtx((G.lanes[1][0] + G.lanes[1][1]) / 2, 0.045, AZ - 4));
+        G.built = true;
       }
       // Hedge strip in front of the wall on the city side.
       const hedge = MC.mat(0x2f6b2f, 0.95);
@@ -608,6 +664,8 @@
         const x = Math.cos(a) * r * 1.2, z = Math.sin(a) * r;
         const sx = rr(50, 110), sy = rr(18, 45), sz = rr(40, 90);
         if (z > 120 || !hillClear(x, z, sx, sz)) continue;
+        // Keep the planes' climb-out (east) and final approach (west) clear: no hills under the runway line there.
+        if ((x + sx > 240 || x - sx < -240) && z + sz > -300 && z - sz < -20) continue;
         B.add("hill", hill, hg, MC.mtx(x, -2, z, 0, sx, sy, sz));
         W.hills.push({ x, z, sx, sy, sz }); i++;
       }

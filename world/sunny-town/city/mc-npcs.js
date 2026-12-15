@@ -97,8 +97,22 @@
     scene.add(towel); scene.add(pole); scene.add(top);
   }
   W.blocks.filter(b => b.type === "beachfront").forEach((b, i) => { if (i % 2 === 0) add("civ", b.cx - 14, b.cz + 5.2, { yaw: 0, name: pick(["Ice cream Rafi", "Juice Nora", "Snack Sid"]) }).vendor = true; });
-  // Airport traveller.
-  add("civ", -95, -156, { yaw: 0, name: "Traveller Jo", look: { shirt: 0xe8590c } });
+  // Airport travellers. The only way in is the sensor gate, so their walking loops go through it: from the hotel
+  // sidewalk across the airport road, in through the west lane, along the terminal doors and out through the east lane.
+  // A few more stroll up and down the drop-off forecourt with their bags.
+  add("civ", -100, W.TERMINAL_Z + 10.4, { yaw: Math.PI, name: "Traveller Jo", look: { shirt: 0xe8590c } });
+  {
+    const G = W.GATE, inX = G.lanes[0][0] + 1.1, outX = G.lanes[1][1] - 1.0, kerb = W.TERMINAL_Z + 10.6;   // walk at the lane edges, clear of the cars
+    const gateRing = [[inX, -141.6], [inX, kerb], [outX, kerb], [outX, -141.6]];
+    const yard = [[-124, kerb - 0.9], [-58, kerb - 0.9], [-58, kerb + 0.2], [-124, kerb + 0.2]];
+    const trips = [[gateRing, 0, 0.2], [gateRing, 2, 0.5], [gateRing, 3, 0.1], [yard, 0, 0.3], [yard, 1, 0.6], [yard, 2, 0.4]];
+    for (const [ring, k, t] of trips) {
+      const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % 4], x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      if (W.hits(x, z, 0.4)) continue;
+      const n = add("civ", x, z, { ring, state: "walk", look: { shirt: pick([0xe8590c, 0x1971c2, 0x2f9e44, 0xae3ec9, 0xf08c00]) } });
+      n.dir = 1; n.wp = (k + 1) % 4; n.traveller = true; n.name = "Traveller " + n.name;
+    }
+  }
 
   // ---------- Things that block ----------
   MC.peopleHit = function (x, z, r, self) {
@@ -703,6 +717,48 @@
       else fb.hidden = true;
     },
   });
+  // ---------- Airport sensor gate ----------
+  // Each lane's boom arm lifts when anyone (you, a walker or any vehicle) is inside its sensor zone, from the road
+  // side or the airport side, and drops again a couple of seconds after the zone is clear. Faster vehicles are seen
+  // from further away so the arm is up before they reach it. A lane with its arm down is solid (W.gateHit).
+  {
+    const G = W.GATE;
+    const stripes = (() => { const [c, g] = MC.canvas(256, 16); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#f8f9fa" : "#e03131"; g.fillRect(i * 32, 0, 32, 16); } return MC.tex(c, false); })();
+    const armMat = new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.5 });
+    const lampOn = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.2 });
+    const red = lampOn(0xff2a1a), green = lampOn(0x20e060);
+    G.arms = G.pivots.map(pv => {
+      const pivot = new THREE.Group(); pivot.position.set(pv.x, pv.y, pv.z);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(pv.len, 0.12, 0.1), armMat); arm.position.x = pv.dir * pv.len / 2; arm.castShadow = true; pivot.add(arm);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), red); lamp.position.set(pv.x, 1.48, pv.z);
+      scene.add(pivot); scene.add(lamp);
+      return { pivot, lamp, pv, hold: 0 };
+    });
+    const inZone = (k, x, z, reach) => {
+      const [x0, x1] = G.lanes[k];
+      return x > x0 - 1.8 && x < x1 + 1.8 && Math.abs(z - G.armZ) < reach;
+    };
+    MC.systems.push({
+      update(dt) {
+        const vs = (window.MetroCity && window.MetroCity.vehicles) || [];
+        G.arms.forEach((a, k) => {
+          let want = false;
+          if (!player.vehicle && inZone(k, player.x, player.z, 6)) want = true;
+          for (let i = 0; i < vs.length && !want; i++) { const v = vs[i]; if (inZone(k, v.x, v.z, 10 + Math.abs(v.speed || 0) * 1.3)) want = true; }
+          for (let i = 0; i < npcs.length && !want; i++) { const n = npcs[i]; if (inZone(k, n.x, n.z, 5)) want = true; }
+          if (want) a.hold = 2.2; else a.hold -= dt;
+          const target = a.hold > 0 ? 1 : 0, o = G.open[k];
+          G.open[k] = target ? Math.min(1, o + dt / 0.9) : Math.max(0, o - dt / 1.6);
+          // Ease in and out so the arm swings like a real boom barrier.
+          const e = G.open[k] * G.open[k] * (3 - 2 * G.open[k]);
+          a.pivot.rotation.z = a.pv.dir * e * 1.45;
+          a.lamp.material = G.open[k] > 0.95 ? green : red;
+          if (target && o === 0 && Math.hypot(player.x - a.pv.x, player.z - a.pv.z) < 30) MC.sfx && MC.sfx("click");
+        });
+      },
+    });
+  }
+
   let turfT = 0, turfWarned = false;
   void koOverlay;
   Object.assign(window.MetroCity, { npcs, openTalk, closeTalk, hitNpc, wanted: () => wanted, gang });
