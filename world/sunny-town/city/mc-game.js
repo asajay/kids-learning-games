@@ -77,7 +77,7 @@
     scene.environmentIntensity = MC.FX.envEvery < Infinity ? lerp(0.35, 0.85, day) : lerp(0.15, 0.7, day);
     stars.material.opacity = clamp(MC.night * 1.3 - 0.3, 0, 1); stars.visible = stars.material.opacity > 0.01;
     if (W.setNight) W.setNight(MC.night);
-    if (MC.carMats) MC.carMats.headM.emissiveIntensity = 0.6 + MC.night * 2.6;
+    if (MC.carMats) { MC.carMats.headM.emissiveIntensity = 0.6 + MC.night * 2.6; if (MC.carMats.taxiSignM) MC.carMats.taxiSignM.emissiveIntensity = 0.25 + MC.night * 1.4; }
     if (W.clouds) W.clouds.material.color.setHex(0x2a3348).lerp(tc.setHex(0xffffff), day).lerp(tc.setHex(0xffb38a), dusk * 0.5);
     if (MC.weatherTint) MC.weatherTint(day);
     skyMat.uniforms.moon.value.copy(MOON_DIR);
