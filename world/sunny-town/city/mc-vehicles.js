@@ -15,8 +15,8 @@
     suv:       { name: "SUV",         car: true, len: 4.8, wid: 2.0, max: 34, acc: 10, brake: 20, steer: 0.58, grip: 0.95, eye: 1.7, cam: 6.8, camUp: 1.2, circles: [[1.55, 1.02], [0, 1.02], [-1.55, 1.02]], step: 0.55 },
     taxi:      { name: "Taxi",        car: true, len: 4.6, wid: 1.9, max: 30, acc: 9,  brake: 20, steer: 0.62, grip: 1, eye: 1.4, cam: 6.4, camUp: 1.1, circles: [[1.45, 0.98], [0, 0.98], [-1.45, 0.98]], step: 0.45 },
     police:    { name: "Police car",  car: true, len: 4.7, wid: 1.95, max: 40, acc: 13, brake: 24, steer: 0.64, grip: 1.05, eye: 1.4, cam: 6.4, camUp: 1.1, circles: [[1.5, 1.0], [0, 1.0], [-1.5, 1.0]], step: 0.45, locked: true },
-    motorbike: { name: "Motorbike",   bike: true, len: 2.1, wid: 0.8, max: 40, acc: 14, brake: 24, steer: 0.95, grip: 1.2, eye: 1.55, cam: 4.3, camUp: 0.8, circles: [[0.6, 0.45], [-0.6, 0.45]], step: 0.4, rider: "ride", seat: [-0.15, 0.2] },
-    cycle:     { name: "Bicycle",     bike: true, len: 1.75, wid: 0.6, max: 12, acc: 4.5, brake: 12, steer: 1.25, grip: 1.3, eye: 1.6, cam: 3.9, camUp: 0.7, circles: [[0.45, 0.38], [-0.45, 0.38]], step: 0.35, rider: "pedal", seat: [-0.22, 0.16] },
+    motorbike: { name: "Motorbike",   bike: true, len: 2.1, wid: 0.8, max: 40, acc: 14, brake: 24, steer: 0.95, grip: 1.2, eye: 1.55, cam: 4.3, camUp: 0.8, circles: [[0.6, 0.45], [-0.6, 0.45]], step: 0.4, rider: "ride", seat: [-0.27, 0.87] },
+    cycle:     { name: "Bicycle",     bike: true, len: 1.75, wid: 0.6, max: 12, acc: 4.5, brake: 12, steer: 1.25, grip: 1.3, eye: 1.6, cam: 3.9, camUp: 0.7, circles: [[0.45, 0.38], [-0.45, 0.38]], step: 0.35, rider: "pedal", seat: [-0.24, 0.995] },
   };
   MC.VDEFS = DEFS;
   const PAINTS = [0xc0c4c8, 0x18191c, 0xe8e9ea, 0x1d3557, 0x7a1414, 0x5b6066, 0x2f4a3a, 0x9c6b1e, 0x0b5ea8];
@@ -35,6 +35,7 @@
   const amberM = MC.mat(0xffa21a, 0.3, 0, { emissive: 0xff9a00, emissiveIntensity: 2.2 });
   MC.carMats = { headM, tailM };
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false });
+  const BIKE = { motorbike: { grip: [0.55, 1.1, 0.3], peg: [-0.1, 0.36, 0.22] }, cycle: { grip: [0.34, 1.04, 0.24] } };
   const T = { plastic: 0x1b1d20, chrome: 0xd9dde2, plate: 0xf2efe4, plateTxt: 0x1a1a1a, seat: 0x2e2f33, dash: 0x1e1f22, caliperR: 0xc92a2a, caliper: 0x7d8288, disc: 0x8a8f96, rubber: 0x141516, hub: 0x3a3d42, liner: 0x0e0f10 };
   function paintMat(c, fancy) {
     return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.55, roughness: 0.28, clearcoat: fancy ? 1 : 0.5, clearcoatRoughness: 0.06 });
@@ -103,6 +104,7 @@
   function makeCar(kind, color) {
     const d = DEFS[kind], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
     const L = d.len, Wd = d.wid, sports = kind === "sports", suv = kind === "suv", police = kind === "police";
+    let seat = null;                                  // driver seat geometry (set with the interior below)
     const paint = paintMat(color, MC.Q.fancy || sports);
     const tail = tailM.clone();                       // own tail-light material so brake lights can glow
     const h0 = suv ? 0.42 : sports ? 0.25 : 0.32, h1 = suv ? 1.15 : sports ? 0.82 : 0.95;
@@ -128,7 +130,7 @@
     bodyGeo.computeVertexNormals();
     put(body, bodyGeo, paint);
     // Glass cabin + roof + pillars.
-    const cl = suv ? L * 0.62 : sports ? L * 0.45 : L * 0.54, cx = suv ? -L * 0.05 : -L * 0.06, ch = suv ? 0.62 : sports ? 0.4 : 0.52;
+    const cl = suv ? L * 0.62 : sports ? L * 0.45 : L * 0.54, cx = suv ? -L * 0.05 : -L * 0.06, ch = suv ? 0.62 : sports ? 0.45 : 0.52;
     const xb0 = cx - cl / 2, xb1 = cx + cl / 2, xt1 = xb1 - (sports ? 0.6 : 0.45), xt0 = xb0 + (suv ? 0.1 : sports ? 0.5 : 0.32);
     const zb = Wd / 2 - 0.12, zt = Wd / 2 - 0.24, y1 = h1 + ch;
     put(body, cabinGeo(xb0, xb1, xt0, xt1, h1 - 0.02, y1, zb, zt), glassM);
@@ -194,28 +196,37 @@
     {
       const seatC = sports ? 0x7a1f1f : suv ? 0x8a6a4a : T.seat, seatC2 = sports ? 0x1a1a1a : suv ? 0x5e4630 : 0x1f2023, stitch = sports ? 0xd9d9d9 : 0x55575c;
       const box = (w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) => put(body, new THREE.BoxGeometry(w, h, d), trimM, x, y, z, c, rx, ry, rz);
-      const sx = cx + 0.2, sy = h1 - 0.12, recline = 0.18;
+      // Seats are built around the driver: the cushion sits low inside the body (well under the window line) and
+      // the backrest leans back far enough that the tallest driver's head stays under the roof.
+      // (Hips rest 0.09 m above the cushion; the top of the head is 0.93 m up the spine; tallest driver is 1.03x.)
+      const floorY = h0 + 0.05, recline = sports ? 0.62 : 0.28, cr = Math.cos(recline), sr = Math.sin(recline);
+      const seatTop = clamp(y1 - 0.035 - 1.03 * (0.09 + 0.93 * cr), floorY + 0.06, floorY + 0.3);
+      const hipX = cx + (sports ? 0.12 : 0.04), hipY = seatTop + 0.09, sx = hipX + 0.16, sy = seatTop - 0.05;
+      // Points along the backrest: t metres up the spine line, o metres behind it.
+      const back = (t, o) => [hipX - sr * t - cr * o, hipY + cr * t - sr * o];
+      const tB = 0.33 + (seatTop - 0.02 - hipY + 0.16 * sr) / cr;   // backrest centre (0.66 long, bottom at the cushion)
       // Front seats: cushion with side bolsters, backrest with bolsters and a centre stitch stripe, headrest on posts.
       for (const sd of [-1, 1]) {
         const z = sd * 0.4;
         box(0.46, 0.1, 0.46, sx, sy, z, seatC);
         for (const b of [-1, 1]) box(0.44, 0.07, 0.07, sx, sy + 0.06, z + b * 0.21, seatC2);
-        const bx = cx - 0.06, by = h1 + 0.14;
-        box(0.09, 0.56, 0.46, bx, by, z, seatC, 0, 0, recline);
-        box(0.095, 0.5, 0.08, bx + 0.003, by, z, stitch, 0, 0, recline);                       // stripe down the middle
-        for (const b of [-1, 1]) box(0.12, 0.5, 0.07, bx + 0.03, by, z + b * 0.21, seatC2, 0, 0, recline);
-        for (const b of [-1, 1]) box(0.015, 0.08, 0.015, bx - 0.07, h1 + 0.46, z + b * 0.07, 0xb0b4b8, 0, 0, recline);
-        box(0.09, 0.13, 0.26, bx - 0.09, h1 + 0.54, z, seatC2, 0, 0, recline);                  // head rest
+        const [bx, by] = back(tB, 0.16), [ex, ey] = back(tB, 0.13);
+        box(0.09, 0.66, 0.46, bx, by, z, seatC, 0, 0, recline);
+        box(0.095, 0.6, 0.08, bx + 0.003, by, z, stitch, 0, 0, recline);                       // stripe down the middle
+        for (const b of [-1, 1]) box(0.12, 0.6, 0.07, ex, ey, z + b * 0.21, seatC2, 0, 0, recline);
+        const [px, py] = back(tB + 0.38, 0.17), [hx, hy] = back(0.7, 0.18);
+        for (const b of [-1, 1]) box(0.015, 0.08, 0.015, px, py, z + b * 0.07, 0xb0b4b8, 0, 0, recline);
+        box(0.09, 0.13, 0.26, hx, hy, z, seatC2, 0, 0, recline);                                 // head rest
       }
       // Centre console between the seats with a gear lever and cup holders.
-      box(0.62, 0.16, 0.2, sx + 0.12, sy + 0.02, 0, 0x16171a);
-      box(0.03, 0.12, 0.03, sx + 0.3, sy + 0.16, 0, 0x2a2b2e); box(0.06, 0.05, 0.06, sx + 0.3, sy + 0.24, 0, 0x0e0e10);
-      for (const o of [-0.05, 0.05]) box(0.06, 0.012, 0.06, sx - 0.05, sy + 0.105, o, 0x050506);
+      box(0.62, 0.2, 0.2, sx + 0.12, sy + 0.04, 0, 0x16171a);
+      box(0.03, 0.12, 0.03, sx + 0.3, sy + 0.2, 0, 0x2a2b2e); box(0.06, 0.05, 0.06, sx + 0.3, sy + 0.28, 0, 0x0e0e10);
+      for (const o of [-0.05, 0.05]) box(0.06, 0.012, 0.06, sx - 0.05, sy + 0.145, o, 0x050506);
       // Rear bench with three head rests (not in the two-seater sports car).
       if (!sports) {
-        box(0.5, 0.12, Wd - 0.38, cx - 0.62, h1 - 0.14, 0, seatC);
-        box(0.12, 0.5, Wd - 0.4, cx - 0.86, h1 + 0.12, 0, seatC, 0, 0, recline);
-        for (const z of [-0.45, 0, 0.45]) box(0.09, 0.12, 0.24, cx - 0.92, h1 + 0.46, z, seatC2, 0, 0, recline);
+        box(0.5, 0.12, Wd - 0.38, cx - 0.62, sy, 0, seatC);
+        box(0.12, 0.56, Wd - 0.4, cx - 0.88 - 0.28 * sr, seatTop + 0.26 * cr, 0, seatC, 0, 0, recline);
+        for (const z of [-0.45, 0, 0.45]) box(0.09, 0.12, 0.24, cx - 0.92 - 0.62 * sr, seatTop + 0.62 * cr, z, seatC2, 0, 0, recline);
       }
       // Dashboard: soft top, darker lower part, instrument hood with two gauges, centre screen and air vents.
       const dx = xb1 - 0.22;
@@ -230,25 +241,28 @@
       box(0.02, 0.16, 0.26, dx - 0.17, h1 + 0.13, 0, 0x6fb6ff, 0, 0, -0.25);                 // centre touch screen
       box(0.025, 0.17, 0.28, dx - 0.16, h1 + 0.13, 0, 0x0b0c0e, 0, 0, -0.25);
       for (const z of [-0.62, -0.12, 0.12, 0.62]) for (let k = 0; k < 3; k++) box(0.012, 0.012, 0.11, dx - 0.16, h1 + 0.03 + k * 0.025, z, 0x3a3c40);
-      // Steering wheel: rim, three spokes and a hub, tilted towards the driver.
-      const wx = xb1 - 0.46, wy = h1 + 0.2, tilt = 0.45;
+      // Steering wheel: rim, three spokes and a hub, tilted towards the driver, within easy reach of the seat.
+      const shX = hipX - 0.52 * sr, shY = hipY + 0.52 * cr;
+      const wx = Math.min(xb1 - 0.46, shX + 0.46), wy = Math.max(h1 + 0.06, shY - 0.14), tilt = 0.45;
       const wheelG = new THREE.Group(); wheelG.position.set(wx, wy, 0.4); wheelG.rotation.set(0, Math.PI / 2, tilt); body.add(wheelG);
       put(wheelG, new THREE.TorusGeometry(0.17, 0.024, 6, 20), trimM, 0, 0, 0, 0x121315);
       put(wheelG, new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12).rotateX(Math.PI / 2), trimM, 0, 0, 0, 0x1c1d20);
       for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) put(wheelG, new THREE.BoxGeometry(0.15, 0.025, 0.02), trimM, Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0, 0x2a2b2e, 0, 0, a);
-      put(wheelG, new THREE.CylinderGeometry(0.02, 0.02, 0.2, 6).rotateX(Math.PI / 2), trimM, 0, 0, -0.1, 0x1c1d20);     // column
       // Move the wheel's parts straight into the body so they join the single trim mesh too.
       wheelG.updateMatrix();
       for (const m of [...wheelG.children]) { m.updateMatrix(); m.matrix.premultiply(wheelG.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); body.add(m); }
       body.remove(wheelG);
+      strut(body, V(wx + 0.02, wy - 0.01, 0.4), V(xb1 - 0.3, h1 + 0.02, 0.4), 0.024, trimM, 0x1c1d20);   // steering column into the dash
+      seat = { x: hipX, top: seatTop, floor: floorY, recline, footMax: xb1 - 0.22, wheel: [wx - 0.03, wy + 0.03, 0.4],
+               eye: [hipX - 0.76 * sr + 0.09, Math.min(y1 - 0.12, hipY + 0.79 * cr)] };
       // Door cards with armrests and handles, carpet, pedals and a rear-view mirror.
       for (const sd of [-1, 1]) {
         box(cl * 0.85, 0.32, 0.03, cx, h1 - 0.05, sd * (zb - 0.03), seatC2);
         box(cl * 0.5, 0.04, 0.08, cx + 0.05, h1 + 0.05, sd * (zb - 0.07), seatC);
         box(0.08, 0.025, 0.02, cx + 0.32, h1 + 0.13, sd * (zb - 0.05), 0xb0b4b8);
       }
-      box(cl * 0.95, 0.02, Wd - 0.3, cx, h0 + 0.1, 0, 0x1a1b1d);
-      for (const o of [0.32, 0.44, 0.52]) box(0.02, 0.07, 0.05, xb1 - 0.32, h0 + 0.16, o, 0x8a8f96, 0, 0, 0.4);
+      box(cl * 0.95, 0.02, Wd - 0.3, cx, floorY - 0.01, 0, 0x1a1b1d);
+      for (const o of [0.32, 0.44, 0.52]) box(0.02, 0.07, 0.05, xb1 - 0.32, floorY + 0.06, o, 0x8a8f96, 0, 0, 0.4);
       box(0.03, 0.05, 0.16, xt1 - 0.06, y1 - 0.08, 0, 0x101113); box(0.01, 0.04, 0.14, xt1 - 0.08, y1 - 0.08, 0, 0xa9b4bf);
     }
     if (kind === "taxi") {
@@ -281,7 +295,7 @@
     MC.joinChildren(body);
     // Models are built facing +x; turn the body so +z is forward like everything else.
     body.rotation.y = -Math.PI / 2;
-    g.userData = { body, wheels, wr, lights, shadow: sh, tail, ind, paint, door: { h0, h1, xf: xf - R - 0.04, xb: -L * 0.06, z: Wd / 2 - 0.01, cab: suv ? 0.5 : sports ? 0.36 : 0.44, seatX: cx + 0.06, roof: y1 } };
+    g.userData = { body, wheels, wr, lights, shadow: sh, tail, ind, paint, door: { h0, h1, xf: xf - R - 0.04, xb: -L * 0.06, z: Wd / 2 - 0.01, cab: suv ? 0.5 : sports ? 0.36 : 0.44, seatX: seat.x, seat, roof: y1 } };
     return g;
   }
   function makeBike(kind, color) {
@@ -313,6 +327,11 @@
       const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.7, 10), chrome); ex.rotation.z = Math.PI / 2 - 0.15; ex.position.set(-0.35, 0.38, 0.2); body.add(ex);
       const fender = new THREE.Mesh(new THREE.TorusGeometry(wr + 0.04, 0.04, 6, 12, Math.PI * 0.6), paint); fender.rotation.z = Math.PI * 0.2; fender.position.set(wb / 2, wr, 0); body.add(fender);
       const bars = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 8).rotateX(Math.PI / 2), dark); bars.position.set(0.55, 1.1, 0); body.add(bars);
+      // Footpegs on little brackets either side of the engine (the rider's feet rest here).
+      for (const sd of [-1, 1]) {
+        put(body, new THREE.CylinderGeometry(0.018, 0.018, 0.1, 6).rotateX(Math.PI / 2), trimM, BIKE.motorbike.peg[0], BIKE.motorbike.peg[1], sd * (BIKE.motorbike.peg[2] - 0.01), T.rubber);
+        put(body, new THREE.BoxGeometry(0.05, 0.12, 0.02), trimM, BIKE.motorbike.peg[0] + 0.02, BIKE.motorbike.peg[1] + 0.05, sd * 0.17, T.plastic);
+      }
     } else {
       // Diamond frame, saddle, bars, pedals.
       const bb = [0, 0.35], seatTop = [-0.22, 0.95], head = [0.38, 0.92];
@@ -595,9 +614,9 @@
   // Where the driver's eyes are (for the inside camera): from the body's world matrix, so it leans with the car.
   const eyeP = new THREE.Vector3();
   MC.carEye = v => {
-    const u = v.mesh.userData, d = u.door, [sx] = driverSeat(v);
+    const u = v.mesh.userData, d = u.door;
     u.body.updateWorldMatrix(true, false);
-    return eyeP.set(sx - 0.02, (d ? d.h1 + Math.min(0.48, d.cab) : 1.4), 0.4).applyMatrix4(u.body.matrixWorld);
+    return eyeP.set(d ? d.seat.eye[0] : 0, d ? d.seat.eye[1] : 1.4, 0.4).applyMatrix4(u.body.matrixWorld);
   };
 
   // ---------- Stealing a vehicle from the road (city edition, 16-18+) ----------
@@ -704,26 +723,65 @@
   const trafficCars = [];
   // Every traffic vehicle has a driver you can see: seated in cars, riding bikes and cycles.
   // The driver is a child of the vehicle body, so it follows the vehicle with no extra work per frame.
-  // Driver's hip point in body space (+x front, +z right side): on the right-hand seat cushion.
-  const driverSeat = v => { const d = v.mesh.userData.door; return d ? [d.seatX, d.h1 - 0.57, 0.4] : [-0.2, 0.4, 0.4]; };
-  function addDriver(v) {
-    const look = { female: MC.rand() < 0.45 };
-    const m = P.make(look); m.userData.noUmb = true; m.userData.shadow.visible = false;
-    if (v.def.bike) { const [so, sh] = v.def.seat; m.position.set(so, sh - 0.12, 0); }
-    else m.position.set(...driverSeat(v));   // body +z = right side (we drive on the left)
-    m.rotation.y = Math.PI / 2;            // body +x is the front of the vehicle
-    P.pose(m, { mode: v.def.bike ? v.def.rider : "sit" });
-    if (!v.def.bike) {
-      const A = m.userData.arms; for (const a of A) { a.sh.rotation.x = -0.95; a.elbow.rotation.x = -0.55; }   // hands on the wheel
-      // Low roofs: lean the seat back a little and sit lower so the head always stays under the roof.
-      const d = v.mesh.userData.door;
-      if (d) {
-        m.userData.spine.rotation.x = -0.12;
-        m.updateMatrixWorld(true);
-        const headTop = new THREE.Vector3().setFromMatrixPosition(m.userData.head.matrixWorld).y - m.position.y + 0.16 * m.userData.scale;
-        m.position.y = Math.min(m.position.y, d.roof - 0.1 - headTop);
+  // ---------- Drivers and riders: seated properly, feet on pedals, footpegs or the car floor ----------
+  // Grip and footpeg points in bike body space (+x front, +y up, +z right side).
+  const ikT = new THREE.Vector3(), ikPole = new THREE.Vector3();
+  const riderY = (v, s) => v.def.seat[1] + 0.09 * s - 0.92 * s;   // model height so the hips rest on the saddle
+  // Person space is the model's own space: +z forward (= bike +x), +x = bike -z, +y up.
+  function poseRider(m, v, st = {}) {
+    const u = m.userData, s = u.scale, hx = v.def.seat[0], y0 = riderY(v, s), b = BIKE[v.kind], L = u.legs, A = u.arms;
+    const toP = (bx, by, bz) => ikT.set(-bz, by - y0, bx - hx);
+    // Lean forward just enough that the hands reach the grips with the elbows a little bent (cached per person).
+    if (u.leanFor !== v.kind) {
+      let best = 0.3, err = 1e9;
+      for (let k = 0; k <= 40; k++) {
+        const lean = 0.1 + k * 0.025, shz = 0.52 * Math.sin(lean) * s, shy = (0.94 + 0.52 * Math.cos(lean)) * s;
+        const dx = b.grip[0] - hx - shz, dy = b.grip[1] - y0 - shy, dz = b.grip[2] - 0.2 * s;
+        const e = Math.abs(Math.hypot(dx, dy, dz) - 0.86 * 0.6 * s);
+        if (e < err) { err = e; best = lean; }
       }
+      u.lean = best; u.leanFor = v.kind;
     }
+    P.pose(m, { mode: v.def.rider, phase: st.phase || 0, headYaw: st.headYaw || 0, headPitch: st.headPitch || 0 });
+    u.spine.rotation.x = u.lean; u.head.rotation.x -= u.lean * 0.8;   // keep the eyes on the road
+    m.updateMatrixWorld(true);
+    const crank = v.mesh.userData.crank, a = crank ? crank.rotation.z : 0;
+    for (let i = 0; i < 2; i++) {
+      const sd = i ? -1 : 1, out = i ? 1 : -1;    // leg/arm 0 is on the bike's +z side
+      if (crank) toP(-sd * 0.16 * Math.sin(a), 0.35 + sd * 0.16 * Math.cos(a) + 0.022, sd * 0.13);   // on the pedal
+      else toP(b.peg[0], b.peg[1] + 0.03, sd * b.peg[2]);                                           // on the footpeg
+      P.ik(m, L[i].hip, L[i].knee, ikT, ikPole.set(out * (crank ? 0.15 : 0.9), 0.1, 1), P.LEG, P.FOOT, 1);
+      P.ik(m, A[i].sh, A[i].elbow, toP(b.grip[0], b.grip[1] + 0.02, sd * b.grip[2]), ikPole.set(out, -0.6, -0.4), P.ARM, P.HAND, -1);
+    }
+  }
+  MC.poseRider = poseRider;
+  // Car driver: on the right-hand seat cushion (we drive on the left), leaning back with the seat, feet on the
+  // floor by the pedals and hands on the wheel. Everything stays inside the cabin and under the roof.
+  function poseDriver(m, v) {
+    const u = m.userData, s = u.scale, st = v.mesh.userData.door.seat, L = u.legs, A = u.arms;
+    P.pose(m, { mode: "sit" });
+    m.position.set(st.x, st.top + 0.09 * s - 0.5 * s, 0.4);
+    u.spine.rotation.x = -st.recline; u.head.rotation.x = st.recline * 0.7;
+    m.updateMatrixWorld(true);
+    const toP = (bx, by, bz) => ikT.set(-(bz - 0.4), by - m.position.y, bx - st.x);
+    const fy = st.floor + 0.005, dn = st.top + 0.07 * s - fy, reach = 0.84 * (P.LEG + Math.hypot(...P.HEEL)) * s;
+    const fx = Math.min(st.x + Math.sqrt(Math.max(0.01, reach * reach - dn * dn)), st.footMax);
+    const [wx, wy, wz] = st.wheel;
+    for (let i = 0; i < 2; i++) {
+      const out = i ? 1 : -1;
+      P.ik(m, L[i].hip, L[i].knee, toP(fx, fy, 0.4 - out * 0.12), ikPole.set(out * 0.1, 1, 0.2), P.LEG, P.HEEL, 1);   // heel on the floor
+      P.ik(m, A[i].sh, A[i].elbow, toP(wx, wy, wz - out * 0.16), ikPole.set(out, -0.8, -0.3), P.ARM, P.HAND, -1);
+    }
+  }
+  MC.poseDriver = poseDriver;
+  function addDriver(v) {
+    // Drivers and riders wear trousers or shorts: a skirt hangs straight down from the hips and would poke
+    // through the seat, the saddle or the car floor.
+    const look = { female: MC.rand() < 0.45 }; look.bottom = MC.pick(["trousers", "trousers", "shorts"]);
+    const m = P.make(look); m.userData.noUmb = true; m.userData.shadow.visible = false;
+    m.rotation.y = Math.PI / 2;            // body +x is the front of the vehicle
+    if (v.def.bike) { m.position.set(v.def.seat[0], riderY(v, m.userData.scale), 0); poseRider(m, v); }
+    else poseDriver(m, v);
     m.traverse(o => { if (o.isMesh) o.castShadow = false; });
     v.mesh.userData.body.add(m); v.driver = m; v.driverLook = look;
   }
@@ -817,6 +875,7 @@
       if (car.speed === 0 && Math.hypot(P[car.pi][0] - car.x, P[car.pi][1] - car.z) < 0.01) hold(car.pi);   // keep counting the stop
       car.y = 0;
       placeMesh(car, dt);
+      if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }
   }
   function aheadBlocked(car) {
@@ -868,7 +927,7 @@
       }
       car.y = 0; car.steer = 0;
       placeMesh(car, dt);
-      if (car.driver && car.kind === "cycle" && !car.far) P.pose(car.driver, { mode: "pedal", phase: car.spin * 0.5 });
+      if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }
     hornT -= dt;
   }
@@ -1145,16 +1204,16 @@
     const m = player.model;
     if (v.def.bike) {
       m.visible = true;
-      P.pose(m, { mode: v.def.rider, phase: v.spin * 0.5, headYaw: clamp(player.headYaw, -1.2, 1.2), headPitch: player.headPitch });
+      poseRider(m, v, { phase: v.spin * 0.5, headYaw: clamp(player.headYaw, -1.2, 1.2), headPitch: player.headPitch });
     } else m.visible = false;
   }
   // The rider is glued to the bike: the seat point and the rotation both come from the bike body's own
   // world matrix (after placeMesh), so leaning, wheelies and ramps can never pull the rider off the seat.
   const seatP = new THREE.Vector3(), riderQ = new THREE.Quaternion(), faceFwd = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
   function placeRider(v) {
-    const m = player.model, body = v.mesh.userData.body, [so, sh] = v.def.seat;
+    const m = player.model, body = v.mesh.userData.body;
     body.updateWorldMatrix(true, false);
-    seatP.set(so, sh - 0.12, 0).applyMatrix4(body.matrixWorld);   // body space: +x is the front of the bike
+    seatP.set(v.def.seat[0], riderY(v, m.userData.scale), 0).applyMatrix4(body.matrixWorld);   // body space: +x is the front of the bike
     body.matrixWorld.decompose(tmpP, riderQ, tmpS);
     m.position.copy(seatP); m.quaternion.copy(riderQ).multiply(faceFwd);
   }
