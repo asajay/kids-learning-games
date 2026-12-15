@@ -227,6 +227,8 @@
     if (n.flee > 0 || n.hostile) return setTalk("Get away from me!", [bye]);
     if (n.vendor) return setTalk(pick(["Ice cream! Cold drinks! Best on the beach!", "Hot day, eh? Grab a juice!"]), [["What's good?", () => setTalk("Mango ice cream, no question. The surfers swear by it.", [["Ask something else", () => showMain(n)], bye])], ["Where is...?", () => whereMenu(n)], bye]);
     if (n.state === "lie") return setTalk(pick(["Mmm, perfect sun today.", "Shh, I'm trying to nap.", "Watch out for the volleyball!"]), [["Where is...?", () => whereMenu(n)], ["Any tips?", () => setTalk(pick(TIPS), [bye])], bye]);
+    const trip = MC.travelTalk && MC.travelTalk(n);
+    if (trip) return setTalk(trip, [["Where is...?", () => whereMenu(n)], bye]);
     if (n.jogger) return setTalk(pick(["Can't stop, I'm on lap three!", "Morning run! You should try it."]), [["Where is...?", () => whereMenu(n)], bye]);
     setTalk(pick(["Hi there!", "Hello! Lovely day.", "Hey. Can I help you?", "Oh, hi!"]), [
       ["Where is...?", () => whereMenu(n)],
@@ -526,7 +528,7 @@
     if (n.state === "ko") {
       n.act += dt; n.koT -= dt;
       if (n.koT <= 0) {
-        n.state = n.type === "civ" && n.ring ? "walk" : "idle"; n.hp = n.maxHp * 0.6; scene.remove(n.stars); n.stars = null;
+        n.state = n.trip ? "trip" : n.type === "civ" && n.ring ? "walk" : "idle"; n.hp = n.maxHp * 0.6; scene.remove(n.stars); n.stars = null;
         if (n.type !== "gang" && n.type !== "coach") n.flee = 8;
         say(n, pick(["Ugh... my head.", "What happened?", "Okay, okay, I give up!"]));
         if (n.extra) { n.remove = true; }
@@ -591,6 +593,7 @@
       else { const tx = n.dir > 0 ? s.x1 : s.x0; if (Math.abs(n.x - tx) < 1) n.dir = -n.dir; moveNpcFree(n, tx, s.z, dt, 1.1); }
       return;
     }
+    if (n.state === "trip") { MC.travelStep(n, dt); return; }   // flying in or out (mc-travel.js)
     if (n.state === "walk" && n.ring) {
       const [tx, tz] = n.ring[n.wp];
       if (walkTo(n, tx, tz, n.speed, dt) || Math.hypot(tx - n.x, tz - n.z) < 0.6) n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4;
@@ -682,7 +685,7 @@
       order.length = 0; for (const n of npcs) if (n.dist < visFar) order.push(n);
       order.sort((a, b) => a.dist - b.dist);
       let full = 0, ci = 0;
-      const upright = n => n.state === "walk" || n.state === "pause" || n.state === "idle" || n.state === "talk";
+      const upright = n => n.state === "walk" || n.state === "pause" || n.state === "idle" || n.state === "talk" || n.state === "trip";
       for (const n of npcs) n.lod = 0;
       for (const n of order) {
         const fighter = n.hostile || n.chase || n.state === "ko" || n.bubble;
@@ -758,6 +761,9 @@
       },
     });
   }
+
+  // For the air travel system (mc-travel.js).
+  MC.npcKit = { add, walkTo, moveNpcFree, rings, clearLine, closeTalk, say, isTalking: n => talking === n };
 
   let turfT = 0, turfWarned = false;
   void koOverlay;
