@@ -18,11 +18,17 @@ const ULTRA = GFX === "ultra", HIGH = GFX !== "low";
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const SAVER = lsGet("town:saver") === "1";
 const FX = HIGH && !SAVER;   // camera effects and mirror water
+const FPS_OPTS = ["auto", "30", "45", "60"];
+let FPS_PICK = lsGet("town:fps"); if (!FPS_OPTS.includes(FPS_PICK)) FPS_PICK = touch ? "30" : "auto";
+let fpsNow = FPS_PICK === "auto" ? 60 : Number(FPS_PICK);   // the cap in use right now (Auto moves it)
 window.SunnyTownGfx = {
   get: () => GFX, set(v) { try { localStorage.setItem(GFX_KEY, v); } catch {} location.reload(); },
   saver: () => SAVER, setSaver(on) { try { localStorage.setItem("town:saver", on ? "1" : "0"); } catch {} location.reload(); },
-  // Frame-rate cap: 60 by default (fast 120/144 Hz screens would otherwise draw over twice as often), 30 in battery saver.
-  fps: () => SAVER ? 30 : (lsGet("town:fps") === "30" ? 30 : 60), setFps(v) { try { localStorage.setItem("town:fps", String(v)); } catch {} },
+  // Frame-rate cap: Auto (60 when the computer copes easily, 45 or 30 when it is working hard), 30, 45 or 60.
+  // Fast 120/144 Hz screens would otherwise draw over twice as often. Battery saver locks 30.
+  pick: () => SAVER ? "30" : FPS_PICK,
+  fps: () => SAVER ? 30 : fpsNow,
+  setFps(v) { v = String(v); if (!FPS_OPTS.includes(v)) return; try { localStorage.setItem("town:fps", v); } catch {} FPS_PICK = v; fpsNow = v === "auto" ? 60 : Number(v); },
 };
 
 function webglOK() {
@@ -41,7 +47,9 @@ function setup() {
   canvas.id = "world3d";
   canvas.setAttribute("aria-hidden", "true");
   document.body.insertBefore(canvas, document.getElementById("world"));
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: "high-performance" });
+  // With the film effects on, the picture is drawn (and smoothed) in its own buffer first, so the screen
+  // itself needs no extra anti-aliasing (it was paid for twice).
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch && !SAVER && !FX, powerPreference: SAVER ? "low-power" : "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, SAVER ? 1 : ULTRA ? 1.5 : HIGH ? (touch ? 1 : 1.25) : 1.25));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;   // shadows are redrawn every other frame (every third in battery saver), see frame()
@@ -1587,8 +1595,9 @@ function setup() {
 
   // Keep it smooth: if frames stay slow, step quality down one notch at a time until the game runs smoothly:
   // first resolution, then ambient occlusion, then mirror reflections, then bloom, then resolution again (down to 0.75x).
-  // When there is lots of spare time, step back up.
-  let slowT = 0, fastT = 0, frameAvg = 16, notch = 0;
+  // When there is lots of spare time, step back up. Auto frame rate: when the computer is working hard it first
+  // lowers the frame rate (60 -> 45 -> 30), then the effects; with room to spare it gives them back.
+  let slowT = 0, fastT = 0, skipT = 0, frameAvg = 16, notch = 0, probeT = 0, probeWait = 25, probedAt = -1e9, cpuMs = 2;
   const FIXQ = !!localStorage.getItem("town:fixq");   // testing only: keep the chosen quality fixed
   const maxPR = renderer.getPixelRatio();
   const steps = [
@@ -1600,15 +1609,47 @@ function setup() {
     () => setPR(0.75),
   ];
   function setPR(v) { if (Math.abs(renderer.getPixelRatio() - v) < 0.01) return false; renderer.setPixelRatio(v); resize(); }
+  // GPU timer (where the browser has one): how long the graphics chip really works on a frame, so we know when
+  // there is room to step back up (the gap between frames can't show that once a cap is in place).
+  const gl = renderer.getContext();
+  let tq = null; try { tq = gl.getExtension("EXT_disjoint_timer_query_webgl2"); } catch { tq = null; }
+  const queries = []; let gpuMs = -1, gpuSeen = 0;
+  const gpuBegin = () => { if (!tq || queries.length > 3) return null; const q = gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT, q); return q; };
+  const gpuEnd = q => { if (q) { gl.endQuery(tq.TIME_ELAPSED_EXT); queries.push(q); } };
+  function gpuPoll() {
+    while (queries.length && gl.getQueryParameter(queries[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const q = queries.shift();
+      if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; if (ms > 0.05) { gpuMs = gpuMs < 0 ? ms : gpuMs * 0.9 + ms * 0.1; gpuSeen++; } }
+      gl.deleteQuery(q);
+    }
+  }
+  const AUTO = [30, 45, 60];
+  api.perf = () => ({ cap: fpsNow, pick: window.SunnyTownGfx.pick(), gpuMs: gpuSeen > 20 ? +gpuMs.toFixed(1) : -1, cpuMs: +cpuMs.toFixed(1), pr: renderer.getPixelRatio(), notch });
   function keepSmooth(ms) {
-    if (document.hidden || ms > 250 || S.touring || FIXQ) return;
+    // Menu open or idle (drawn slowly on purpose): don't count those gaps as "slow", and skip the first frames after.
+    if (document.hidden || ms > 250 || S.touring || FIXQ || S.idle) { slowT = fastT = 0; skipT = 3; return; }
+    if (skipT > 0) { skipT--; return; }
+    const G = window.SunnyTownGfx, gap = 1000 / G.fps(), auto = G.pick() === "auto", i = AUTO.indexOf(fpsNow);
     frameAvg += (ms - frameAvg) * 0.05;
-    if (frameAvg > 26) { slowT += ms; fastT = 0; } else if (frameAvg < 12) { fastT += ms; slowT = 0; } else { slowT = 0; fastT = 0; }
-    if (slowT > 2000 && notch < steps.length) { while (notch < steps.length && steps[notch++]() === false); slowT = 0; frameAvg = 18; }
-    else if (fastT > 10000 && notch > 0 && notch <= 2 && renderer.getPixelRatio() < maxPR) { setPR(Math.min(maxPR, renderer.getPixelRatio() + 0.25)); fastT = 0; notch = Math.max(0, notch - 1); }
+    const gpuOk = gpuSeen > 20, work = Math.max(gpuMs, cpuMs);
+    const slow = gpuOk ? work > gap * 0.9 : frameAvg > gap * 1.5;
+    const fast = gpuOk ? work < gap * 0.5 : frameAvg < 12;
+    if (slow) { slowT += ms; fastT = 0; } else if (fast) { fastT += ms; slowT = 0; } else { slowT = 0; fastT = 0; }
+    if (slowT > 2000) {
+      slowT = 0;
+      if (auto && i > 0) { fpsNow = AUTO[i - 1]; frameAvg = 1000 / fpsNow; if (performance.now() - probedAt < 6000) probeWait = Math.min(probeWait * 2, 240); }
+      else if (notch < steps.length) { while (notch < steps.length && steps[notch++]() === false); frameAvg = 1000 / fpsNow * 1.1; }
+    } else if (fastT > 8000) {
+      fastT = 0;
+      if (notch > 0 && notch <= 2 && renderer.getPixelRatio() < maxPR) { setPR(Math.min(maxPR, renderer.getPixelRatio() + 0.25)); notch = Math.max(0, notch - 1); }
+      else if (auto && i >= 0 && i < 2 && work < 1000 / AUTO[i + 1] * 0.7) fpsNow = AUTO[i + 1];
+    }
+    // No GPU timer: Auto tries the next frame rate up now and then, and comes back down if it's too much.
+    if (auto && !gpuOk && !slow && i >= 0 && i < 2 && (probeT += ms / 1000) > probeWait) { probeT = 0; probedAt = performance.now(); fpsNow = AUTO[i + 1]; frameAvg = 1000 / fpsNow; }
   }
   joinScenery();
   function frame(now) {
+    if (tq) gpuPoll();
     keepSmooth(now - lastNow); frameNo++;
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
     const p = S.player, save = S.save;
@@ -1806,7 +1847,10 @@ function setup() {
 
     if (physSky) physSky.position.copy(camera.position);
     if (frameNo % (SAVER ? 3 : 2) === 0 || frameNo < 4) renderer.shadowMap.needsUpdate = true;
+    const q = gpuBegin();
     if (composer) { const ao = gtao && !gtaoOff; if (ao) aoHide(); composer.render(dt); if (ao) aoShow(); } else renderer.render(scene, camera);
+    gpuEnd(q);
+    cpuMs = cpuMs * 0.9 + (performance.now() - now) * 0.1;
   }
 
   // ---------- The camera's "film": ambient occlusion, bloom and anti-aliasing (High and Ultra) ----------

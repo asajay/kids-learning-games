@@ -25,6 +25,13 @@
   }
   function setVol() { if (out) out.gain.value = on() ? vol() * 0.8 : 0; }
   window.addEventListener("prefs-change", setVol);
+  // Tab hidden or window minimised: silence the town (waves, birds, engines) and let the sound chip rest.
+  let wasRunning = false;
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) { wasRunning = ctx.state === "running"; if (wasRunning) ctx.suspend(); }
+    else if (wasRunning) ctx.resume();
+  });
 
   function noise(t, dur, { type = "bandpass", freq = 1000, q = 1, gain = 0.3, attack = 0.005, dest = out, sweep } = {}) {
     const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
