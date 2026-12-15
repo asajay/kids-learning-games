@@ -623,8 +623,8 @@
   // ---------- Per-frame ----------
   let arrestT = 0, frame = 0;
   const order = [], crowd = P.crowd(400), crowdM = new THREE.Matrix4(), cpos = new THREE.Vector3(), cq = new THREE.Quaternion(), cup = new THREE.Vector3(0, 1, 0), csc = new THREE.Vector3(), ccol = new THREE.Color();
-  crowd.body.receiveShadow = crowd.head.receiveShadow = true; MC.crowd = crowd;
-  scene.add(crowd.body); scene.add(crowd.head);
+  MC.crowd = crowd;
+  for (const m of crowd.all) { m.receiveShadow = true; scene.add(m); }
   const shadowNear = 28, visFar = Math.min(170, Q.draw * 0.5);
   MC.systems.push({
     update(dt, t) {
@@ -678,13 +678,11 @@
           const bob = n.move > 0.1 ? Math.abs(Math.sin(n.phase)) * 0.04 : 0;
           n.phase += dt * 6 * Math.min(1, n.move);
           crowdM.compose(cpos.set(n.x, n.y + bob, n.z), cq.setFromAxisAngle(cup, n.yaw), csc.setScalar(n.model.userData.scale));
-          crowd.body.setMatrixAt(ci, crowdM); crowd.head.setMatrixAt(ci, crowdM);
-          crowd.body.setColorAt(ci, ccol.setHex(n.model.userData.top)); crowd.head.setColorAt(ci, ccol.setHex(n.model.userData.skin));
+          n.ci = ci; crowd.set(ci, crowdM, n.phase, n.move, n.model.userData.top, n.model.userData.skin, n.model.userData.pal[2].getHex(), P.rain && n.move < 1.1);
           ci++;
         }
       }
-      crowd.body.count = crowd.head.count = ci;
-      for (const m of [crowd.body, crowd.head]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      crowd.finish(ci);
       for (const n of npcs) {
         const vis = n.lod === 2;
         if (n.model.visible !== vis) n.model.visible = vis;

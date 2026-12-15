@@ -349,27 +349,44 @@
     // Faces are part of the single body mesh now, so nothing to switch.
   };
 
-  // ----- Crowd: far-away people drawn as one instanced mesh (body + head), coloured per person -----
+  // ----- Crowd: far-away people drawn as instanced meshes, coloured per person -----
+  // The torso is one instanced mesh and each leg and arm is its own instanced mesh with its pivot at the hip or
+  // shoulder, so the far crowd can swing its legs and arms while walking (6 draw calls for everyone).
+  const CROWD_LIMBS = [
+    // Legs take the trouser colour, arms the top colour.
+    // [name, geometry, vertex shade, pivot x, pivot y, swing sign, swing size]
+    ["legL", () => new THREE.CapsuleGeometry(0.075, 0.72, 2, 6).translate(0, -0.42, 0), 0.85, -0.09, 0.92, -1, 0.5],
+    ["legR", () => new THREE.CapsuleGeometry(0.075, 0.72, 2, 6).translate(0, -0.42, 0), 0.85, 0.09, 0.92, 1, 0.5],
+    ["armL", () => new THREE.CapsuleGeometry(0.05, 0.5, 2, 6).translate(0, -0.27, 0), 1, -0.24, 1.42, 1, 0.42],
+    ["armR", () => new THREE.CapsuleGeometry(0.05, 0.5, 2, 6).translate(0, -0.27, 0), 1, 0.24, 1.42, -1, 0.42],
+  ];
+  const shaded = (g, shade) => { const n = g.toNonIndexed(); n.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 3).fill(shade), 3)); n.deleteAttribute("uv"); return n; };
   P.crowd = function (max) {
-    // Body: torso (full colour) and legs (darker) merged; vertex colours darken the legs.
-    const parts = [
-      [new THREE.CapsuleGeometry(0.17, 0.42, 3, 8).translate(0, 1.25, 0).scale(1.1, 1, 0.7), 1],
-      [new THREE.CapsuleGeometry(0.075, 0.72, 2, 6).translate(-0.09, 0.5, 0), 0.32],
-      [new THREE.CapsuleGeometry(0.075, 0.72, 2, 6).translate(0.09, 0.5, 0), 0.32],
-      [new THREE.CapsuleGeometry(0.05, 0.5, 2, 6).translate(-0.24, 1.15, 0), 1],
-      [new THREE.CapsuleGeometry(0.05, 0.5, 2, 6).translate(0.24, 1.15, 0), 1],
-    ];
-    const geos = parts.map(([g, shade]) => { const n = g.toNonIndexed(); const c = new Float32Array(n.attributes.position.count * 3).fill(shade); n.setAttribute("color", new THREE.BufferAttribute(c, 3)); n.deleteAttribute("uv"); return n; });
-    let total = 0; geos.forEach(g => total += g.attributes.position.count);
-    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3); let o = 0;
-    for (const g of geos) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; }
-    const bodyG = new THREE.BufferGeometry(); bodyG.setAttribute("position", new THREE.BufferAttribute(pos, 3)); bodyG.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); bodyG.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const body = new THREE.InstancedMesh(bodyG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), max);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const body = new THREE.InstancedMesh(shaded(new THREE.CapsuleGeometry(0.17, 0.42, 3, 8).translate(0, 1.25, 0).scale(1.1, 1, 0.7), 1), mat, max);
     const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 10, 8).scale(0.9, 1.1, 1).translate(0, 1.68, 0), new THREE.MeshStandardMaterial({ roughness: 0.6 }), max);
-    body.count = head.count = 0; body.frustumCulled = head.frustumCulled = false;
+    const limbs = CROWD_LIMBS.map(([name, geo, shade, px, py, sign, size]) => ({ name, mesh: new THREE.InstancedMesh(shaded(geo(), shade), mat, max), pivot: new THREE.Matrix4().makeTranslation(px, py, 0), sign, size, angle: 0 }));
+    const all = [body, head, ...limbs.map(l => l.mesh)];
     const c = new THREE.Color();
-    for (let i = 0; i < max; i++) { body.setColorAt(i, c.set(0xffffff)); head.setColorAt(i, c.set(0xe0ac86)); }
-    return { body, head };
+    for (const m of all) { m.count = 0; m.frustumCulled = false; for (let i = 0; i < max; i++) m.setColorAt(i, c.set(m === head ? 0xe0ac86 : 0xffffff)); }
+    const lm = new THREE.Matrix4(), rot = new THREE.Matrix4();
+    return {
+      body, head, limbs, all,
+      // Place person i: base = their world matrix (position, yaw, scale); swing from their walk phase and amount.
+      set(i, base, phase, move, top, skin, pants, umbrella) {
+        body.setMatrixAt(i, base); head.setMatrixAt(i, base);
+        body.setColorAt(i, c.setHex(top)); head.setColorAt(i, c.setHex(skin));
+        const sw = Math.sin(phase) * Math.min(1, move);
+        for (const l of limbs) {
+          l.angle = (umbrella && l.name === "armL") ? -0.4 : sw * l.sign * l.size;
+          lm.copy(base).multiply(l.pivot).multiply(rot.makeRotationX(l.angle));
+          l.mesh.setMatrixAt(i, lm); l.mesh.setColorAt(i, c.setHex(l.name[0] === "l" ? pants : top));
+        }
+      },
+      finish(count) {
+        for (const m of all) { m.count = count; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      },
+    };
   };
 
   // ----- Ducks -----
