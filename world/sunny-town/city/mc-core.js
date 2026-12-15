@@ -25,7 +25,9 @@
     low:    { pr: 1,    shadows: 0,    shadowEvery: 0, shadowBox: 55,  npcs: 45,  near: 22, maxFull: 10, traffic: 12, draw: 240, trees: 0.5, grass: 0,     aa: false, fancy: false, smallFar: 60,  midFar: 150, clouds: 0, tex: 1, lights: 0, post: false, detail: 0 },
     medium: { pr: 1.25, shadows: 1024, shadowEvery: 3, shadowBox: 55,  npcs: 85,  near: 30, maxFull: 16, traffic: 18, draw: 380, trees: 0.8, grass: 2500,  aa: true,  fancy: false, smallFar: 85,  midFar: 220, clouds: 3, tex: 2, lights: 0, post: false, detail: 1 },
     high:   { pr: 1.5,  shadows: 2048, shadowEvery: 3, shadowBox: 70,  npcs: 125, near: 40, maxFull: 24, traffic: 26, draw: 560, trees: 1,   grass: 6000,  aa: true,  fancy: true,  smallFar: 110, midFar: 300, clouds: 4, tex: 2, lights: 0, post: false, detail: 2 },
-    ultra:  { pr: 2,    shadows: 4096, shadowEvery: 2, shadowBox: 95,  npcs: 140, near: 48, maxFull: 28, traffic: 30, draw: 760, trees: 1,   grass: 14000, aa: false, fancy: true,  smallFar: 150, midFar: 400, clouds: 5, tex: 4, lights: 8, post: true,  detail: 3 },
+    // Ultra sharpness is 1.5x (not 2x): its post effects already smooth every edge with 4x MSAA, and 2x on a
+    // high-DPI laptop meant 4x the pixels for every pass, which is what made laptops hot.
+    ultra:  { pr: 1.5,  shadows: 4096, shadowEvery: 3, shadowBox: 95,  npcs: 140, near: 48, maxFull: 28, traffic: 30, draw: 760, trees: 1,   grass: 14000, aa: false, fancy: true,  smallFar: 150, midFar: 400, clouds: 5, tex: 4, lights: 8, post: true,  detail: 3 },
   };
   let gfx = ls.get("metro:gfx", touch ? "low" : "medium");
   if (!PROFILES[gfx]) gfx = "medium";
@@ -44,9 +46,19 @@
       draw: Math.round(Q.draw * 0.75), trees: Q.trees * 0.8, grass: Math.round(Q.grass * 0.4), smallFar: Math.round(Q.smallFar * 0.65), midFar: Math.round(Q.midFar * 0.75),
     });
   }
-  MC.fps = MC.saver ? 30 : Number(ls.get("metro:fps", touch ? "30" : "60")) === 30 ? 30 : 60;
+  // Frame-rate cap: "auto" (60 when the computer copes easily, 45 or 30 when it is working hard), 30, 45 or 60.
+  // The cap really skips whole frames (no update, no drawing), so a lower cap means less heat. Battery saver locks 30.
+  const FPS_OPTS = ["auto", "30", "45", "60"];
+  let fpsPick = ls.get("metro:fps", touch ? "30" : "auto");
+  if (!FPS_OPTS.includes(fpsPick)) fpsPick = touch ? "30" : "auto";
+  MC.fpsPick = MC.saver ? "30" : fpsPick;
+  MC.fps = MC.fpsPick === "auto" ? 60 : Number(MC.fpsPick);   // the cap in use right now (Auto moves it)
   MC.setGfx = v => { ls.set("metro:gfx", v); location.reload(); };
-  MC.setFps = v => { ls.set("metro:fps", String(v)); MC.fps = MC.saver ? 30 : v; };
+  MC.setFps = v => {
+    v = String(v); if (!FPS_OPTS.includes(v)) return;
+    ls.set("metro:fps", v); if (MC.saver) return;
+    MC.fpsPick = v; MC.fps = v === "auto" ? 60 : Number(v);
+  };
   MC.setSaver = on => { ls.set("metro:saver", on ? "1" : "0"); location.reload(); };
 
   // ---------- Chunked instancing ----------

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="0f76e0650b">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "0f76e0650b";
+  <script data-version="aeb1fe076e">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "aeb1fe076e";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -97,16 +97,19 @@
           <button class="chip" data-gfx="high" type="button">💎 High</button>
           <button class="chip" data-gfx="ultra" type="button">🌟 Ultra</button>
         </div>
-        <p class="mc-small">🔋 Battery saver: the coolest, quietest way to play. Locks 30 fps, lowers sharpness, shadows, crowds and view distance (on top of the level above). The game reloads.</p>
+        <p class="mc-small">🔋 Battery saver: the coolest, quietest way to play. Locks 30 fps, lowers sharpness, shadows, crowds and view distance, switches off Ultra's film effects and lamp lights, and drops to 15 fps when you stop playing (on top of the level above). The game reloads.</p>
         <div class="mc-chips">
           <button class="chip" data-saver="0" type="button">⚡ Off</button>
           <button class="chip" data-saver="1" type="button">🔋 On</button>
         </div>
-        <p class="mc-small">Frame rate cap (30 is cooler and saves battery)</p>
+        <p class="mc-small">Frame rate cap: the game draws no more frames than this, so a lower cap runs cooler and saves battery. 🤖 Auto plays at 60 when your computer copes easily and drops to 45 or 30 when it's working hard.</p>
         <div class="mc-chips">
+          <button class="chip" data-fps="auto" type="button">🤖 Auto</button>
           <button class="chip" data-fps="30" type="button">30 fps</button>
+          <button class="chip" data-fps="45" type="button">45 fps</button>
           <button class="chip" data-fps="60" type="button">60 fps</button>
         </div>
+        <p class="mc-small" id="perf-now" aria-live="polite"></p>
         <p class="mc-small">Time of day</p>
         <div class="mc-chips">
           <button class="chip" data-time="cycle" type="button">🌗 Day and night</button>
@@ -137,15 +140,15 @@
 
   <script>BrainPanel.mount(document.getElementById("mc-tools"));</script>
   <script type="module" src="city/three-global.js?v=25d5a29bca"></script>
-  <script defer src="city/mc-core.js?v=a44b9d21c6"></script>
-  <script defer src="city/mc-fx.js?v=8f795424b4"></script>
+  <script defer src="city/mc-core.js?v=e5ef42e667"></script>
+  <script defer src="city/mc-fx.js?v=534fc95b6a"></script>
   <script defer src="city/mc-tex.js?v=0605fe46f8"></script>
   <script defer src="city/mc-world.js?v=43a6625798"></script>
   <script defer src="city/mc-flora.js?v=031a37ba2c"></script>
   <script defer src="city/mc-props.js?v=89a7ac633e"></script>
   <script defer src="city/mc-details.js?v=a5657852f1"></script>
   <script defer src="city/mc-people.js?v=37e943c7cf"></script>
-  <script defer src="city/mc-game.js?v=c81b0808b7"></script>
+  <script defer src="city/mc-game.js?v=1f76f640fa"></script>
   <script defer src="city/mc-vehicles.js?v=420db6643e"></script>
   <script defer src="city/mc-npcs.js?v=d4595265b6"></script>
   <script defer src="city/mc-missions.js?v=90f7d33174"></script>
