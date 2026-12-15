@@ -866,7 +866,7 @@
     }
     // Horizontal tail and the fin with the airline colour.
     at(planform([[-6, -13.8], [-1, -11.2], [1, -11.2], [6, -13.8], [6, -14.9], [1, -13.7], [-1, -13.7], [-6, -14.9]], 0.22, 0.05), M.wing, 0, 3.6, 0);
-    const fs = new THREE.Shape(); fs.moveTo(-9.8, 0); fs.lineTo(-13.3, 6.4); fs.lineTo(-14.9, 6.4); fs.lineTo(-14.6, 0); fs.closePath();
+    const fs = new THREE.Shape(); fs.moveTo(-9.8, 0); fs.lineTo(-13.3, 6.4); fs.lineTo(-14.9, 6.4); fs.lineTo(-14.6, -1.05); fs.closePath();   // root follows the tapering body down so it sits in it
     const fin = new THREE.ExtrudeGeometry(fs, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 });
     fin.translate(0, 0, -0.15).rotateY(-Math.PI / 2); at(fin, M.livery, 0, 4.5, 0);
     // Engines: nacelle with intake lip, dark fan, pylon and exhaust cone.
