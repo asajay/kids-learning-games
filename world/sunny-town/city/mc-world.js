@@ -34,6 +34,10 @@
     const x0 = XR[c] + ROAD / 2, x1 = XR[c + 1] - ROAD / 2, z0 = ZR[r] + ROAD / 2, z1 = ZR[r + 1] - ROAD / 2;
     blocks.push({ r, c, type: PLAN[r][c], x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 });
   }
+  // Hard surfaces (roads, runway, taxiway, aprons): grass tufts and bushes must never be scattered on them.
+  const paved = W.paved = [];
+  W.pave = (cx, cz, w, d) => paved.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
+  W.onPaved = (x, z, m = 0) => paved.some(p => x > p.x0 - m && x < p.x1 + m && z > p.z0 - m && z < p.z1 + m);
   W.blockAt = (x, z) => blocks.find(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) || null;
   W.blockOf = type => blocks.find(b => b.type === type);
 
@@ -177,16 +181,16 @@
     for (const z of ZR) for (let c = 0; c < XR.length - 1; c++) {
       const len = XR[c + 1] - XR[c] - ROAD, g = new THREE.PlaneGeometry(len, ROAD); g.rotateX(-Math.PI / 2);
       const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i) * len / 12);
-      B.add("road", M.road, g, mtx((XR[c] + XR[c + 1]) / 2, 0.02, z));
+      B.add("road", M.road, g, mtx((XR[c] + XR[c + 1]) / 2, 0.02, z)); W.pave((XR[c] + XR[c + 1]) / 2, z, len, ROAD);
     }
     for (const x of XR) for (let r = 0; r < ZR.length - 1; r++) {
       const len = ZR[r + 1] - ZR[r] - ROAD, g = new THREE.PlaneGeometry(ROAD, len); g.rotateX(-Math.PI / 2);
       const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * len / 12);
-      B.add("road", M.road, g, mtx(x, 0.02, (ZR[r] + ZR[r + 1]) / 2));
+      B.add("road", M.road, g, mtx(x, 0.02, (ZR[r] + ZR[r + 1]) / 2)); W.pave(x, (ZR[r] + ZR[r + 1]) / 2, ROAD, len);
     }
-    for (const x of XR) for (const z of ZR) { const g = new THREE.PlaneGeometry(ROAD, ROAD); g.rotateX(-Math.PI / 2); B.add("road-x", M.cross, g, mtx(x, 0.021, z)); }
+    for (const x of XR) for (const z of ZR) { const g = new THREE.PlaneGeometry(ROAD, ROAD); g.rotateX(-Math.PI / 2); B.add("road-x", M.cross, g, mtx(x, 0.021, z)); W.pave(x, z, ROAD, ROAD); }
     // Drop-off forecourt in front of the terminal, reached only through the airport gate (x = W.GATE.x).
-    { const g = MC.floorGeo(84, 11.2, 12); B.add("road-asphalt", M.asphalt, g, mtx(-90, 0.031, -161.6)); }
+    { const g = MC.floorGeo(84, 11.2, 12); B.add("road-asphalt", M.asphalt, g, mtx(-90, 0.031, -161.6)); W.pave(-90, -161.6, 84, 11.2); }
 
     // Blocks: paved slab with curb, then whatever stands on it.
     for (const b of blocks) {
@@ -526,6 +530,7 @@
       B.add("road-asphalt", M.asphalt, MC.floorGeo(380, 14, 12), mtx(0, 0.03, TW));        // taxiway
       B.add("road-asphalt", M.asphalt, MC.floorGeo(80, 42, 12), mtx(-200, 0.032, -177));   // remote stands for the parked planes
       B.add("road-asphalt", M.asphalt, MC.floorGeo(200, 24, 12), mtx(-60, 0.03, -175));      // apron
+      W.pave(0, RW, 470, 30); W.pave(0, TW, 380, 14); W.pave(-200, -177, 80, 42); W.pave(-60, -175, 200, 24);
       for (let x = -225; x < 230; x += 18) B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(9, 0.8, 9), mtx(x, 0.045, RW));
       for (let i = -5; i <= 5; i++) { B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(-225, 0.045, RW + i * 2.4)); B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(10, 1.3, 9), mtx(225, 0.045, RW + i * 2.4)); }
       [RW - 14.5, RW + 14.5].forEach(z => B.add("runway-mark", MC.mat(0xf1f3f5, 0.7), MC.floorGeo(470, 0.5, 9), mtx(0, 0.045, z)));
