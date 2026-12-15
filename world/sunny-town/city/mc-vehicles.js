@@ -1484,8 +1484,13 @@
     return false;
   };
   const taxiing = s => s < S_ROT * 0.4 || s > M8.exit - 40;
+  // Air travel hooks (mc-travel.js): the plane waits at the stand while people get off and on (flight.busy), and
+  // tells the travel system when it has landed, is back at the stand and has taken off.
+  const flight = MC.flight = { busy: null, onLand: null, onStand: null, onTakeoff: null, plane: plane.g, stand: { x: FP.X[0], z: FP.Z[0], psi: FP.PSI[0] },
+    atStand: () => planeS === 0 && planeHold > 0, phase: () => planeS === 0 ? "stand" : planeS < S_LO ? "roll" : planeS < TD ? "air" : "taxi" };
   function updatePlane(dt) {
-    if (planeHold > 0) { planeHold -= dt; planeSpeed = 0; }
+    const s0 = planeS;
+    if (planeHold > 0) { planeHold -= dt; planeSpeed = 0; if (planeHold <= 0 && flight.busy && flight.busy()) planeHold = 0.1; }
     else {
       let want = Math.max(speedAt(planeS), planeS < 20 ? 3 : 0.8);
       // Taxiing and early on the roll, the plane waits for anything in its way.
@@ -1497,7 +1502,9 @@
         planeSpeed = damp(planeSpeed, want, want < planeSpeed ? 2.5 : 1, dt);
       } else planeSpeed = want;   // on the roll and in the air the speed follows the profile exactly
       planeS += planeSpeed * dt;
-      if (planeS >= FP.L - 0.01) { planeS = 0; planeHold = 25; }   // back at the hold point: wait before the next flight
+      if (planeS >= FP.L - 0.01) { planeS = 0; planeHold = 25; if (flight.onStand) flight.onStand(); }   // back at the hold point: wait before the next flight
+      else if (s0 < S_LO && planeS >= S_LO && flight.onTakeoff) flight.onTakeoff();
+      else if (s0 < TD && planeS >= TD && flight.onLand) flight.onLand();
     }
     const s = planeS, y = heightAt(s), psi = sample(FP.PSI, s);
     MAIN.set(sample(FP.X, s), y, sample(FP.Z, s));   // where the main wheels touch (or would touch)
