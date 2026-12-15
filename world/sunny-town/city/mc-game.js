@@ -131,8 +131,13 @@
       // Only one mirror pass at a time (no mirror inside a mirror).
       const orig = w.onBeforeRender;
       // The reflection skips small things (grass, bins, signal lenses, rain): they would cost a lot and barely show.
+      // At 45 fps and up the reflection is redrawn every second frame (the ripples hide the tiny lag); it was a
+      // whole extra city render on every frame.
+      let lastRef = -9;
       w.onBeforeRender = function (r, sc, cam) {
         if (MC.FX.inMirror) return;
+        if (MC.fps >= 45 && frameNo - lastRef < 2 && frameNo > 3) return;
+        lastRef = frameNo;
         if (!skip) { skip = []; scene.traverse(o => { if ((o.isInstancedMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 1.3) || o.isPoints || o.isLineSegments || o.isSprite) skip.push(o); }); }
         const hid = []; for (const o of skip) if (o.visible) { o.visible = false; hid.push(o); }
         MC.FX.inMirror = true;
@@ -599,7 +604,10 @@
   let started = false, paused = true, chunkT = 0;
   function syncMenu() {
     document.querySelectorAll("[data-gfx]").forEach(b => b.classList.toggle("active", b.dataset.gfx === MC.GFX));
-    document.querySelectorAll("[data-fps]").forEach(b => { b.classList.toggle("active", Number(b.dataset.fps) === MC.fps); b.disabled = MC.saver && b.dataset.fps === "60"; });
+    document.querySelectorAll("[data-fps]").forEach(b => { b.classList.toggle("active", b.dataset.fps === MC.fpsPick); b.disabled = MC.saver && b.dataset.fps !== "30"; });
+    const pf = MC.perf, pl = $("perf-now");
+    if (pl) pl.textContent = pf && pf.fps ? `Now: ${pf.fps} fps${MC.fpsPick === "auto" ? ` (Auto cap ${MC.fps})` : ""} · sharpness ${pf.pr}x${pf.gpuMs > 0 ? ` · graphics chip ${pf.gpuMs} ms a frame` : ""}${MC.saver ? " · 🔋 saver on" : ""}` : "";
+    if (MC.redraw) MC.redraw();
     document.querySelectorAll("[data-saver]").forEach(b => b.classList.toggle("active", (b.dataset.saver === "1") === MC.saver));
     document.querySelectorAll("[data-time]").forEach(b => b.classList.toggle("active", b.dataset.time === DN.mode));
     document.querySelectorAll("[data-weather]").forEach(b => b.classList.toggle("active", b.dataset.weather === MC.weather));
@@ -607,7 +615,7 @@
     $("play-btn").textContent = started ? "Resume" : "Play";
   }
   document.querySelectorAll("[data-gfx]").forEach(b => b.addEventListener("click", () => { if (b.dataset.gfx !== MC.GFX) MC.setGfx(b.dataset.gfx); }));
-  document.querySelectorAll("[data-fps]").forEach(b => b.addEventListener("click", () => { MC.setFps(Number(b.dataset.fps)); syncMenu(); }));
+  document.querySelectorAll("[data-fps]").forEach(b => b.addEventListener("click", () => { MC.setFps(b.dataset.fps); syncMenu(); }));
   document.querySelectorAll("[data-saver]").forEach(b => b.addEventListener("click", () => { if ((b.dataset.saver === "1") !== MC.saver) MC.setSaver(b.dataset.saver === "1"); }));
   document.querySelectorAll("[data-time]").forEach(b => b.addEventListener("click", () => { MC.setTimeMode(b.dataset.time); syncMenu(); }));
   document.querySelectorAll("[data-weather]").forEach(b => b.addEventListener("click", () => { if (MC.setWeather) MC.setWeather(b.dataset.weather); syncMenu(); }));
@@ -618,7 +626,7 @@
   if (matchMedia("(max-width: 700px), (max-height: 520px)").matches) document.querySelectorAll("#menu details.mc-sec").forEach(d => d.open = false);
   $("pause-btn").addEventListener("click", pause);
   function resume() { started = true; paused = false; $("menu").hidden = true; audio(); if (actx && actx.state === "suspended") actx.resume(); last = performance.now(); }
-  function pause() { paused = true; $("menu").hidden = false; syncMenu(); if (document.pointerLockElement) document.exitPointerLock(); }
+  function pause() { paused = true; $("menu").hidden = false; syncMenu(); MC.redraw && MC.redraw(); if (document.pointerLockElement) document.exitPointerLock(); }
   syncMenu();
   $("menu-msg").textContent = "";
 
@@ -633,7 +641,7 @@
   new MutationObserver(resize).observe(mm, { attributes: true, attributeFilter: ["class"] });
 
   // ---------- Main loop ----------
-  let last = performance.now(), frameNo = 0, avgMs = 16, slowT = 0, prNow = Q.pr;
+  let last = performance.now(), frameNo = 0, avgMs = 16, prNow = Q.pr;
   const clock = { t: 0 };
   MC.clock = clock;
   function update(dt) {
@@ -677,32 +685,107 @@
     if ((mapT -= dt) <= 0) { mapT = 0.1; drawMap(); MC.mapMarkers.length = 0; }
     $("hp-fill").style.width = `${clamp(player.hp / player.maxHp, 0, 1) * 100}%`;
   }
-  // Idle cool-down: no keys, mouse or touch for 10 s (or the game window isn't focused) -> draw at 20 fps.
+  // ---------- Frame cap, idle cool-down and automatic smoothness ----------
+  // Idle cool-down: no keys, mouse or touch for 10 s (or the game window isn't focused) -> draw at 20 fps
+  // (Battery saver: 15, or 10 when the window isn't focused).
   let lastInput = performance.now();
   for (const ev of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true });
   MC.idle = () => !player.vehicle?.speed && (performance.now() - lastInput > 10000 || !document.hasFocus());
+  const idleCap = () => MC.saver ? (document.hasFocus() ? 15 : 10) : 20;
+  // GPU timer (where the browser offers one): tells how long the graphics chip really works on each frame,
+  // so Auto can raise the frame rate or sharpness again when there is room, not only lower them.
+  const gl = renderer.getContext();
+  let tq = null; try { tq = gl.getExtension("EXT_disjoint_timer_query_webgl2"); } catch { tq = null; }
+  const queries = []; let gpuMs = -1, gpuSeen = 0;
+  function gpuBegin() { if (!tq || queries.length > 3) return null; const q = gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT, q); return q; }
+  function gpuEnd(q) { if (!q) return; gl.endQuery(tq.TIME_ELAPSED_EXT); queries.push(q); }
+  function gpuPoll() {
+    while (queries.length) {
+      const q = queries[0];
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      queries.shift();
+      if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) {
+        const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+        if (ms > 0.05) { gpuMs = gpuMs < 0 ? ms : gpuMs * 0.9 + ms * 0.1; gpuSeen++; }
+      }
+      gl.deleteQuery(q);
+    }
+  }
+  const AUTO_STEPS = [30, 45, 60];
+  let cpuMs = 2, hotT = 0, coolT = 0, probeT = 0, prTop = Q.pr, fpsCount = 0, fpsT = 0;
+  MC.perf = { fps: 0, gpuMs: -1, cpuMs: 0, pr: Q.pr };
+  // Called after every drawn frame. dt = real seconds since the last drawn frame, cap = the fps cap in use.
+  function govern(dt, cap) {
+    const budget = 1000 / cap;
+    const gpuOk = gpuSeen > 20;
+    const work = gpuOk ? Math.max(gpuMs, cpuMs) : avgMs;                 // ms of real work per frame (or the frame gap)
+    const heavy = gpuOk ? work > budget * 0.9 : avgMs > budget * 1.35;  // can't keep this cap
+    const light = gpuOk && work < budget * 0.55;                         // lots of room left
+    hotT = heavy ? hotT + dt : 0; coolT = light ? coolT + dt : 0;
+    const auto = MC.fpsPick === "auto";
+    const i = AUTO_STEPS.indexOf(MC.fps);
+    if (hotT > 2.5) {
+      hotT = 0; avgMs = budget;
+      if (auto && i > 0) { MC.fps = AUTO_STEPS[i - 1]; if (performance.now() - probedAt < 6000) probeWait = Math.min(probeWait * 2, 240); }                       // Auto: lower the frame rate first
+      // Then Ultra switches off its heaviest effects, then (like every level) the sharpness drops a little.
+      else if (!MC.FX.stepDown() && prNow > (MC.saver ? 0.6 : 0.75)) { prNow = Math.max(MC.saver ? 0.6 : 0.75, prNow - 0.1); prTop = Math.min(prTop, prNow + 0.1); setPr(prNow); }
+    }
+    if (coolT > 6) {
+      coolT = 0;
+      // Room to spare: give the sharpness back first, then a higher frame rate (each only if it fits).
+      if (prNow < prTop - 0.01) setPr(Math.min(prTop, prNow + 0.1));
+      else if (auto && i >= 0 && i < AUTO_STEPS.length - 1 && work < (1000 / AUTO_STEPS[i + 1]) * 0.7) MC.fps = AUTO_STEPS[i + 1];
+    }
+    // Without a GPU timer, Auto tries the next frame rate up now and then; if it is too slow it comes back down.
+    if (auto && !gpuOk && i >= 0 && i < AUTO_STEPS.length - 1 && !heavy && (probeT += dt) > probeWait) { probeT = 0; probedAt = performance.now(); MC.fps = AUTO_STEPS[i + 1]; avgMs = 1000 / MC.fps; }
+    fpsCount++; fpsT += dt;
+    if (fpsT >= 1) { Object.assign(MC.perf, { fps: Math.round(fpsCount / fpsT), gpuMs: gpuOk ? +gpuMs.toFixed(1) : -1, cpuMs: +cpuMs.toFixed(1), pr: +prNow.toFixed(2) }); fpsCount = 0; fpsT = 0; }
+  }
+  function setPr(v) { prNow = v; renderer.setPixelRatio(v); resize(); }
+  MC.setPr = setPr;
+  // Frame pacing: a small time account, so 45 fps on a 60 Hz screen really draws 3 frames out of every 4
+  // (a plain "skip if too early" check could only give 30 or 60), and 120/144 Hz screens still keep the cap.
+  let acc = 0, prevRaf = performance.now(), menuDirty = true, probeWait = 25, probedAt = -1e9;
+  MC.redraw = () => { menuDirty = true; };
   function frame(now) {
     requestAnimationFrame(frame);
-    const cap = MC.idle() ? Math.min(20, MC.fps) : MC.fps;
-    const minGap = 1000 / cap - 1.5;
-    if (now - last < minGap) return;
-    let dt = (now - last) / 1000; last = now;
-    if (paused) { if (frameNo % 8 === 0) render(); frameNo++; return; }   // menu open: draw rarely to stay cool
-    dt = Math.min(dt, 0.05);
+    if (tq) gpuPoll();
+    const gap = Math.min(now - prevRaf, 250); prevRaf = now;
+    if (paused) {
+      // Menu open: the game is frozen, so draw only when something on screen changed (a setting), not every frame.
+      if (menuDirty) { menuDirty = false; render(); }
+      last = now; acc = 0; return;
+    }
+    const cap = MC.idle() ? Math.min(idleCap(), MC.fps) : MC.fps, interval = 1000 / cap;
+    acc += gap;
+    if (acc < interval - 2) return;
+    acc = Math.min(acc - interval, interval);
+    const realDt = Math.min((now - last) / 1000, 0.25); last = now;
+    const dt = Math.min(realDt, 0.05);   // the game world never jumps more than 1/20 s in one step
+    const t0 = performance.now();
     update(dt);
     render();
-    // Automatic sharpness drop if the device struggles (keeps it smooth and cool).
-    avgMs = avgMs * 0.95 + dt * 1000 * 0.05;
-    if (avgMs > 1000 / cap * 1.5) {
-      slowT += dt;
-      // Ultra first switches off its heaviest effects, then (like every level) lowers the sharpness.
-      if (slowT > 3) { slowT = 0; if (!MC.FX.stepDown() && prNow > 0.75) { prNow = Math.max(0.75, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); } }
-    } else slowT = 0;
+    cpuMs = cpuMs * 0.9 + (performance.now() - t0) * 0.1;
+    avgMs = avgMs * 0.95 + realDt * 1000 * 0.05;
+    if (!MC.idle()) govern(realDt, cap); else { hotT = coolT = 0; avgMs = interval; }
   }
   function render() {
     frameNo++;
     if (Q.shadows) renderer.shadowMap.needsUpdate = frameNo < 3 || frameNo % Q.shadowEvery === 0;
+    const q = gpuBegin();
     MC.FX.render(renderer, scene, camera, 1 / 60);
+    gpuEnd(q);
+  }
+  // Tab hidden or the window minimised: pause the game (the browser stops drawing it anyway) and silence it.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (started && !paused) pause(); if (actx && actx.state === "running") actx.suspend(); }
+  });
+  // On a laptop running on battery with heavy graphics, suggest Battery saver once.
+  if (!MC.saver && (MC.GFX === "ultra" || MC.GFX === "high") && navigator.getBattery) {
+    navigator.getBattery().then(b => {
+      const tip = () => { if (!b.charging && !MC.ls.get("metro:saverTip", "")) { MC.ls.set("metro:saverTip", "1"); setTimeout(() => MC.toast && MC.toast("🔋 On battery? Battery saver in the menu (Esc) keeps your laptop cooler."), 4000); } };
+      tip(); b.addEventListener("chargingchange", tip);
+    }).catch(() => {});
   }
   MC.FX.initLights(scene);
   MC.FX.initPost(renderer, scene, camera);

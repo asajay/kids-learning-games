@@ -251,12 +251,23 @@
           aoMats.set(src, m); return m;
         };
         const origRO = ao._renderOverride.bind(ao);
+        // Reused every frame (no garbage). AO only matters close up: its radius is about a metre, so things more
+        // than AO_FAR metres away are left out of this pass (they were nearly half its triangles).
+        const swapped = [], hidden = [], AO_FAR = 140, sph = new THREE.Sphere();
         ao._renderOverride = function (r, mat, rt, cc, ca) {
           if (mat !== ao.normalMaterial) return origRO(r, mat, rt, cc, ca);
           // Per-object materials instead of scene.overrideMaterial.
-          const swapped = [], hidden = [];
+          swapped.length = 0; hidden.length = 0;
+          const cp = camera.position;
           scene.traverseVisible(o => {
             if (!o.isMesh) return;
+            const g = o.geometry;
+            if (g && !o.isSkinnedMesh && o.frustumCulled !== false) {
+              if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); sph.copy(o.boundingSphere); }
+              else { if (!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere); }
+              sph.applyMatrix4(o.matrixWorld);
+              if (sph.center.distanceTo(cp) - sph.radius > AO_FAR) { o.visible = false; hidden.push(o); return; }
+            }
             if (FX.noAO.has(o)) {
               const src = o.material;
               if (src && !Array.isArray(src) && src.userData.aoCut && src.map) { swapped.push(o, src); o.material = aoMat(src); }
@@ -268,8 +279,12 @@
           const ovr = Object.getOwnPropertyDescriptor(ao.scene, "overrideMaterial");
           // origRO sets scene.overrideMaterial = mat; block that for this call only.
           Object.defineProperty(ao.scene, "overrideMaterial", { configurable: true, get: () => null, set: () => {} });
+          // inMirror: the mirror water must not draw its reflection again inside this pass (it did, a whole extra
+          // scene render every frame).
+          const wasMirror = FX.inMirror; FX.inMirror = true;
           try { origRO(r, mat, rt, cc, ca); }
           finally {
+            FX.inMirror = wasMirror;
             if (ovr) Object.defineProperty(ao.scene, "overrideMaterial", ovr); else delete ao.scene.overrideMaterial;
             ao.scene.overrideMaterial = sv;
             for (let i = 0; i < swapped.length; i += 2) swapped[i].material = swapped[i + 1];
@@ -361,10 +376,25 @@
     // Headlights for the vehicle you drive (two spot lights; zero when off).
     headL = [0, 1].map(() => { const s = new THREE.SpotLight(0xfff4e0, 0, 60, 0.42, 0.55, 1.3); scene.add(s); scene.add(s.target); return s; });
     FX.headLights = headL;
+    setLightsVisible(false);
   };
+  // In daylight the lamp and headlight lights are switched off completely (not just dimmed to zero): every light
+  // in the scene costs shading work on every pixel of every surface, even at zero brightness. The night shader
+  // variants are compiled ahead of time at dusk so switching them on later doesn't stutter.
+  let lightsVis = true, precompiled = false;
+  const setLightsVisible = v => { lightsVis = v; for (const l of pool) l.visible = v; if (headL) for (const s of headL) s.visible = v; };
   FX.updateLights = function (dt, cam, player) {
     if (!pool.length) return;
     night = MC.night || 0;
+    if (!precompiled && night > 0.08 && MC.renderer && MC.renderer.compileAsync) {
+      precompiled = true;
+      const was = lightsVis; setLightsVisible(true);
+      try { MC.renderer.compileAsync(MC.scene, cam).catch(() => {}); } catch (e) { /* older browsers: compile on first use */ }
+      setLightsVisible(was);
+    }
+    const want = lightsVis ? night > 0.2 : night > 0.25;
+    if (want !== lightsVis) setLightsVisible(want);
+    if (!want) return;
     const on = night > 0.3, k = Math.min(1, (night - 0.3) * 2.5);
     if ((poolT -= dt) <= 0) {
       poolT = 0.3;
