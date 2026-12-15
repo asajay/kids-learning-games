@@ -88,6 +88,7 @@
       if (opts.keepNormal) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n normal = normalize(vNormal); nonPerturbedNormal = normal;");
     };
     mat.customProgramCacheKey = () => "windy" + amp + base + flutter + (opts.keepNormal ? 1 : 0);
+    mat.userData.wind = { amp, base, flutter };   // the Ultra AO normal pass sways the same way
     return mat;
   }
   F.windy = windy;
@@ -135,6 +136,7 @@
     { h: 3.0, crowns: [[0, 4.6, 0, 3.2, 1.5, 3.2], [1.4, 4.2, 1.0, 1.8, 1.1, 1.8], [-1.5, 4.3, -0.8, 1.8, 1.1, 1.8]], cards: FULL ? 38 : 22, size: 1.05 },
   ];
   const leafMat = windy(new THREE.MeshStandardMaterial({ map: LEAF, alphaTest: 0.42, alphaToCoverage: A2C, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, color: 0xe6f0dc, envMapIntensity: 0.6 }), { keepNormal: true, amp: 0.03, base: 2.5 });
+  leafMat.userData.aoCut = true;   // tree crowns go into the Ultra AO pass as cut-outs
   const barkMat = MC.T.barkN ? MC.pbr("bark", 0.95, 0, { bump: 1.2 }) : MC.mat(0x5a4632, 0.9);
   F.leafMat = leafMat;
   const kindGeo = KINDS.map((K, ki) => {
@@ -197,6 +199,7 @@
     const palmTrunk = merge(trunk), fronds = merge(fr);
     const ringBark = MC.T.barkN ? MC.pbr("bark", 0.95, 0, { color: 0xc8b69a }) : MC.mat(0x8a7356, 0.9);
     const frondMat = windy(new THREE.MeshStandardMaterial({ map: FROND, alphaTest: 0.4, alphaToCoverage: A2C, side: THREE.DoubleSide, roughness: 0.7, color: 0xe8f2d8 }), { amp: 0.05, base: 5.5, flutter: 0.05 });
+    frondMat.userData.aoCut = true;
     F.palms = function (scene, palms) {
       const t = new THREE.InstancedMesh(palmTrunk, ringBark, palms.length), f = new THREE.InstancedMesh(fronds, frondMat, palms.length);
       palms.forEach(([x, z], i) => { const m = MC.mtx(x, W.ground(x, z), z, rr(0, 6.28), 1, rr(0.9, 1.15), 1); t.setMatrixAt(i, m); f.setMatrixAt(i, m); W.addCircle(x, z, 0.3, 7, "palm"); });

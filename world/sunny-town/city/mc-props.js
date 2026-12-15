@@ -206,9 +206,10 @@
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) + SH - 4; p.setY(i, W.ground(x, Math.max(z, W.BEACH)) + 0.012); }
       g.computeVertexNormals();
       const [c, gg] = MC.canvas(4, 64), gr = gg.createLinearGradient(0, 0, 0, 64);
-      gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.35, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,.95)");
+      // alphaMap reads the green channel, so the fade is drawn in opaque grey levels (not canvas alpha).
+      gr.addColorStop(0, "#000"); gr.addColorStop(0.4, "#6e6e6e"); gr.addColorStop(1, "#b4b4b4");
       gg.fillStyle = gr; gg.fillRect(0, 0, 4, 64);
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x6f5a3a, roughness: 0.25, metalness: 0, alphaMap: MC.tex(c, false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x7d6849, roughness: 0.25, metalness: 0, alphaMap: MC.tex(c, false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
       m.position.set(0, 0, SH - 4); m.receiveShadow = true; m.renderOrder = 1; scene.add(m);
     }
     // Plank walkways from the promenade down the sand.

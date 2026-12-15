@@ -222,11 +222,59 @@
         ao.blendIntensity = 0.85;
         ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.5, thickness: 2.0, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
         ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-        const orig = ao.render.bind(ao);
-        ao.render = function (r, w, rb, dt, mask) {
-          const hidden = []; for (const o of FX.noAO) if (o.visible) { o.visible = false; hidden.push(o); }
-          orig(r, w, rb, dt, mask);
-          for (const o of hidden) o.visible = true;
+        // Cut-out leaves and grass go into the AO normal pass as real cut-out shapes (with the same sway), not
+        // as solid cards and not missing: missing leaves let walls and fences behind them darken the leaves in front.
+        const aoMats = new Map();
+        const aoMat = src => {
+          let m = aoMats.get(src);
+          if (m) return m;
+          const wd = src.userData.wind;
+          m = new THREE.MeshNormalMaterial({ side: src.side });
+          m.onBeforeCompile = sh => {
+            sh.uniforms.uT = FX.time; sh.uniforms.uWind = FX.wind; sh.uniforms.uMap = { value: src.map }; sh.uniforms.uCut = { value: src.alphaTest };
+            sh.uniforms.uMapM = { value: src.map.matrix };
+            sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT; uniform float uWind; uniform mat3 uMapM; varying vec2 vLUv;")
+              .replace("#include <begin_vertex>", `#include <begin_vertex>
+                vLUv = (uMapM * vec3(uv, 1.0)).xy;
+                ${wd ? `vec3 ip = vec3(0.0);
+                #ifdef USE_INSTANCING
+                  ip = instanceMatrix[3].xyz;
+                #endif
+                float sway = (sin(uT * 1.25 + ip.x * 0.21 + ip.z * 0.17) * 0.65 + sin(uT * 2.7 + ip.x * 0.5 + ip.z * 0.3) * 0.25) * uWind;
+                float hk = max(position.y - ${wd.base.toFixed(2)}, 0.0) * ${wd.amp.toFixed(3)};
+                transformed.x += sway * hk; transformed.z += sway * hk * 0.6;
+                transformed += objectNormal * sin(uT * 5.5 + position.x * 3.1 + position.z * 2.3 + ip.x) * ${wd.flutter.toFixed(3)} * uWind;` : ""}`);
+            sh.fragmentShader = sh.fragmentShader.replace("void main() {", "uniform sampler2D uMap; uniform float uCut; varying vec2 vLUv;\nvoid main() {")
+              .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n if (texture2D(uMap, vLUv).a < uCut) discard;");
+          };
+          m.customProgramCacheKey = () => "aoLeaf" + (wd ? wd.amp + "_" + wd.base + "_" + wd.flutter : "");
+          aoMats.set(src, m); return m;
+        };
+        const origRO = ao._renderOverride.bind(ao);
+        ao._renderOverride = function (r, mat, rt, cc, ca) {
+          if (mat !== ao.normalMaterial) return origRO(r, mat, rt, cc, ca);
+          // Per-object materials instead of scene.overrideMaterial.
+          const swapped = [], hidden = [];
+          scene.traverseVisible(o => {
+            if (!o.isMesh) return;
+            if (FX.noAO.has(o)) {
+              const src = o.material;
+              if (src && !Array.isArray(src) && src.userData.aoCut && src.map) { swapped.push(o, src); o.material = aoMat(src); }
+              else { o.visible = false; hidden.push(o); }
+            } else { swapped.push(o, o.material); o.material = mat; }
+          });
+          const sv = scene.overrideMaterial;
+          ao.scene.overrideMaterial = null;
+          const ovr = Object.getOwnPropertyDescriptor(ao.scene, "overrideMaterial");
+          // origRO sets scene.overrideMaterial = mat; block that for this call only.
+          Object.defineProperty(ao.scene, "overrideMaterial", { configurable: true, get: () => null, set: () => {} });
+          try { origRO(r, mat, rt, cc, ca); }
+          finally {
+            if (ovr) Object.defineProperty(ao.scene, "overrideMaterial", ovr); else delete ao.scene.overrideMaterial;
+            ao.scene.overrideMaterial = sv;
+            for (let i = 0; i < swapped.length; i += 2) swapped[i].material = swapped[i + 1];
+            for (const o of hidden) o.visible = true;
+          }
         };
         // Half-size AO buffers: four times cheaper, and the blur hides the difference.
         const setSize = ao.setSize.bind(ao); ao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2));
