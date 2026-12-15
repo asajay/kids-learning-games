@@ -193,7 +193,7 @@
     // ---------- Grass tufts (Medium and High only) ----------
     if (Q.grass > 0) {
       const spots = [], park = W.blockOf("park");
-      const tryAdd = (x, z) => { const pd = Math.hypot(x - W.POND.x, z - W.POND.z); if (pd < W.POND.fence + 0.6) return; if (W.hits(x, z, 0.2)) return; spots.push([x, z]); };
+      const tryAdd = (x, z) => { const pd = Math.hypot(x - W.POND.x, z - W.POND.z); if (pd < W.POND.fence + 0.6) return; if (W.hits(x, z, 0.2)) return; if (W.onPaved(x, z, 1.2)) return; spots.push([x, z]); };
       for (let i = 0; spots.length < Q.grass * 0.55 && i < Q.grass * 3; i++) { const x = rr(park.x0 + 3.5, park.x1 - 3.5), z = rr(park.z0 + 3.5, park.z1 - 3.5); tryAdd(x, z); }
       for (let i = 0; spots.length < Q.grass && i < Q.grass * 3; i++) { const sx = MC.rand() < 0.5 ? -1 : 1, x = sx * rr(219, 246), z = rr(-245, 168); tryAdd(x, z); }
       const blade = new THREE.ConeGeometry(0.05, 0.38, 3); blade.translate(0, 0.19, 0);
