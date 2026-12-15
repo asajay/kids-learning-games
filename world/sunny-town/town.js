@@ -2007,12 +2007,17 @@
     const on = e => { e.preventDefault(); look.btn = dir; b.classList.add("on"); }, off = () => { if (look.btn === dir) look.btn = null; b.classList.remove("on"); };
     b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
   }
-  // Frame-rate cap: draw at most 60 (or 30) frames a second, even on 120/144 Hz screens, and only about
-  // 8 a second while the menu covers the town. Fewer frames = a cooler, quieter laptop and longer battery.
-  let nextDraw = 0;
+  // Frame-rate cap: draw at most the chosen frames a second (Auto, 30, 45 or 60), even on 120/144 Hz screens.
+  // Only 5 a second while the menu covers the town, and 20 (battery saver 15) when nobody has touched the keys,
+  // mouse or screen for 10 seconds. Fewer frames = a cooler, quieter laptop and longer battery.
+  let nextDraw = 0, lastInput = performance.now(), idleNow = false;
+  for (const ev of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true });
   function frame(now) {
+    const G = window.SunnyTownGfx;
     const menuUp = !welcomeEl.classList.contains("hidden") || document.hidden;
-    const gap = 1000 / (menuUp ? 8 : (window.SunnyTownGfx ? window.SunnyTownGfx.fps() : 60));
+    const idle = !menuUp && !camFocus.on && !target && now - lastInput > 10000;
+    idleNow = menuUp || idle;
+    const gap = 1000 / (menuUp ? 5 : idle ? (G && G.saver() ? 15 : 20) : (G ? G.fps() : 60));
     if (now < nextDraw - 2) { requestAnimationFrame(frame); return; }
     nextDraw = now - nextDraw > gap ? now + gap : nextDraw + gap;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -2435,8 +2440,19 @@
   document.getElementById("menu-gfx").addEventListener("click", () => {
     const cur = window.SunnyTownGfx ? window.SunnyTownGfx.get() : "low";
     welcomeEl.querySelectorAll(".gfx-opt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gfx === cur)));
+    syncFpsChips();
     menuView("gfx");
   });
+  function syncFpsChips() {
+    const G = window.SunnyTownGfx; if (!G) return;
+    welcomeEl.querySelectorAll(".fps-opt").forEach(b => { const on = b.dataset.fps === G.pick(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); b.disabled = G.saver() && b.dataset.fps !== "30"; });
+    welcomeEl.querySelectorAll(".saver-opt").forEach(b => { const on = (b.dataset.saver === "1") === G.saver(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+  }
+  welcomeEl.querySelectorAll(".fps-opt").forEach(b => b.addEventListener("click", () => { const G = window.SunnyTownGfx; if (G) { G.setFps(b.dataset.fps); syncFpsChips(); } }));
+  welcomeEl.querySelectorAll(".saver-opt").forEach(b => b.addEventListener("click", () => {
+    const G = window.SunnyTownGfx, on = b.dataset.saver === "1";
+    if (G && on !== G.saver()) { storeSave(); G.setSaver(on); }
+  }));
   welcomeEl.querySelectorAll(".gfx-opt").forEach(b => b.addEventListener("click", () => {
     if (!window.SunnyTownGfx || b.dataset.gfx === window.SunnyTownGfx.get()) { menuView("main"); return; }
     storeSave(); window.SunnyTownGfx.set(b.dataset.gfx);   // reloads the town with the new graphics
@@ -2468,7 +2484,8 @@
       if (G) {
         sec.appendChild(chips("Quality (the town reloads)", [["ultra", "💎 Ultra"], ["high", "✨ High"], ["low", "⚡ Low"]], G.get(), id => { if (id !== G.get()) { storeSave(); G.set(id); } }));
         sec.appendChild(chips("Battery saver: cooler laptop, longer battery (the town reloads)", [["off", "Off"], ["on", "🔋 On"]], G.saver() ? "on" : "off", id => { if ((id === "on") !== G.saver()) { storeSave(); G.setSaver(id === "on"); } }));
-        if (!G.saver()) sec.appendChild(chips("Frame rate", [["60", "60 a second (smooth)"], ["30", "30 a second (cooler)"]], String(G.fps()), (id, box, b) => { G.setFps(id); mark(box, b); }));
+        if (!G.saver()) sec.appendChild(chips("Frame rate cap (lower = cooler laptop). 🤖 Auto plays at 60 and drops to 45 or 30 when your computer is working hard", [["auto", "🤖 Auto"], ["30", "30"], ["45", "45"], ["60", "60"]], G.pick(), (id, box, b) => { G.setFps(id); mark(box, b); }));
+        else sec.appendChild(el("p", { class: "sp-sub", text: "🔋 Battery saver is on: 30 frames a second, no glow or mirror water, and 15 a second when you stop playing." }));
       } else sec.appendChild(el("p", { class: "sp-sub", text: "Graphics options are for the 3D view." }));
       return sec;
     });
@@ -2512,6 +2529,6 @@
     player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, splashes, get target() { return target; }, settings,
-    canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, refreshMenu: () => refreshMenu(), get eyes() { return eyesOn(); }, look, setEyes, get eyesPref() { return eyesPref; }, get started() { return started; }, nick, SAVE_KEY,
+    canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, get idle() { return idleNow; }, refreshMenu: () => refreshMenu(), get eyes() { return eyesOn(); }, look, setEyes, get eyesPref() { return eyesPref; }, get started() { return started; }, nick, SAVE_KEY,
   };
 })();

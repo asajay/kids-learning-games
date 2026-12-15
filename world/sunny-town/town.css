@@ -306,3 +306,9 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
 .sp-panel .sp-themes { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
 .sp-panel .sp-themes .theme-card { background: #f1f3f5; color: #212529; }
 .sp-panel .sp-themes .theme-card[aria-pressed="true"] { border-color: #f59f00; box-shadow: 0 0 0 3px rgba(245,159,0,.35); }
+
+/* Frame-rate cap and battery saver chips in the menu's Graphics page */
+.gfx-label { margin: 12px 0 6px; font-size: .9rem; text-align: left; }
+.gfx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.gfx-chips .chip-town { color: #212529; min-height: 36px; }
+.gfx-chips .chip-town:disabled { opacity: .45; cursor: not-allowed; }

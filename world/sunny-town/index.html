@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="aeb1fe076e">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "aeb1fe076e";
+  <script data-version="676bf1ad02">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "676bf1ad02";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -17,7 +17,7 @@
   <meta name="claude:search" content="Sunny Town is a kid-friendly open-world town game seen from above. Players walk, ride or drive around a bright town, take jobs that teach maths and science, earn coins, shop, save in a bank, adopt pets and finish quests. Cars stop at traffic lights and zebra crossings to teach road safety. A cosy life simulator for children.">
   <meta name="description" content="Sunny Town: explore a friendly town, take jobs, earn coins and learn about money and road safety.">
   <link rel="stylesheet" href="../../css/style.css?v=a76e96ba9d">
-  <link rel="stylesheet" href="town.css?v=ac966f6c0d">
+  <link rel="stylesheet" href="town.css?v=ae75d77ba9">
   <script src="../../js/nickname.js?v=71f574a0d1"></script>
   <script src="../../js/settings.js?v=4177b1d0d5"></script>
   <script>/* 16 to 18+ players get the city edition of Sunny Town; everyone younger stays in this kid-safe town. */
@@ -103,6 +103,18 @@
         <button class="menu-btn gfx-opt" data-gfx="ultra" type="button">💎 Ultra<small>Soft contact shadows, glowing lights, mirror-like sea and pond, extra grass, sharpest shadows. Best on laptops and computers.</small></button>
         <button class="menu-btn gfx-opt" data-gfx="high" type="button">✨ High<small>Glowing lights, mirror-like sea, realistic sky. Good for newer phones and tablets.</small></button>
         <button class="menu-btn gfx-opt" data-gfx="low" type="button">⚡ Low<small>The fastest look, for older phones.</small></button>
+        <p class="gfx-label">🎞️ Frame rate cap: fewer frames = a cooler laptop. 🤖 Auto plays at 60 and drops to 45 or 30 when your computer is working hard.</p>
+        <div class="gfx-chips" role="radiogroup" aria-label="Frame rate cap">
+          <button class="chip-town fps-opt" data-fps="auto" type="button" role="radio">🤖 Auto</button>
+          <button class="chip-town fps-opt" data-fps="30" type="button" role="radio">30</button>
+          <button class="chip-town fps-opt" data-fps="45" type="button" role="radio">45</button>
+          <button class="chip-town fps-opt" data-fps="60" type="button" role="radio">60</button>
+        </div>
+        <p class="gfx-label">🔋 Battery saver: the coolest, quietest way to play. 30 frames a second, no glow or mirror water, gentler shadows. The town reloads.</p>
+        <div class="gfx-chips" role="radiogroup" aria-label="Battery saver">
+          <button class="chip-town saver-opt" data-saver="0" type="button" role="radio">Off</button>
+          <button class="chip-town saver-opt" data-saver="1" type="button" role="radio">🔋 On</button>
+        </div>
         <button class="menu-btn" data-back type="button">← Back</button>
       </div>
 
@@ -128,11 +140,11 @@
     <button class="btn-town alt" id="place-close">Back outside</button>
   </div>
 
-  <script src="town-audio.js?v=6cd10d1220"></script>
+  <script src="town-audio.js?v=48d305aecf"></script>
   <script src="jobs.js?v=b95ed7ebf5"></script>
   <script src="themes.js?v=84899e301d"></script>
-  <script src="town.js?v=3e03405911"></script>
+  <script src="town.js?v=c344b12fc3"></script>
   <script src="tour.js?v=1b1e72b417"></script>
-  <script type="module" src="town3d.js?v=d19e56b91d"></script>
+  <script type="module" src="town3d.js?v=354016c291"></script>
 </body>
 </html>
