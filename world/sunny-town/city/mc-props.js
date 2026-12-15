@@ -288,11 +288,14 @@
       return new THREE.MeshStandardMaterial({ map: MC.tex(c), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1 });
     });
     const fields = [];
+    // The whole field and its hedge ring (1.4 m thick, 1 m out) must stay at least 10 m outside the wall: fields and
+    // hedges have no collision, so a field that pokes into the airport lets cars drive into the hedges and sink.
+    const KEEP = W.LIMIT + 10, inTown = (x, z, w, d) => Math.abs(x) - w / 2 - 2 < KEEP && z + d / 2 + 2 > -KEEP;
     const inHill = (x, z) => (W.hills || []).some(h => ((x - h.x) / h.sx) ** 2 + ((z - h.z) / h.sz) ** 2 < 1.1);
     for (let i = 0, tries = 0; fields.length < 46 && tries < 900; tries++) {
       const a = Math.PI * (0.92 + lrand() * 1.16), r = rr(275, 560), x = Math.cos(a) * r * 1.15, z = Math.sin(a) * r;
       const w = rr(40, 90), d = rr(30, 70);
-      if (z + d / 2 > 150 || (Math.abs(x) - w / 2 < 268 && z - d / 2 > -268) || inHill(x, z) || inHill(x - w / 2, z) || inHill(x + w / 2, z)) continue;
+      if (z + d / 2 > 150 || inTown(x, z, w, d) || inHill(x, z) || inHill(x - w / 2, z) || inHill(x + w / 2, z)) continue;
       if (fields.some(f => Math.abs(f.x - x) < (f.w + w) / 2 + 4 && Math.abs(f.z - z) < (f.d + d) / 2 + 4)) continue;
       fields.push({ x, z, w, d, t: i++ % types.length, ry: lrand() < 0.5 ? 0 : Math.PI / 2 });
     }
@@ -306,7 +309,7 @@
     const red = MC.mat(0x9b2c2c, 0.85), roofM = MC.mat(0x4a4e52, 0.6, 0.4), siloM = MC.mat(0xc8ccd0, 0.4, 0.6), hay = MC.mat(0xd9b76a, 0.95);
     fields.filter((_, i) => i % 6 === 0).forEach(f => {
       const bx = f.x + f.w / 2 + 12, bz = f.z;
-      if (inHill(bx, bz) || (Math.abs(bx) < 275 && bz > -275)) return;
+      if (inHill(bx, bz) || inTown(bx + 5, bz, 30, 14)) return;   // barn + silo footprint
       B.add("barn", red, MC.boxGeo(14, 7, 10, 4), MC.mtx(bx, 3.5, bz));
       const roof = new THREE.CylinderGeometry(7.6, 7.6, 14.6, 3, 1); roof.rotateZ(Math.PI / 2); roof.scale(1, 0.45, 0.72);
       B.add("barn-roof", roofM, roof, MC.mtx(bx, 7 + 1.6, bz));
