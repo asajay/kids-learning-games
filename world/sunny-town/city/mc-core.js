@@ -336,6 +336,15 @@
     }
   }
   MC.Batch = Batch;
+  // Merge geometries (position, normal, uv) into one non-indexed geometry. Optional per-part matrices.
+  MC.mergeGeos = function (list, mats) {
+    let n = 0; const parts = list.map((g, i) => { let q = g.index ? g.toNonIndexed() : g.clone(); if (mats && mats[i]) q.applyMatrix4(mats[i]); n += q.attributes.position.count; return q; });
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2); let o = 0;
+    for (const q of parts) { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); if (q.attributes.uv) uv.set(q.attributes.uv.array, o * 2); o += q.attributes.position.count; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.computeBoundingSphere(); return g;
+  };
   // Join a group's direct child meshes into one mesh per material (far fewer draw calls for cars and props).
   MC.joinChildren = function (group) {
     const B = new Batch(), kids = group.children.filter(o => o.isMesh && !o.userData.keep);

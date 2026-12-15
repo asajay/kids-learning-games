@@ -57,6 +57,7 @@
   // Time for wind and water, shared with every shader that sways or ripples.
   // Where the plain distance fog starts (fraction of the view distance). The height fog adds haze before that.
   FX.fogNear = Q.tex > 1 ? 0.55 : 0.35;
+  FX.fogFar = Q.tex > 1 ? 1.3 : 1;   // and where everything has faded out
   FX.time = { value: 0 };
   FX.wind = { value: 0.6 };
 
@@ -184,6 +185,22 @@
     FX.onTimePost(day, dusk, wx);
   };
 
+  // ---------- Water: a second ripple layer moving the other way, so the surface never looks like a tile ----------
+  FX.waterMat = function (mat) {
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uT = FX.time;
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uT;")
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        #ifdef USE_NORMALMAP_TANGENTSPACE
+        { vec3 n2 = texture2D(normalMap, vNormalMapUv * 0.29 + vec2(uT * 0.006, -uT * 0.004)).xyz * 2.0 - 1.0;
+          vec3 n3 = texture2D(normalMap, vNormalMapUv * 2.3 + vec2(-uT * 0.02, uT * 0.013)).xyz * 2.0 - 1.0;
+          normal = normalize(normal + tbn * vec3((n2.xy * 0.9 + n3.xy * 0.35) * normalScale, 0.0)); }
+        #endif`);
+    };
+    mat.customProgramCacheKey = () => "water2";
+    return mat;
+  };
+
   // ---------- Ultra: post effects ----------
   const post = FX.post = { on: false, ready: false, ao: null, bloom: null, grade: null, composer: null, level: 0 };
   FX.noAO = new Set();    // see-through or swaying things the ambient occlusion pass must not see (leaf cards, rain)
@@ -243,10 +260,14 @@
       });
       composer.addPass(grade);
       Object.assign(post, { on: true, ready: true, ao, bloom, grade, composer, rt });
+      for (const fn of waiting.splice(0)) { try { fn(mod); } catch (e) { console.warn("Ultra extra failed:", e); } }
       FX.resize(innerWidth, innerHeight);
       FX.applyPostLevel();
     }).catch(e => { console.warn("Ultra effects could not load:", e); post.on = false; });
   };
+  // Run fn(module) once the Ultra effects module is loaded (never on other levels).
+  const waiting = [];
+  FX.whenReady = fn => { if (FX.mod) fn(FX.mod); else if (Q.post) waiting.push(fn); };
   FX.render = function (renderer, scene, camera, dt) {
     if (post.on && post.ready) post.composer.render(dt);
     else renderer.render(scene, camera);

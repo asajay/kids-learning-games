@@ -160,6 +160,48 @@
     return mat;
   };
 
+  // ---------- Fine surface detail for plain-colour materials (no flat spots anywhere) ----------
+  // Every MC.mat material on Medium and up gets a faint grain in colour and roughness, projected from three
+  // sides in object space (so it needs no UVs, keeps one scale everywhere and moves with moving things).
+  let grainTex = null;
+  function grain() {
+    if (grainTex) return grainTex;
+    const S = 256, a = fbm(S, 8, 4), b = fbm(S, 32, 2), [c, g] = MC.canvas(S, S), im = g.createImageData(S, S);
+    for (let i = 0; i < S * S; i++) { const v = clamp255((a[i] * 0.6 + b[i] * 0.4 - 0.5) * 2.4 * 128 + 128); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0);
+    grainTex = MC.tex(c, true, false); return grainTex;
+  }
+  MC.detailize = function (mat, amt = 1) {
+    if (!HQ || !(MC.Q.detail >= 2) || mat.userData.det || mat.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return mat;
+    mat.userData.det = true;
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uGrain = { value: grain() }; sh.uniforms.uGA = { value: amt };
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vDetP; varying vec3 vDetN;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          { vec4 dp = vec4(position, 1.0); vec3 dn = normal;
+            #ifdef USE_INSTANCING
+              dp = instanceMatrix * dp; dn = mat3(instanceMatrix) * dn;
+            #endif
+            vDetP = dp.xyz; vDetN = dn; }`);
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vDetP; varying vec3 vDetN; uniform sampler2D uGrain; uniform float uGA; float detG;")
+        .replace("#include <map_fragment>", `#include <map_fragment>
+          { vec3 tw = abs(normalize(vDetN)) + 0.001; tw /= tw.x + tw.y + tw.z;
+            vec3 p = vDetP * 0.45;
+            detG = texture2D(uGrain, p.yz).r * tw.x + texture2D(uGrain, p.xz).r * tw.y + texture2D(uGrain, p.xy).r * tw.z;
+            diffuseColor.rgb *= 1.0 + (detG - 0.5) * 0.16 * uGA; }`)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (1.0 + (detG - 0.5) * 0.5 * uGA), 0.03, 1.0);");
+    };
+    return mat;
+  };
+  if (HQ && MC.Q.detail >= 2) {
+    const plainMat = MC.mat;
+    MC.mat = function (color, rough, metal, extra) {
+      const m = plainMat(color, rough, metal, extra);
+      if (!m.userData.det && !m.transparent && !(extra && (extra.emissive || extra.map))) MC.detailize(m);
+      return m;
+    };
+  }
+
   if (!HQ) return;   // Low keeps the light textures
 
   const S = S0, k = S / 256;
@@ -239,7 +281,7 @@
     t.rect(0, 0, S, S, "#9b9891", 0.55, 0.9);
     for (const p of [0, S / 2]) { t.rect(p - 1.2 * k, 0, 2.4 * k, S, "#7f7c76", 0.3, 0.95); t.rect(0, p - 1.2 * k, S, 2.4 * k, "#7f7c76", 0.3, 0.95); }
     t.pass((i, x, y, a, d) => {
-      const j = i * 4, pore = rnd() < 0.012 ? -40 : 0, v = (n[i] - 0.5) * 34 + (fine[i] - 0.5) * 14 + pore;
+      const j = i * 4, pore = rnd() < 0.006 ? -16 : 0, v = (n[i] - 0.5) * 34 + (fine[i] - 0.5) * 14 + pore;
       for (let c = 0; c < 3; c++) a[j + c] = clamp255(a[j + c] + v);
       d[j] = clamp255(d[j] + pore * 2 + (fine[i] - 0.5) * 24); d[j + 1] = clamp255(d[j + 1] - (n[i] - 0.5) * 60);
     });
@@ -266,10 +308,10 @@
   }
   // ---------- Sand: wind ripples, grains, a few shells and footprints ----------
   {
-    const t = new Tx(S), n = fbm(S, 4, 4), warp = fbm(S, 2, 3), fine = fbm(S, 128, 1);
+    const t = new Tx(S), n = fbm(S, 4, 4), warp = fbm(S, 3, 4), fine = fbm(S, 128, 1);
     t.rect(0, 0, S, S, "#e0cb98", 0.5, 0.95);
     t.pass((i, x, y, a, d) => {
-      const j = i * 4, rip = Math.sin((y / S) * Math.PI * 2 * 18 + warp[i] * 14 + (x / S) * Math.PI * 2 * 2) * 0.5 + 0.5;
+      const j = i * 4, rip = (Math.sin((y / S) * Math.PI * 2 * 18 + warp[i] * 34 + (x / S) * Math.PI * 2 * 2) * 0.5 + 0.5) * Math.min(1, Math.max(0, (n[i] - 0.3) * 2.5));
       const grain = (rnd() - 0.5) * 34, v = (n[i] - 0.5) * 30 + grain * 0.6 - rip * 8;
       a[j] = clamp255(a[j] + v); a[j + 1] = clamp255(a[j + 1] + v * 0.95); a[j + 2] = clamp255(a[j + 2] + v * 0.8 + (fine[i] - 0.5) * 10);
       d[j] = clamp255(rip * 110 + 70 + grain * 0.8);
@@ -431,10 +473,10 @@
       const [lc, lg] = MC.canvas(S, S); lg.fillStyle = "#000"; lg.fillRect(0, 0, S, S);
       const cols = ["#ffd58f", "#ffe7b8", "#fff4dc", "#d8e8ff", "#ffc870", "#ffdca8"];
       for (const [x, y, w, h] of rects) {
-        if (rnd() < 0.58) continue;
+        if (rnd() < 0.7) continue;
         const col = cols[(rnd() * cols.length) | 0];
         const gr = lg.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, col); gr.addColorStop(0.6, col); gr.addColorStop(1, "rgba(110,80,45,.8)");
-        lg.globalAlpha = 0.55 + rnd() * 0.45;
+        lg.globalAlpha = 0.35 + rnd() * 0.45;
         lg.fillStyle = gr; lg.fillRect(x + 1.5 * K, y + 1.5 * K, w - 3 * K, h - 3 * K);
         if (rnd() < 0.07) { lg.fillStyle = "rgba(40,30,20,.5)"; const px = x + w * (0.2 + rnd() * 0.5); lg.beginPath(); lg.arc(px, y + h * 0.45, w * 0.06, 0, 7); lg.fill(); lg.fillRect(px - w * 0.08, y + h * 0.52, w * 0.16, h * 0.48); }
         else if (rnd() < 0.08) { lg.fillStyle = "rgba(120,160,255,.55)"; lg.fillRect(x + 1.5 * K, y + 1.5 * K, w - 3 * K, h - 3 * K); }
@@ -446,14 +488,44 @@
   }
   ["glass", "glassGreen", "office", "apartment", "brick", "police", "warehouse", "terminal", "hangar"].forEach(facade);
   // MC.texMat(T.x, ...) anywhere in the city now gets the normal and roughness maps of T.x too.
-  const names = new Map(Object.keys(T).map(n => [T[n], n]));
   const plain = MC.texMat;
   MC.texMat = function (map, rough = 0.85, metal = 0, extra) {
-    const n = names.get(map);
+    const n = Object.keys(T).find(k2 => T[k2] === map);
     if (n && T[n + "N"] && !(extra && extra.emissiveMap)) return MC.pbr(n, rough, metal, Object.assign({ bump: 1 }, extra || {}));
     return plain(map, rough, metal, extra);
   };
 
+  // ---------- Water ripples (normal map) and shore foam ----------
+  {
+    const t = new Tx(512), a = fbm(512, 6, 5, 0.55), b = fbm(512, 14, 3);
+    t.pass((i, x, y, c, d) => { d[i * 4] = clamp255((a[i] * 0.75 + b[i] * 0.25) * 255); });
+    T.waterN2 = t.normal(5);
+    const [fc, fg] = MC.canvas(256, 64), f = fbm(256, 8, 4);
+    const im = fg.createImageData(256, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 256; x++) {
+      const i = (y * 256 + x) * 4, edge = 1 - Math.abs(y / 63 - 0.5) * 2, v = f[(y * 4 % 256) * 256 + x];
+      const al = Math.max(0, Math.min(1, (v - 0.42) * 3)) * Math.pow(edge, 0.7);
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = al * 255;
+    }
+    fg.putImageData(im, 0, 0);
+    MC.FX.foamTex = MC.tex(fc);
+  }
+  // ---------- Polished stone floor tiles (1 m) and wooden planks ----------
+  {
+    const t = new Tx(S), vein = fbm(S, 4, 6), P = S / 4, gw = 1.2 * k;
+    t.rect(0, 0, S, S, "#9a9690", 0.3, 0.5);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 0.92 + rnd() * 0.08; t.rect(x * P + gw, y * P + gw, P - gw * 2, P - gw * 2, rgb(232 * v, 230 * v, 226 * v), 0.6, 0.08); }
+    t.pass((i, x, y, a, d) => {
+      const j = i * 4, vv = Math.abs(Math.sin(vein[i] * 28)), line = vv < 0.08 ? (0.08 - vv) * 260 : 0;
+      for (let c = 0; c < 3; c++) a[j + c] = clamp255(a[j + c] - line * (c === 2 ? 0.7 : 1));
+    });
+    t.save("tiles", 1.5);
+    const w = new Tx(256), gr = fbm(256, 4, 4);
+    w.rect(0, 0, 256, 256, "#8a5a32", 0.5, 0.7);
+    for (let y = 0; y < 256; y += 32) { const v = 0.85 + rnd() * 0.25; w.rect(0, y + 1, 256, 30, rgb(160 * v, 108 * v, 64 * v), 0.6, 0.65); w.rect(0, y + 31, 256, 1, "#3a2414", 0.3, 0.9); }
+    w.pass((i, x, y, a, d) => { const j = i * 4, s2 = Math.sin(x * 0.18 + gr[i] * 22) * 10; for (let c = 0; c < 3; c++) a[j + c] = clamp255(a[j + c] + s2); });
+    w.save("wood", 1.4);
+  }
   // ---------- Bark ----------
   {
     const t = new Tx(256), n = fbm(256, 4, 4), st = fbm(256, 16, 3);

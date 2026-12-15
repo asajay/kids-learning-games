@@ -6,7 +6,10 @@
 //     snow caps and blue haze.
 // Everything is instanced (one draw call per kind of thing), so hundreds of trees cost a handful of calls.
 (function () {
-  const MC = window.MC, THREE = MC.THREE, Q = MC.Q, W = MC.W, { rr } = MC;
+  const MC = window.MC, THREE = MC.THREE, Q = MC.Q, W = MC.W;
+  // Own seeded random numbers, so adding detail never shifts the shared MC.rand sequence (the world layout stays the same on every tier).
+  let lseed = 7741; const lrand = () => { lseed = (lseed * 1664525 + 1013904223) >>> 0; return lseed / 4294967296; };
+  const rr = (a, b) => a + lrand() * (b - a), pick = arr => arr[Math.floor(lrand() * arr.length)];
   if (!(Q.detail >= 1)) return;
   const F = W.flora = {};
   const FULL = Q.detail >= 2;   // High and Ultra get denser crowns
@@ -90,14 +93,7 @@
   F.windy = windy;
 
   // ---------- Geometry helpers ----------
-  function merge(list) {
-    let n = 0; const parts = list.map(g => { const q = g.index ? g.toNonIndexed() : g; n += q.attributes.position.count; return q; });
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2); let o = 0;
-    for (const q of parts) { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); if (q.attributes.uv) uv.set(q.attributes.uv.array, o * 2); o += q.attributes.position.count; }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    g.computeBoundingSphere(); return g;
-  }
+  const merge = list => MC.mergeGeos(list);
   F.merge = merge;
   // A crown of leaf cards inside an ellipsoid (centre cy, radii rx ry rz). Normals point out from the centre
   // so the whole crown is lit like one soft rounded mass.
@@ -175,9 +171,9 @@
     const segs = 9, H = 6.6;
     const trunk = [], pts = [];
     for (let i = 0; i <= segs; i++) { const t = i / segs; pts.push(new THREE.Vector3(Math.sin(t * 1.4) * 0.55 * t, t * H, 0)); }
-    for (let i = 0; i < segs; i++) trunk.push(branch(pts[i], pts[i + 1], 0.27 - i * 0.012, 0.27 - (i + 1) * 0.012, 8));
+    for (let i = 0; i < segs; i++) trunk.push(branch(pts[i], pts[i + 1], 0.27 - i * 0.012, 0.27 - (i + 1) * 0.012, FULL ? 8 : 6));
     // Ring bumps every half metre.
-    for (let i = 1; i < segs * 2; i++) { const t = i / (segs * 2); const p = new THREE.Vector3(Math.sin(t * 1.4) * 0.55 * t, t * H, 0); trunk.push(new THREE.TorusGeometry(0.25 - t * 0.1, 0.03, 4, 10).rotateX(Math.PI / 2).translate(p.x, p.y, p.z)); }
+    for (let i = 1; FULL && i < segs * 2; i++) { const t = i / (segs * 2); const p = new THREE.Vector3(Math.sin(t * 1.4) * 0.55 * t, t * H, 0); trunk.push(new THREE.TorusGeometry(0.25 - t * 0.1, 0.03, 4, 10).rotateX(Math.PI / 2).translate(p.x, p.y, p.z)); }
     const top = pts[segs];
     // Coconuts.
     for (let i = 0; i < 4; i++) trunk.push(new THREE.SphereGeometry(0.13, 7, 5).translate(top.x + Math.cos(i * 1.6) * 0.22, top.y - 0.25, Math.sin(i * 1.6) * 0.22));
@@ -236,7 +232,7 @@
   const forest = [];
   function hnoise(x, z) { return Math.sin(x * 0.045 + Math.cos(z * 0.03) * 2) * 0.5 + Math.sin(z * 0.05 + x * 0.02) * 0.35 + Math.sin(x * 0.13 - z * 0.11) * 0.15; }
   F.hill = function (B, x, z, sx, sy, sz) {
-    const g = new THREE.SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+    const g = Q.detail >= 3 ? new THREE.SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2) : FULL ? new THREE.SphereGeometry(1, 30, 12, 0, Math.PI * 2, 0, Math.PI / 2) : new THREE.SphereGeometry(1, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2);
     const p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) {
       const lx = p.getX(i), ly = p.getY(i), lz = p.getZ(i), wx = x + lx * sx, wz = z + lz * sz;
@@ -301,7 +297,7 @@
     mat.onBeforeCompile = sh => {
       sh.uniforms.uHaze = { value: horizon };
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uHaze;")
-        .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze * vec3(0.92, 0.96, 1.04), 0.48);\n#include <tonemapping_fragment>");
+        .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze * vec3(0.94, 0.97, 1.03), 0.56);\n#include <tonemapping_fragment>");
     };
     const m = new THREE.Mesh(g, mat); m.name = "far-range"; m.frustumCulled = false; m.renderOrder = -8;
     scene.add(m);

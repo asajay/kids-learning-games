@@ -35,7 +35,7 @@
   MC.FX.initEnv(renderer, scene, skyMat);
   scene.environmentIntensity = 0.8;
   scene.add(sky);
-  scene.fog = new THREE.Fog(HORIZON, Q.draw * MC.FX.fogNear, Q.draw);
+  scene.fog = new THREE.Fog(HORIZON, Q.draw * MC.FX.fogNear, Q.draw * MC.FX.fogFar);
   scene.background = HORIZON;
 
   const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x7a6a4a, 1.0); scene.add(hemi);
@@ -98,20 +98,63 @@
   // Far mountains stay visible through the fog as a blue haze.
   scene.traverse(o => { if (o.isMesh && /mountain/.test(o.name)) { o.material = o.material.clone(); o.material.fog = false; o.material.color.set(0x8fa9bd); } });
 
-  // Sea and pond water: shiny, moving ripples, see-through near the shore.
-  const seaMat = new THREE.MeshStandardMaterial({ color: 0x1b6a86, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86, normalMap: MC.T.waterN, normalScale: new THREE.Vector2(0.55, 0.55) });
-  seaMat.normalMap.repeat.set(160, 120);
+  // Sea and pond water: shiny, moving ripples, see-through near the shore. Medium and up mix two ripple layers
+  // moving different ways (mc-fx.js); Ultra swaps in real mirror water near you.
+  const HQW = !!MC.T.waterN2, wn = HQW ? MC.T.waterN2 : MC.T.waterN;
+  const seaMat = new THREE.MeshStandardMaterial({ color: HQW ? 0x145c76 : 0x1b6a86, roughness: HQW ? 0.04 : 0.08, metalness: 0.1, transparent: true, opacity: 0.86, normalMap: wn, normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: HQW ? 1.3 : 1 });
+  seaMat.normalMap.repeat.set(HQW ? 260 : 160, HQW ? 156 : 120);
+  if (HQW) MC.FX.waterMat(seaMat);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 2400).rotateX(-Math.PI / 2), seaMat);
   sea.position.set(0, W.SEA_Y, W.SHORE - 0.5 + 1200); sea.receiveShadow = true; scene.add(sea);
-  const pondTex = MC.T.waterN.clone(); pondTex.repeat.set(4, 4); pondTex.needsUpdate = true;
+  const pondTex = wn.clone(); pondTex.repeat.set(HQW ? 6 : 4, HQW ? 6 : 4); pondTex.needsUpdate = true;
   const pondMat = new THREE.MeshStandardMaterial({ color: 0x2f6650, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.88, normalMap: pondTex, normalScale: new THREE.Vector2(0.4, 0.4) });
+  if (HQW) MC.FX.waterMat(pondMat);
   const pond = new THREE.Mesh(new THREE.CircleGeometry(W.POND.r + 0.02, 64).rotateX(-Math.PI / 2), pondMat);
   pond.position.set(W.POND.x, W.POND.y, W.POND.z); pond.receiveShadow = true; scene.add(pond);
   // Foam where waves meet the sand.
   const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
-  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1.4).rotateX(-Math.PI / 2), foamMat);
+  if (MC.FX.foamTex) { foamMat.map = MC.FX.foamTex; foamMat.map.repeat.set(140, 1); }
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1400, HQW ? 3 : 1.4).rotateX(-Math.PI / 2), foamMat);
   foam.position.set(0, W.SEA_Y + 0.02, W.SHORE + 0.3); scene.add(foam);
-
+  MC.FX.noAO.add(foam);
+  // Ultra: mirror water (reflects the towers, palms, sky and sun) for the sea and the pond while you are near.
+  const mirrors = MC.FX.mirrors = []; let skip = null;
+  MC.FX.whenReady(mod => {
+    const mk = (geo, col, dist, size, fallback, near) => {
+      const w = new mod.Water(geo, { textureWidth: 512, textureHeight: 512, waterNormals: MC.T.waterN2 || MC.T.waterN, sunDirection: SUN_DIR.clone(), sunColor: 0xffffff, waterColor: col, distortionScale: dist, fog: true });
+      w.material.uniforms.size.value = size;
+      // Deeper colour under the reflections (the stock shader looks grey in haze).
+      w.material.fragmentShader = w.material.fragmentShader
+        .replace("vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;", "vec3 scatter = ( 0.45 + max( 0.0, dot( surfaceNormal, eyeDirection ) ) ) * waterColor * 1.5;")
+        .replace("reflectionSample + specularLight, reflectance", "reflectionSample * vec3( 0.78, 0.9, 0.97 ) + specularLight, reflectance * 0.85");
+      w.position.copy(fallback.position); w.rotation.x = -Math.PI / 2; w.receiveShadow = true;   // Water wants a flat XY plane turned to lie down
+      // Only one mirror pass at a time (no mirror inside a mirror).
+      const orig = w.onBeforeRender;
+      // The reflection skips small things (grass, bins, signal lenses, rain): they would cost a lot and barely show.
+      w.onBeforeRender = function (r, sc, cam) {
+        if (MC.FX.inMirror) return;
+        if (!skip) { skip = []; scene.traverse(o => { if ((o.isInstancedMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 1.3) || o.isPoints || o.isLineSegments || o.isSprite) skip.push(o); }); }
+        const hid = []; for (const o of skip) if (o.visible) { o.visible = false; hid.push(o); }
+        MC.FX.inMirror = true;
+        try { orig.call(this, r, sc, cam); } finally { MC.FX.inMirror = false; for (const o of hid) o.visible = true; }
+      };
+      scene.add(w);
+      mirrors.push({ w, fallback, near }); return w;
+    };
+    mk(new THREE.PlaneGeometry(4000, 2400), 0x0d6c86, 4.5, 2.0, sea, p => p.z > 70 && p.y < 120);
+    mk(new THREE.CircleGeometry(W.POND.r + 0.02, 64), 0x1f4a3c, 1.4, 4.0, pond, p => Math.hypot(p.x - W.POND.x, p.z - W.POND.z) < 95 && p.y < 60);
+    updateMirrors(0);
+  });
+  function updateMirrors(t) {
+    const cp = camera.position, night = MC.night || 0;
+    for (const m of mirrors) {
+      const on = m.near(cp); m.w.visible = on; m.fallback.visible = !on;
+      const u = m.w.material.uniforms;
+      u.time.value = t * 0.55; u.sunDirection.value.copy(SUN_DIR);
+      u.sunColor.value.copy(sun.color).multiplyScalar(Math.min(1.2, sun.intensity / 2.2));
+    }
+    void night;
+  }
   // Blinking red lights on top of the towers.
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2020, fog: false });
   const beacons = W.beacons.map(p => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), beaconMat); m.position.copy(p); scene.add(m); return m; });
@@ -611,9 +654,11 @@
     updateCamera(dt);
     // Water ripples drift, foam breathes, beacons blink.
     seaMat.normalMap.offset.set(t * 0.004, t * 0.009); pondTex.offset.set(t * 0.01, -t * 0.006);
+    if (mirrors.length) updateMirrors(t);
     foamMat.opacity = 0.25 + Math.sin(t * 0.9) * 0.18; foam.position.z = W.SHORE + 0.2 + Math.sin(t * 0.9) * 0.5;
     const on = (t % 1.6) < 0.25; for (const b of beacons) b.visible = on;
     if (W.updateLights) W.updateLights(t);
+    if (W.props) W.props.update(t);
     if ((chunkT -= dt) <= 0) { chunkT = 0.25; MC.updateChunks(camera.position.x, camera.position.z); }
     updateTime(dt);
     MC.FX.time.value = t;

@@ -505,7 +505,13 @@
   const beamMat = (() => {
     const [c, g] = MC.canvas(64, 128);
     for (const x of [18, 46]) { const gr = g.createRadialGradient(x, 120, 2, x, 70, 70); gr.addColorStop(0, "rgba(255,245,215,.8)"); gr.addColorStop(0.5, "rgba(255,240,200,.25)"); gr.addColorStop(1, "rgba(255,240,200,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 128); }
-    return new THREE.MeshBasicMaterial({ map: MC.tex(c, false), transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 });
+    // Fade every edge of the decal so the beam never shows a hard rectangle on the road.
+    g.globalCompositeOperation = "destination-in";
+    const hx = g.createLinearGradient(0, 0, 64, 0); hx.addColorStop(0, "rgba(0,0,0,0)"); hx.addColorStop(0.22, "#000"); hx.addColorStop(0.78, "#000"); hx.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = hx; g.fillRect(0, 0, 64, 128);
+    const hy = g.createLinearGradient(0, 0, 0, 128); hy.addColorStop(0, "rgba(0,0,0,0)"); hy.addColorStop(0.45, "#000"); hy.addColorStop(0.9, "#000"); hy.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = hy; g.fillRect(0, 0, 64, 128); g.globalCompositeOperation = "source-over";
+    return new THREE.MeshBasicMaterial({ map: MC.tex(c, false), transparent: true, opacity: MC.Q.post ? 0.45 : 0.6, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 });
   })();
   function placeMesh(v, dt) {
     const m = v.mesh, u = m.userData;
@@ -810,6 +816,7 @@
     }
   }
   spawnTraffic(MC.Q.traffic);
+  MC.enterVehicle = v => enter(v);   // used by tests
   MC.addTraffic = kind => spawnTraffic(trafficCars.length + 1, null, kind);   // used by tests
 
   // ---------- Airport drop-off: a taxi, a motorbike and a cycle that use the sensor gate ----------
@@ -1169,6 +1176,7 @@
     MC.mapMarkers.push({ x: planePos.x, z: planePos.z, color: "#e9ecef", r: 4 });
   }
   W.flightPath = { FP, heightAt, pitchAt, speedAt, S_LO, S_ROT, TD };   // for the tests
+  MC.planes = { flying: plane.g, parked: parkedPlanes.map(p => p.g) };   // for the tests
 
   // ---------- Engine sound ----------
   let eng = null;

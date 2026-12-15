@@ -154,7 +154,7 @@
       curb: MC.T.concreteN ? MC.texMat(T.concrete, 0.8, 0, { color: 0xe4e0d8 }) : MC.mat(0xbdb8ae, 0.8), wall: MC.texMat(T.wall, 0.9),
     };
     const fac = {};
-    W.nightMats = [];
+    W.nightMats = W.props ? [W.props.shopMat, W.props.adMat] : [];
     W.wetMats = [M.road, M.cross, M.asphalt, M.paving];   // these turn darker and shinier in the rain
     const facMat = k => fac[k] || (fac[k] = (() => {
       const shiny = k.startsWith("glass") || k === "terminal";
@@ -221,13 +221,14 @@
         B.add("fac-" + kind, mat, MC.wallGeo(ww, h, tile, tile), mtx(px, y0 + h / 2, pz, ry));
       B.add("roof", M.roof, MC.floorGeo(w, d, 6), mtx(x, y0 + h, z));
       // Parapet around the roof.
-      const ph = 0.9, pm = MC.mat(0xcfcac0, 0.8);
+      const ph = 0.9, pm = T.concreteN ? MC.texMat(T.concrete, 0.8, 0, { color: 0xe6e1d8 }) : MC.mat(0xcfcac0, 0.8);
       for (const [ww, dd, px, pz] of [[w + 0.4, 0.3, x, z + d / 2], [w + 0.4, 0.3, x, z - d / 2], [0.3, d, x + w / 2, z], [0.3, d, x - w / 2, z]])
         B.add("parapet", pm, new THREE.BoxGeometry(ww, ph, dd), mtx(px, y0 + h + ph / 2, pz));
       // Ground-floor band (darker base) for a finished look.
       const base = MC.mat(opts.base || 0x3d4247, 0.6, 0.2);
       for (const [ww, px, pz, ry] of [[w + 0.1, x, z + d / 2 + 0.05, 0], [w + 0.1, x, z - d / 2 - 0.05, Math.PI], [d + 0.1, x + w / 2 + 0.05, z, Math.PI / 2], [d + 0.1, x - w / 2 - 0.05, z, -Math.PI / 2]])
         B.add("base", base, new THREE.PlaneGeometry(ww, 0.6), mtx(px, y0 + 0.3, pz, ry));
+      if (W.props) W.props.buildingExtras(B, x, z, w, d, h, kind, y0, opts);
       if (!opts.noClutter && h > 8) {
         const n = Math.max(1, Math.round(w * d / 300));
         for (let i = 0; i < n; i++) {
@@ -249,6 +250,7 @@
         y += th; ww *= 0.78; dd *= 0.78;
       }
       if (!W.tallest || h > W.tallest.h) W.tallest = { x, z, y, w: ww / 0.78, d: dd / 0.78, h };
+      (W.towers = W.towers || []).push({ x, z, y, w: ww / 0.78, d: dd / 0.78, h });
       if (h > 70) {
         B.add("antenna", MC.mat(0x9aa0a6, 0.4, 0.8), new THREE.CylinderGeometry(0.25, 0.5, h * 0.18, 6), mtx(x, y + h * 0.09, z));
         W.solids.push({ x, z, w: 1.2, d: 1.2, y0: y, h: h * 0.18 + 1, tag: "antenna" });
@@ -376,7 +378,12 @@
       const { cx, cz } = b, w = 44, d = 32, h = 9, sx = cx, sz = cz - 3;
       const x0 = sx - w / 2, x1 = sx + w / 2, z0 = sz - d / 2, z1 = sz + d / 2;
       // Shiny floor.
-      B.add("show-floor", MC.mat(0xe9ecef, 0.15, 0.1), MC.floorGeo(w, d, 4), mtx(sx, PLAZA + 0.02, sz));
+      B.add("show-floor", T.tilesN ? MC.texMat(T.tiles, 0.12, 0) : MC.mat(0xe9ecef, 0.15, 0.1), MC.floorGeo(w, d, 4), mtx(sx, PLAZA + 0.02, sz));
+      if (T.tilesN) {
+        // Ceiling light panels (always on, they glow on Ultra).
+        const panel = MC.mat(0xffffff, 0.4, 0, { emissive: 0xfff6e8, emissiveIntensity: 1.3 });
+        for (let ix = -1.5; ix <= 1.5; ix++) for (let iz = -1; iz <= 1; iz++) B.add("show-light", panel, new THREE.BoxGeometry(6, 0.06, 1.2), mtx(sx + ix * 10, PLAZA + h - 0.03, sz + iz * 9));
+      }
       // Glass walls (see-through) with a door gap in the front (north) wall facing the road.
       const glass = new THREE.MeshStandardMaterial({ color: 0xbfd7ea, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.28, depthWrite: false });
       const frame = MC.mat(0x343a40, 0.4, 0.7);
@@ -412,7 +419,7 @@
       const cols = [0x1864ab, 0xc92a2a, 0x2b8a3e, 0xe67700];
       [[cx - 18, cz + 10, 0], [cx - 18, cz + 3, 0], [cx + 2, cz + 16, Math.PI / 2], [cx + 18, cz + 14, 0]].forEach(([x, z, ry], i) => {
         const w = ry ? 2.6 : 12, d = ry ? 12 : 2.6;
-        B.add("container", MC.mat(cols[i % 4], 0.7, 0.3), MC.boxGeo(12, 2.6, 2.6, 2.6), mtx(x, PLAZA + 1.3, z, ry));
+        B.add("container", T.hangarN ? MC.texMat(T.hangar, 0.7, 0.3, { color: cols[i % 4] }) : MC.mat(cols[i % 4], 0.7, 0.3), MC.boxGeo(12, 2.6, 2.6, 2.6), mtx(x, PLAZA + 1.3, z, ry));
         W.addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2, PLAZA + 2.6, "container");
       });
       // Chain-link fence on the road sides with gaps.
@@ -424,12 +431,12 @@
       const seg = 64;
       {
         const g = new THREE.CircleGeometry(POND.r, seg, 0, Math.PI * 2); g.rotateX(-Math.PI / 2);
-        const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, W.ground(POND.x + p.getX(i), POND.z + p.getZ(i)) - 0.02);
+        const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.min(-0.14, W.ground(POND.x + p.getX(i) * 0.999, POND.z + p.getZ(i) * 0.999)) - 0.02);   // the edge vertices sit on the rim line: keep them under the water
         g.computeVertexNormals();
         B.add("pond-bed", MC.mat(0x4a4632, 1), g, mtx(POND.x, 0, POND.z));
         // Rings of the basin so its slope shows.
         const ring = new THREE.RingGeometry(1, POND.r, seg, 6); ring.rotateX(-Math.PI / 2);
-        const rp = ring.attributes.position; for (let i = 0; i < rp.count; i++) rp.setY(i, W.ground(POND.x + rp.getX(i), POND.z + rp.getZ(i)) - 0.01);
+        const rp = ring.attributes.position; for (let i = 0; i < rp.count; i++) rp.setY(i, Math.min(-0.13, W.ground(POND.x + rp.getX(i) * 0.999, POND.z + rp.getZ(i) * 0.999)) - 0.01);
         ring.computeVertexNormals(); B.add("pond-bed", MC.mat(0x4a4632, 1), ring, mtx(POND.x, 0, POND.z));
       }
       {
@@ -500,7 +507,7 @@
       const s = new THREE.Shape(); s.moveTo(-l / 2, 0); s.lineTo(l / 2, h); s.lineTo(l / 2, 0); s.lineTo(-l / 2, 0);
       const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }); g.translate(0, 0, -w / 2);
       const ry = { "+x": 0, "-x": Math.PI, "+z": -Math.PI / 2, "-z": Math.PI / 2 }[dir];
-      B.add("ramp-" + col, MC.mat(col, 0.55, 0.2), g, mtx(x, PLAZA, z, ry));
+      B.add("ramp-" + col, MC.T.concreteN ? MC.texMat(MC.T.concrete, 0.6, 0, { color: col }) : MC.mat(col, 0.55, 0.2), g, mtx(x, PLAZA, z, ry));
       // Stripes on the top edge.
       B.add("ramp-edge", MC.mat(0xf8f9fa, 0.5), new THREE.BoxGeometry(0.3, 0.06, w), mtx(x + Math.cos(-ry) * l / 2 * 0.98, PLAZA + h + 0.02, z + Math.sin(-ry) * l / 2 * 0.98, ry));
       // The tall back and side faces block by height (the step rule in the movement code), not by a collider,
@@ -534,8 +541,16 @@
       for (const dx of [-24, 0, 24]) B.add("term-door", MC.mat(0x2b3a46, 0.15, 0.6), new THREE.BoxGeometry(6, 3.2, 0.2), mtx(-90 + dx, 1.6, TZ + 9.08));
       B.add("curb", M.curb, new THREE.BoxGeometry(80, 0.18, 2.2), mtx(-90, 0.09, TZ + 10.1));
       // Control tower.
-      B.add("tower-shaft", MC.mat(0xdee2e6, 0.5), new THREE.CylinderGeometry(2.4, 3, 30, 16), mtx(-30, 15, -170));
-      B.add("tower-cab", new THREE.MeshStandardMaterial({ color: 0x5c7f99, roughness: 0.1, metalness: 0.6 }), new THREE.CylinderGeometry(5, 4, 4, 16), mtx(-30, 32, -170));
+      if (T.terminalN) {
+        // Detailed: concrete shaft and a glazed cab with mullions (the terminal's curtain-wall texture wrapped round).
+        const shaft = new THREE.CylinderGeometry(2.4, 3, 30, 24); { const uv = shaft.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 7.5); }
+        B.add("tower-shaft", MC.texMat(T.concrete, 0.8, 0, { color: 0xf1efe9 }), shaft, mtx(-30, 15, -170));
+        const cab = new THREE.CylinderGeometry(5, 4, 4, 32); { const uv = cab.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 0.5 + 0.25); }
+        B.add("tower-cab", facMat("terminal"), cab, mtx(-30, 32, -170));
+      } else {
+        B.add("tower-shaft", MC.mat(0xdee2e6, 0.5), new THREE.CylinderGeometry(2.4, 3, 30, 16), mtx(-30, 15, -170));
+        B.add("tower-cab", new THREE.MeshStandardMaterial({ color: 0x5c7f99, roughness: 0.1, metalness: 0.6 }), new THREE.CylinderGeometry(5, 4, 4, 16), mtx(-30, 32, -170));
+      }
       B.add("tower-top", MC.mat(0x495057, 0.5), new THREE.CylinderGeometry(5.4, 5.4, 0.7, 16), mtx(-30, 34.3, -170));
       W.addCircle(-30, -170, 3.2, 50, "tower");
       W.solids.push({ x: -30, z: -170, w: 10.8, d: 10.8, y0: 0, h: 35, tag: "control-tower" });
@@ -732,9 +747,10 @@
       for (let z = b.z0 + 15; z < b.z1 - 4; z += 22) { lamps.push([b.x0 + 0.8, z, Math.PI / 2]); lamps.push([b.x1 - 0.8, z, -Math.PI / 2]); }
     }
     const lampOK = lamps.filter(([x, z]) => !W.hits(x, z, 0.6, 0));
-    const poleG = new THREE.CylinderGeometry(0.07, 0.11, 6, 6); poleG.translate(0, 3, 0);
-    const armG = new THREE.BoxGeometry(0.1, 0.1, 1.4); armG.translate(0, 6, -0.6);
-    const headG = new THREE.BoxGeometry(0.35, 0.15, 0.7); headG.translate(0, 5.95, -1.2);
+    let poleG = new THREE.CylinderGeometry(0.07, 0.11, 6, 6); poleG.translate(0, 3, 0);
+    let armG = new THREE.BoxGeometry(0.1, 0.1, 1.4); armG.translate(0, 6, -0.6);
+    let headG = new THREE.BoxGeometry(0.35, 0.15, 0.7); headG.translate(0, 5.95, -1.2);
+    if (W.props) ({ pole: poleG, arm: armG, lens: headG } = W.props.lamp);   // detailed lamp (Medium and up)
     const lp = new THREE.InstancedMesh(poleG, MC.mat(0x495057, 0.4, 0.7), lampOK.length);
     const la = new THREE.InstancedMesh(armG, MC.mat(0x495057, 0.4, 0.7), lampOK.length);
     const lh = new THREE.InstancedMesh(headG, MC.mat(0xf8f9fa, 0.3, 0, { emissive: 0x555544 }), lampOK.length);
@@ -760,7 +776,7 @@
       };
     }
     // Benches: wooden slats on metal legs. Collider is the bench footprint (you sit on it with E).
-    const slat = MC.mat(0x9c6b3e, 0.75), legM = MC.mat(0x343a40, 0.4, 0.7);
+    const slat = T.woodN ? MC.texMat(T.wood, 0.75) : MC.mat(0x9c6b3e, 0.75), legM = MC.mat(0x343a40, 0.4, 0.7);
     for (const bn of W.benches) {
       const y = W.ground(bn.x, bn.z);
       for (let k = 0; k < 3; k++) B.add("bench-wood", slat, new THREE.BoxGeometry(1.8, 0.05, 0.14), mtx(bn.x + Math.sin(bn.yaw) * (0.05 - k * 0.16), y + 0.45, bn.z + Math.cos(bn.yaw) * (0.05 - k * 0.16), bn.yaw));

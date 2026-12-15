@@ -150,7 +150,7 @@
     skyMat.uniforms.top.value.lerp(tc, c * 0.8);
     HORIZON.lerp(tc.multiplyScalar(1.12), c * 0.65);
     scene.fog.color.copy(HORIZON);
-    scene.fog.near = draw * (MC.FX.fogNear - r * 0.25); scene.fog.far = draw * (1 - r * 0.45);
+    scene.fog.near = draw * (MC.FX.fogNear - r * 0.25); scene.fog.far = draw * MC.FX.fogFar * (1 - r * 0.45);
     skyMat.uniforms.glow.value *= 1 - c * 0.85;
     scene.environmentIntensity *= 1 - c * 0.35;
     stars.material.opacity *= 1 - c; stars.visible = stars.material.opacity > 0.01;

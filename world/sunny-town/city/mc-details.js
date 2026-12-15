@@ -50,8 +50,9 @@
           lamps["ew" + k].push([px + 0.2, 4.4 + dy, pz]); lamps["ew" + k].push([px - 0.2, 4.4 + dy, pz]);
         }
       }
-      inst(new THREE.CylinderGeometry(0.07, 0.09, 4.0, 6).translate(0, 2, 0), MC.mat(0x343a40, 0.4, 0.7), poles, ([x, z]) => mtx(x, PLAZA, z));
-      inst(new THREE.BoxGeometry(0.34, 0.75, 0.34), MC.mat(0x212529, 0.5, 0.3), heads, ([x, z]) => mtx(x, 4.4, z), { shadow: false });
+      const PR = W.props;
+      inst(PR ? PR.signalPole : new THREE.CylinderGeometry(0.07, 0.09, 4.0, 6).translate(0, 2, 0), MC.mat(0x343a40, 0.4, 0.7), poles, ([x, z]) => mtx(x, PLAZA, z));
+      inst(PR ? PR.signalHead : new THREE.BoxGeometry(0.34, 0.75, 0.34), MC.mat(0x212529, 0.5, 0.3), heads, ([x, z]) => mtx(x, 4.4, z), { shadow: !!PR });
       const lampG = new THREE.SphereGeometry(0.1, 8, 6);
       const mk = col => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.1, roughness: 0.3 });
       W.lightMats = { nsR: mk(0xff2a1a), nsG: mk(0x20e060), ewR: mk(0xff2a1a), ewG: mk(0x20e060) };
@@ -108,8 +109,9 @@
         }
       }
       const binM = MC.mat(0x2b8a3e, 0.6, 0.2);
-      inst(new THREE.CylinderGeometry(0.28, 0.24, 0.95, 10).translate(0, 0.475, 0), binM, bins, ([x, z]) => mtx(x, PLAZA, z), { shadow: false });
-      inst(new THREE.CylinderGeometry(0.13, 0.15, 0.7, 8).translate(0, 0.35, 0), MC.mat(0xc92a2a, 0.4, 0.3), hyd, ([x, z]) => mtx(x, PLAZA, z), { shadow: false });
+      const PRb = W.props;
+      inst(PRb ? PRb.bin : new THREE.CylinderGeometry(0.28, 0.24, 0.95, 10).translate(0, 0.475, 0), binM, bins, ([x, z]) => mtx(x, PLAZA, z, Math.abs(x * 12.99 + z * 78.23) % 6.28), { shadow: false });
+      inst(PRb ? PRb.hydrant : new THREE.CylinderGeometry(0.13, 0.15, 0.7, 8).translate(0, 0.35, 0), MC.mat(0xc92a2a, 0.4, 0.3), hyd, ([x, z]) => mtx(x, PLAZA, z, Math.abs(x * 7.31 + z * 3.17) % 6.28), { shadow: false });
       inst(new THREE.CylinderGeometry(0.75, 0.65, 0.55, 12).translate(0, 0.275, 0), MC.texMat(MC.T.concrete, 0.8), plant, ([x, z]) => mtx(x, PLAZA, z));
       const FL = W.flora;
       if (FL) {
@@ -208,6 +210,9 @@
         MC.FX.noAO.add(m);
       } else inst(tg, MC.mat(0xffffff, 0.9), spots, ([x, z]) => mtx(x, W.ground(x, z), z, rr(0, 6), rr(0.8, 1.4), rr(0.8, 1.5), rr(0.8, 1.4)), { shadow: false, color: (_, i) => gcols[i % 4] });
     }
+
+    // ---------- Finer street detail (mc-props.js, Medium and up) ----------
+    if (W.props) W.props.street(B, scene, { inst, free });
 
     // ---------- Clouds ----------
     {
