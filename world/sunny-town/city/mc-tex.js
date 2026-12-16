@@ -207,10 +207,10 @@
   const S = S0, k = S / 256;
   const rgb = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;
 
-  // ---------- Asphalt family: aggregate, cracks, patches, oil stains ----------
-  const AN = { big: fbm(S, 3, 5), fine: fbm(S, 64, 2), cr: cells(S, 40), cm: fbm(S, 2, 3), wear: fbm(S, 16, 3) };   // shared by the 3 asphalt textures
+  // ---------- Asphalt family: aggregate, patches, oil stains (no cracks: Ajay asked for smooth roads) ----------
+  const AN = { big: fbm(S, 3, 5), fine: fbm(S, 64, 2), wear: fbm(S, 16, 3) };   // shared by the 3 asphalt textures
   function asphaltTx(roadKind) {
-    const t = new Tx(S), { big, fine, cr, cm } = AN;
+    const t = new Tx(S), { big, fine } = AN;
     t.rect(0, 0, S, S, "#3a3c40", 0.5, 0.88, 0);
     // Repaired patches (slightly different tone, sharp edges).
     for (let i = 0; i < 3; i++) { const w = (30 + rnd() * 50) * k, h = (20 + rnd() * 70) * k, x = rnd() * (S - w), y = rnd() * (S - h); t.rect(x, y, w, h, rnd() < 0.5 ? "#303236" : "#45474b", 0.47, 0.86); }
@@ -240,14 +240,12 @@
       // Aggregate: random light and dark stones.
       const r = rnd(); let stone = r < 0.05 ? 38 : r < 0.1 ? -22 : 0;
       const n = (big[i] - 0.5) * 28 + (fine[i] - 0.5) * 22 + stone;
-      // Cracks along cell edges, only where the big noise says so.
-      const crack = cr.edge[i] < 0.45 * k + (fine[i] - 0.5) * k && cm[i] > 0.64 ? 1 : 0;
       if (isPaint) {
         const wear = paintWear[i] < 0.33 + (fine[i] - 0.5) * 0.3 ? 0.55 : 1;   // worn paint shows the asphalt through
         for (let c = 0; c < 3; c++) a[j + c] = clamp255(a[j + c] * wear + 58 * (1 - wear) + n * 0.5);
         if (wear < 1) d[j] = 128;
-      } else for (let c = 0; c < 3; c++) a[j + c] = clamp255(a[j + c] + n - crack * 30);
-      d[j] = clamp255(d[j] + stone * 1.6 + (fine[i] - 0.5) * 60 - crack * 90);
+      } else for (let c = 0; c < 3; c++) a[j + c] = clamp255(a[j + c] + n);
+      d[j] = clamp255(d[j] + stone * 1.6 + (fine[i] - 0.5) * 60);
       d[j + 1] = clamp255(d[j + 1] + (fine[i] - 0.5) * 30);
     });
     return t;
