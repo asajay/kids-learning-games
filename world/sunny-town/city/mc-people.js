@@ -324,6 +324,15 @@
       u.body.rotation.x = -Math.PI / 2 * Math.min(1, (st.act || 0) * 3); u.body.position.y = 0.15 * Math.min(1, (st.act || 0) * 3);
       A[0].sh.rotation.z = -1.2; A[1].sh.rotation.z = 1.2; L[0].hip.rotation.z = -0.15; L[1].hip.rotation.z = 0.15;
       u.shadow.visible = false;
+    } else if (mode === "fling" || mode === "flop") {
+      // Knocked flying by a vehicle (mc-knock.js turns the whole body): arms and legs flail in the air like a
+      // cartoon, then flop out on the ground, dazed. The body rotation is set afterwards by MC.knock.body.
+      const fl = mode === "fling", w = fl ? Math.sin(ph * 3) : 0;
+      A[0].sh.rotation.set(fl ? -2.2 + w * 0.6 : -0.3, 0, fl ? -1.0 : -1.25); A[1].sh.rotation.set(fl ? -2.2 - w * 0.6 : -0.3, 0, fl ? 1.0 : 1.25);
+      A[0].elbow.rotation.x = A[1].elbow.rotation.x = fl ? -0.6 : -0.2;
+      L[0].hip.rotation.set(fl ? -0.5 + w * 0.5 : -0.1, 0, -0.25); L[1].hip.rotation.set(fl ? -0.3 - w * 0.5 : 0.05, 0, 0.25);
+      L[0].knee.rotation.x = fl ? 0.9 : 0.25; L[1].knee.rotation.x = fl ? 0.5 : 0.1;
+      u.head.rotation.x = fl ? 0.25 : 0; u.shadow.visible = false;
     } else if (mode === "lie") {
       // Sunbathing on a towel: on the back, hands behind the head.
       u.body.rotation.x = -Math.PI / 2; u.body.position.y = 0.12;

@@ -776,7 +776,7 @@
       if (o === v || Math.abs(o.x - x) > 9 || Math.abs(o.z - z) > 9) continue;
       if (deeper(pairDepth(v, v.x, v.z, v.yaw, o), pairDepth(v, x, z, yaw, o), Math.hypot(v.x - o.x, v.z - o.z), Math.hypot(x - o.x, z - o.z))) return "thing";
     }
-    if (v !== player.vehicle && !player.vehicle) {
+    if (v !== player.vehicle && !player.vehicle && !MC.knock.flying(player)) {
       const pd = (px, pz, pyaw) => { let d = 0; for (const [cx, cz, r] of circlesOf(v, px, pz, pyaw)) d += Math.max(0, r + 0.4 - Math.hypot(player.x - cx, player.z - cz)); return d; };
       if (deeper(pd(v.x, v.z, v.yaw), pd(x, z, yaw), Math.hypot(v.x - player.x, v.z - player.z), Math.hypot(x - player.x, z - player.z))) return "thing";
     }
@@ -829,7 +829,7 @@
       }
     }
     // You on foot, inside a vehicle's outline (it swung into you, or you were standing there when it stopped).
-    if (!player.vehicle && player.mode !== "sit") {
+    if (!player.vehicle && player.mode !== "sit" && !MC.knock.flying(player)) {
       for (const v of vehicles) {
         if (Math.abs(v.x - player.x) > 6 || Math.abs(v.z - player.z) > 6) continue;
         if (Math.abs(player.y - v.y) > 1.6) continue;
@@ -854,6 +854,40 @@
   }
   MC.separateVehicles = separate;
 
+  // ---------- Hitting people: they get knocked flying (mc-knock.js) ----------
+  // Any vehicle moving faster than MC.knock.HIT_MIN (yours, a parked one rolling, traffic, the airport shuttles)
+  // that touches someone on foot with the part of it that is moving towards them throws them away. Slower than
+  // that, the normal rules apply (you just bump and stop). Someone already lying on the road after a hit is not
+  // thrown again: the vehicle stops at them instead (and backing away is always allowed, see blocked()).
+  // ahead: how far along its way to look (a driven vehicle checks the step it is about to take, because the
+  // person would otherwise block that step).
+  const touches = (v, x, z, px, pz, r) => circlesOf(v, x, z, v.yaw).some(([cx, cz, cr]) => (cx - px) ** 2 + (cz - pz) ** 2 < (cr + r) ** 2);
+  function hitPeople(v, ahead) {
+    const sp = Math.abs(v.speed);
+    if (sp < MC.knock.HIT_MIN || !v.onGround) return;
+    const dir = Math.sign(v.speed), s = Math.sin(v.yaw) * dir, c = Math.cos(v.yaw) * dir, x = v.x + s * ahead, z = v.z + c * ahead;
+    const towards = (px, pz) => (px - v.x) * s + (pz - v.z) * c > -v.def.len * 0.2;   // not the back end driving away
+    const test = (o, r) => Math.abs(o.x - x) < 6 && Math.abs(o.z - z) < 6 && Math.abs(o.y - v.y) < 1.6 && towards(o.x, o.z) && touches(v, x, z, o.x, o.z, r);
+    if (v !== player.vehicle && !player.vehicle && player.mode !== "swim" && player.mode !== "sit" && test(player, 0.35)) {
+      if (!player.fling) knock(v, player); else if (MC.knock.lying(player) && v.traffic) v.speed = 0;
+    }
+    for (const n of MC.npcs || []) {
+      if (n.state === "swim" || n.state === "sit" || !test(n, 0.3)) continue;
+      if (!n.fling) knock(v, n); else if (MC.knock.lying(n) && v.traffic) v.speed = 0;
+    }
+  }
+  function knock(v, o) {
+    const sp = Math.abs(v.speed);
+    MC.knock.launch(o, v);
+    v.speed *= v.kind === "cycle" ? 0.45 : v.def.bike ? 0.65 : 0.85;   // the hit takes some speed off
+    MC.sfx("punch");
+    if (v === player.vehicle) MC.shake(Math.min(0.3, 0.06 + sp / 60));
+    if (o === player) { MC.shake(Math.min(0.5, 0.15 + sp / 40)); MC.sfx("hurt"); MC.toast(MC.pick(["Whoa! Knocked flying by a " + kindName(v) + "!", "Ouch! Look both ways next time!", "Boing! That " + kindName(v) + " sent you flying!"]), 2200); }
+    if (MC.onKnock) MC.onKnock(o, v);
+  }
+  const kindName = v => v.kind === "cycle" ? "cycle" : v.kind === "motorbike" ? "motorbike" : v.kind === "bus" ? "bus" : "car";
+  MC.hitPeople = hitPeople;
+
   // ---------- Driving physics ----------
   function drive(v, dt, ctl) {
     const d = v.def;
@@ -873,6 +907,7 @@
     const dyaw = v.onGround ? v.steer * d.steer * 2.2 * sf * Math.sign(v.speed) * dt : 0;
     // Try the turn and the move separately so you can slide along walls.
     if (dyaw && !blocked(v, v.x, v.z, v.yaw + dyaw)) v.yaw = wrapAngle(v.yaw + dyaw);
+    hitPeople(v, Math.abs(v.speed) * dt + 0.12);   // people in the way get knocked flying (and stop blocking)
     const dist = v.speed * dt, n = Math.max(1, Math.ceil(Math.abs(dist) / 0.2));
     let hit = null;
     for (let i = 0; i < n && !hit; i++) {
@@ -1332,7 +1367,7 @@
       const sway = car.passing ? steerRound(car, dt) : 0;
       if (car.passing) want = Math.min(want, 3);
       if (ab) { want = 0; car.wait += dt; } else car.wait = 0;
-      car.speed = damp(car.speed, want, want < car.speed ? 5 : 1.5, dt);
+      car.speed = brakeTo(car, want, ab, dt);
       let move = car.speed * dt;
       while (move > 0) {
         const [tx, tz] = P[car.pi], dx = tx - car.x, dz = tz - car.z, d = Math.hypot(dx, dz);
@@ -1345,9 +1380,17 @@
       if (car.speed === 0 && Math.hypot(P[car.pi][0] - car.x, P[car.pi][1] - car.z) < 0.01) hold(car.pi);   // keep counting the stop
       car.y = 0;
       { const h = car.head; if (sway) car.head = wrapAngle(h + sway * 0.3); faceAlong(car, dt); car.head = h; }   // nose turns a little while pulling out
+      hitPeople(car, 0.05);
       placeMesh(car, dt);
       if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }
+  }
+  // Speed control for path followers. Braking for a light, a junction or a car ahead is smooth as before; braking
+  // for a PERSON is real emergency braking (about 8 m/s2, like real brakes), so someone who steps out right in
+  // front of a fast car can't always be missed, and gets knocked flying.
+  function brakeTo(car, want, ab, dt) {
+    const sp = damp(car.speed, want, want < car.speed ? 5 : 1.5, dt);
+    return ab === "person" && want < car.speed ? Math.max(sp, car.speed - 8 * dt) : sp;
   }
   // Path followers (traffic and the airport shuttles) walk a polyline whose corners are 11-22 degrees apart.
   // Snapping the body to each new segment made every turn a series of little jerks (very visible on a thin
@@ -1508,7 +1551,7 @@
       const sway = car.passing ? steerRound(car, dt) : 0;
       if (car.passing) want = Math.min(want, 3);   // steering round a stuck car: slowly
       if (ab) { want = 0; car.wait += dt; if (ab === "person" && car.wait > 2.5 && hornT <= 0 && Math.hypot(car.x - player.x, car.z - player.z) < 25) { MC.sfx("horn"); hornT = 4; } } else car.wait = 0;
-      car.speed = damp(car.speed, want, want < car.speed ? 5 : 1.5, dt);
+      car.speed = brakeTo(car, want, ab, dt);
       // Follow the path.
       let move = car.speed * dt;
       while (move > 0 && car.pi < car.path.length) {
@@ -1527,6 +1570,7 @@
       }
       car.y = 0;
       { const h = car.head; if (sway) car.head = wrapAngle(h + sway * 0.3); faceAlong(car, dt); car.head = h; }   // nose turns a little while pulling out
+      hitPeople(car, 0.05);
       placeMesh(car, dt);
       if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }

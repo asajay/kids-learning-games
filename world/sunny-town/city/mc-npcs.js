@@ -118,6 +118,13 @@
   MC.peopleHit = function (x, z, r, self) {
     for (const n of npcs) {
       if (n === self || n.state === "ko" || n.state === "sit" || n.state === "swim") continue;
+      if (n.fling) {
+        // Knocked flying: nothing bumps into them in the air. Lying on the ground afterwards they only block
+        // vehicles (along the body: hips at n.x/z, head behind, feet in front).
+        if (n.fling.ph === "air" || !self || !self.def) continue;
+        for (const o of [-0.45, 0.5]) { const bx = n.x + Math.sin(n.yaw) * o, bz = n.z + Math.cos(n.yaw) * o; if ((bx - x) ** 2 + (bz - z) ** 2 < (r + 0.35) ** 2) return true; }
+        continue;
+      }
       if (n.ghostT > 0 && self && self.type) continue;   // someone squeezing past: other walkers don't bump into them
       if (n.state === "lie") {
         // Lying people only block vehicles (you can step past them on foot); check along the body.
@@ -313,11 +320,26 @@
   }
   function knockOut(n) {
     n.state = "ko"; n.act = 0; n.koT = 10; n.hostile = false; n.hp = 0;
-    const st = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, depthTest: true, transparent: true })); st.scale.set(0.8, 0.8, 1); scene.add(st); n.stars = st;
+    addStars(n);
     if (n.type === "gang" && gang.every(g => g.state === "ko")) { popup("GANG DEFEATED!"); if (MC.track) MC.track("gang"); }
     else if (n.spar) { popup("YOU WIN THE SPAR!"); n.spar = false; if (MC.track) MC.track("spar"); }
     else popup("KNOCKOUT!");
   }
+  function addStars(n) { const st = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, depthTest: true, transparent: true })); st.scale.set(0.8, 0.8, 1); scene.add(st); n.stars = st; }
+  // Someone was knocked flying by a vehicle (from mc-vehicles). Sitting, talking or sunbathing ends; police and
+  // the gang don't like being run into by you.
+  MC.onKnock = (n, v) => {
+    if (n === player) return;
+    if (talking === n) closeTalk();
+    if (n.bench) { n.bench.taken = false; n.bench = null; }
+    n.wind = null; n.hitT = 0; n.block = 0;
+    if (n.state === "pause" || n.state === "talk") n.state = n.ring ? "walk" : "idle";
+    if (v === player.vehicle) {
+      combatT = 4;
+      if (n.type === "officer") { n.hostile = false; addWanted(1); }
+      else if (n.type === "gang") gangAngry(pick(["Get him!", "He ran into Vinnie!"]));
+    }
+  };
   function popup(text) { const pop = $("popup"); pop.textContent = text; pop.classList.add("show"); clearTimeout(popup.t); popup.t = setTimeout(() => pop.classList.remove("show"), 1600); }
   function gangAngry(line) {
     for (const g of gang) if (g.state !== "ko" && !g.hostile) { g.hostile = true; g.cool = rr(0.6, 1.6); }
@@ -505,6 +527,29 @@
     }
     return moveNpc(n, tx, tz, speed, dt);
   }
+  // Crossing the road: now and then a walker at a block corner crosses straight over to the matching corner of the
+  // block across the road and carries on round that one. (Not always looking first: traffic brakes hard for them,
+  // but a car that is too close can't stop in time, and they get knocked flying, see mc-knock.js.)
+  // Only near you (where it can be seen); travellers keep to their airport loop.
+  MC.crossRate = 0.3;   // chance at each corner (tests change it)
+  MC.crossings = 0;
+  function maybeCross(n, k) {
+    if (n.traveller || !n.ring || n.dist > 90 || MC.rand() > MC.crossRate) return;
+    const [cx, cz] = n.ring[k], mx = (n.ring[0][0] + n.ring[2][0]) / 2, mz = (n.ring[0][1] + n.ring[2][1]) / 2;
+    const opts = [];
+    for (const r of rings) {
+      if (r === n.ring) continue;
+      for (let j = 0; j < 4; j++) {
+        const [x, z] = r[j], dx = x - cx, dz = z - cz;
+        const acrossX = Math.abs(dz) < 0.05 && Math.abs(dx) > W.ROAD - 2 && Math.abs(dx) < W.ROAD + 10 && Math.sign(dx) === Math.sign(cx - mx);
+        const acrossZ = Math.abs(dx) < 0.05 && Math.abs(dz) > W.ROAD - 2 && Math.abs(dz) < W.ROAD + 10 && Math.sign(dz) === Math.sign(cz - mz);
+        if (acrossX || acrossZ) opts.push([r, j]);
+      }
+    }
+    if (!opts.length) return;
+    const [r, j] = pick(opts);
+    n.ring = r; n.wp = j; n.goalX = null; n.path = null; n.noProg = 0; MC.crossings++;
+  }
   // Put someone back on a free spot of their walking loop (only used when nobody can see it happen).
   function respawnOnRing(n) {
     const r = n.ring; if (!r) return false;
@@ -525,6 +570,23 @@
     n.t += dt; n.hitT = Math.max(0, n.hitT - dt); n.cool -= dt; n.block = Math.max(0, (n.block || 0) - dt);
     if (n.bubble) { n.bubbleT -= dt; if (n.bubbleT <= 0) { scene.remove(n.bubble); n.bubble.material.map.dispose(); n.bubble.material.dispose(); n.bubble = null; } }
     const pd = Math.hypot(player.x - n.x, player.z - n.z);
+    if (n.fling) {
+      // Knocked flying by a vehicle (mc-knock.js): tumble, lie dazed with stars, get up.
+      const by = n.fling.by;
+      if (MC.knock.step(n, dt, 0.3, { noWater: 0.9 })) {
+        n.move = 0;
+        if (n.fling.ph !== "air" && !n.stars) addStars(n);
+        return;
+      }
+      if (n.state !== "ko" && n.stars) { scene.remove(n.stars); n.stars = null; }
+      n.path = null; n.goalX = null; n.noProg = 0; n.stuck = 0; n.cross = null;
+      if (n.state === "lie") { n.state = "idle"; n.home = { x: n.x, z: n.z, yaw: n.yaw }; }
+      if (n.state === "ko") return;
+      if (n.type === "gang" || n.type === "coach" || n.type === "officer") say(n, pick(["Ow! Watch the road!", "Hey! Who taught you to drive?", "I'm okay... I think."]), 2.5);
+      else say(n, pick(["Whoa! I'm okay!", "Ouch! Watch where you're going!", "That was close... I'm fine!", "Hey! Slow down!", "Wheee... I mean, OUCH!"]), 2.5);
+      if (by === player.vehicle && n.type === "civ" && !n.hostile) n.flee = 4;
+      return;
+    }
     if (n.state === "ko") {
       n.act += dt; n.koT -= dt;
       if (n.koT <= 0) {
@@ -576,15 +638,19 @@
       if (n.stuck > 0.6) { n.yaw += 1.5; moveNpc(n, n.x + Math.sin(n.yaw) * 2, n.z + Math.cos(n.yaw) * 2, 4.5, dt); }
       return;
     }
-    // Dodge a vehicle coming at you.
+    // Dodge a vehicle coming at you. Not everyone notices in time (about half do), and nobody can jump clear of
+    // something that is already right on top of them: those get knocked flying (mc-knock.js).
     const pv = player.vehicle;
-    if (pv && Math.abs(pv.speed) > 4 && Math.hypot(pv.x - n.x, pv.z - n.z) < 9 && inFront(pv.x, pv.z, pv.yaw + (pv.speed < 0 ? Math.PI : 0), n.x, n.z, 9, 0.5) && n.state !== "sit" && n.state !== "swim") {
+    const threat = pv && Math.abs(pv.speed) > 4 && Math.hypot(pv.x - n.x, pv.z - n.z) < 9 && inFront(pv.x, pv.z, pv.yaw + (pv.speed < 0 ? Math.PI : 0), n.x, n.z, 9, 0.5) && n.state !== "sit" && n.state !== "swim";
+    if (threat && n.dodgeRoll === undefined) n.dodgeRoll = MC.rand() < 0.5 && Math.hypot(pv.x - n.x, pv.z - n.z) > Math.abs(pv.speed) * 0.35 + 2;
+    if (threat && n.dodgeRoll) {
       const s = Math.sin(pv.yaw), c = Math.cos(pv.yaw), side = ((n.x - pv.x) * c - (n.z - pv.z) * s) > 0 ? 1 : -1;
       moveNpc(n, n.x + c * side * 2, n.z - s * side * 2, 5, dt);
       if (!n.dodgeSaid) { say(n, pick(["Whoa!", "Watch it!", "Hey, slow down!"]), 1.5); n.dodgeSaid = true; }
       return;
     }
     n.dodgeSaid = false;
+    if (!threat) n.dodgeRoll = undefined;
     if (n.state === "talk") { n.move = damp(n.move, 0, 8, dt); n.yaw += wrapAngle(Math.atan2(player.x - n.x, player.z - n.z) - n.yaw) * Math.min(1, dt * 6); return; }
     if (n.state === "sit" || n.state === "lie") { n.move = 0; return; }
     if (n.state === "swim") {
@@ -596,7 +662,7 @@
     if (n.state === "trip") { MC.travelStep(n, dt); return; }   // flying in or out (mc-travel.js)
     if (n.state === "walk" && n.ring) {
       const [tx, tz] = n.ring[n.wp];
-      if (walkTo(n, tx, tz, n.speed, dt) || Math.hypot(tx - n.x, tz - n.z) < 0.6) n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4;
+      if (walkTo(n, tx, tz, n.speed, dt) || Math.hypot(tx - n.x, tz - n.z) < 0.6) { const at = n.wp; n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4; maybeCross(n, at); }
       else if (n.noProg > 6) {
         // Truly boxed in: out of sight, hop to a free spot on the loop; in sight, turn round and go the other way.
         if (!(n.dist > 45 && respawnOnRing(n))) { n.dir = -n.dir; n.wp = (n.wp + (n.dir > 0 ? 1 : 3)) % 4; n.noProg = 0; n.goalX = null; n.path = null; }
@@ -619,7 +685,8 @@
     const m = n.model;
     n.phase += dt * (n.move > 1.1 ? 10 : 6.2) * Math.max(0.15, n.move);
     let mode = "stand", act = 0, s = 1;
-    if (n.state === "ko") { mode = "ko"; act = n.act; }
+    if (n.fling) mode = MC.knock.mode(n.fling);
+    else if (n.state === "ko") { mode = "ko"; act = n.act; }
     else if (n.state === "sit") mode = "sit";
     else if (n.state === "swim") mode = "swim";
     else if (n.hitT > 0) mode = "hit";
@@ -632,7 +699,8 @@
     const y = n.state === "swim" ? (n.swim.pond ? W.POND.y : W.SEA_Y) - 0.66 : n.state === "sit" ? W.ground(n.x, n.z) : n.y;
     m.position.set(n.x, y, n.z); m.rotation.y = n.yaw;
     m.userData.suitcase = !!n.bag;
-    P.pose(m, { mode, act, side: s, phase: n.phase, move: Math.min(1, n.move), run: n.move > 1.1, guard: (n.hostile || n.chase) && mode === "stand" });
+    P.pose(m, { mode, act, side: s, phase: n.fling ? n.t * 4 : n.phase, move: Math.min(1, n.move), run: n.move > 1.1, guard: (n.hostile || n.chase) && mode === "stand" });
+    if (n.fling) MC.knock.body(m, n.fling);
     P.lod(m, dist);
     if (n.bubble) n.bubble.position.set(n.x, y + 2.3, n.z);
     if (n.stars) { n.stars.position.set(n.x - Math.sin(n.yaw) * 0.9, y + 0.6, n.z - Math.cos(n.yaw) * 0.9); n.stars.material.rotation += dt * 3; }
@@ -675,7 +743,7 @@
       for (const n of npcs) {
         const d = Math.hypot(n.x - player.x, n.z - player.z);
         n.dist = d; n.acc = (n.acc || 0) + dt;
-        const every = d < 60 || n.hostile || n.chase ? 1 : d < 140 ? 3 : 8;
+        const every = d < 60 || n.hostile || n.chase || n.fling ? 1 : d < 140 ? 3 : 8;
         if (frame % every !== 0) continue;
         const sdt = Math.min(n.acc, 0.25); n.acc = 0; n.lastDt = sdt;
         updateNpc(n, sdt, t);
@@ -686,10 +754,10 @@
       order.length = 0; for (const n of npcs) if (n.dist < visFar) order.push(n);
       order.sort((a, b) => a.dist - b.dist);
       let full = 0, ci = 0;
-      const upright = n => n.state === "walk" || n.state === "pause" || n.state === "idle" || n.state === "talk" || n.state === "trip";
+      const upright = n => !n.fling && (n.state === "walk" || n.state === "pause" || n.state === "idle" || n.state === "talk" || n.state === "trip");
       for (const n of npcs) n.lod = 0;
       for (const n of order) {
-        const fighter = n.hostile || n.chase || n.state === "ko" || n.bubble;
+        const fighter = n.hostile || n.chase || n.state === "ko" || n.bubble || n.fling;
         if (fighter || (n.dist < Q.near && full < Q.maxFull) || (!upright(n) && n.dist < Q.near * 1.8 && full < Q.maxFull + 8)) { n.lod = 2; full++; }
         else if (upright(n) && ci < crowd.body.instanceMatrix.count) {
           n.lod = 1;

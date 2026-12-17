@@ -389,6 +389,11 @@
   function updatePlayer(dt, t) {
     if (player.vehicle) return;   // the vehicle system drives
     const p = player, inp = input;
+    // Knocked flying by a vehicle (mc-knock.js): no control until you are back on your feet.
+    if (p.fling) {
+      if (MC.knock.step(p, dt, PR, { swims: true })) { p.move = 0; p.run = false; inp.jump = false; p.phase += dt * 4; return; }
+      p.headYaw = 0;
+    }
     // Head look from arrow keys.
     p.headYaw += inp.lookX * 1.9 * dt; p.headPitch = clamp(p.headPitch + inp.lookY * 1.3 * dt, -0.95, 1.05);
 
@@ -445,6 +450,7 @@
     if (p.vehicle) return;
     m.visible = true;
     m.position.set(p.x, p.y, p.z); m.rotation.set(0, p.yaw, 0);
+    if (p.fling) { m.rotation.y = p.fling.yaw; P.pose(m, { mode: MC.knock.mode(p.fling), phase: p.phase }); MC.knock.body(m, p.fling); return; }
     const fighting = MC.fight && MC.fight.pose && MC.fight.pose();
     const st = { phase: p.phase, move: p.move, run: p.run, headYaw: clamp(p.headYaw, -1.2, 1.2), headPitch: p.headPitch, air: !p.onGround && p.mode === "walk" && p.vy !== 0 };
     if (p.mode === "sit") st.mode = "sit";
@@ -470,8 +476,10 @@
       ex = p.x; ez = p.z;
       ey = p.mode === "sit" ? p.y + 1.15 : p.mode === "swim" ? W.water(p.x, p.z) + 0.25 : p.y + 1.66;
       yaw = p.yaw + p.headYaw; dist = camDist; up = 0.42;
+      // Knocked flying: pull back and up and keep your tumbling body in the middle of the picture.
+      if (p.fling) { ey = p.y + 0.8; dist = Math.max(camDist, 4.6); up = 1.5; }
     }
-    const pitch = p.headPitch * (v ? 0.6 : 1);
+    const pitch = p.fling && !v ? -0.25 : p.headPitch * (v ? 0.6 : 1);
     const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
     if (MC.camInside() && MC.carEye) {
       // Driver's eye view: sit in the seat and see the dashboard, wheel and mirrors.
@@ -495,7 +503,8 @@
     else camPos.lerp(tmpV, 1 - Math.exp(-(v ? 10 : 18) * dt));
     camera.position.copy(camPos);
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
-    camLook.set(ex + dx * 30, ey + dy * 30, ez + dz * 30);
+    if (p.fling && !v) camLook.set(p.x, p.y + 0.4, p.z);
+    else camLook.set(ex + dx * 30, ey + dy * 30, ez + dz * 30);
     camera.lookAt(camLook);
     if (window.MetroCity && window.MetroCity.camHook) window.MetroCity.camHook(camera);   // test screenshots only
     // Underwater tint.
@@ -653,6 +662,7 @@
     if (!player.vehicle && player.mode === "walk") { const b = nearestBench(); if (b) { best = { label: "E: Sit on the bench", use: () => sitDown(b) }; bd = Math.hypot(b.x - player.x, b.z - player.z); } }
     for (const it of MC.interactables) { const d = it.dist(player); if (d < bd) { bd = d; best = it; } }
     setPrompt(best && player.mode !== "sit" ? best.label : "");
+    if (player.fling) input.act = false;
     if (input.act && !player.vehicle) { input.act = false; if (best && player.mode !== "sit") best.use(); }
     updatePlayer(dt, t);
     for (const s of MC.systems) s.update && s.update(dt, t);
