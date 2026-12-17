@@ -1766,6 +1766,11 @@
     return 0;
   }
   const sample = (A, s) => { const i = clamp(Math.floor(s), 0, FP.L - 1), j = (i + 1) % FP.L, t = s - Math.floor(s); return A[i] + (A[j] - A[i]) * t; };
+  // Heading along the path. The table keeps adding up the turns (it ends two full circles below where it starts),
+  // so between the last sample and the first one the step is taken the short way round. Before, the last metre
+  // of the taxi back blended -7pi/2 into pi/2 and the plane spun round twice on the spot at the hold point.
+  const wrapPi = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+  const sampleYaw = s => { const i = clamp(Math.floor(s), 0, FP.L - 1), j = (i + 1) % FP.L, t = s - Math.floor(s); return FP.PSI[i] + wrapPi(FP.PSI[j] - FP.PSI[i]) * t; };
   let planeS = 0, planeHold = 8, planeSpeed = 0, planePitch = 0, planeBank = 0;
   const planePos = new THREE.Vector3(), MAIN = new THREE.Vector3(), tmpE = new THREE.Euler(0, 0, 0, "YXZ");
   // ---------- The plane is solid, and never drives into anything ----------
@@ -1824,7 +1829,7 @@
     for (let a = 0; a <= maxAdv; a += 1) {
       const s = planeS + a; if (s > FP.L - 0.01) break;
       if (heightAt(s) > LOW) continue;
-      const psi = sample(FP.PSI, s), gx = sample(FP.X, s) + Math.sin(psi), gz = sample(FP.Z, s) + Math.cos(psi);
+      const psi = sampleYaw(s), gx = sample(FP.X, s) + Math.sin(psi), gz = sample(FP.Z, s) + Math.cos(psi);
       for (const o of obs) if (planeFoot(gx, gz, psi, o[0], o[1], o[2])) return { d: a, who: o[3] };
     }
     return { d: Infinity };
@@ -1902,7 +1907,7 @@
       else if (s0 < S_LO && planeS >= S_LO && flight.onTakeoff) flight.onTakeoff();
       else if (s0 < TD && planeS >= TD && flight.onLand) flight.onLand();
     }
-    const s = planeS, y = heightAt(s), psi = sample(FP.PSI, s);
+    const s = planeS, y = heightAt(s), psi = sampleYaw(s);
     MAIN.set(sample(FP.X, s), y, sample(FP.Z, s));   // where the main wheels touch (or would touch)
     // Bank from the turn rate (coordinated turn: tan(bank) = v^2 / (g R)), rolled in and out smoothly, kept small near the ground.
     const k = FP.K[clamp(Math.floor(s), 0, FP.L - 1)], v = Math.max(planeSpeed, speedAt(s));
