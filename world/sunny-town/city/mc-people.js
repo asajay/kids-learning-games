@@ -239,7 +239,7 @@
       body, hips: b.hips, spine: b.spine, head: b.head, face, shadow: sh, parts: [mesh], mesh, pal, phase: R() * TAU2, scale,
       legs: [{ hip: b.hipL, knee: b.kneeL }, { hip: b.hipR, knee: b.kneeR }],
       arms: [{ sh: b.shL, elbow: b.elbowL }, { sh: b.shR, elbow: b.elbowR }],
-      top: o.jacket ?? shirtC, skin: skinC, elbowL: b.elbowL, umbC: Math.floor(Math.random() * 64), umbF: -1,
+      top: o.jacket ?? shirtC, skin: skinC, elbowL: b.elbowL, elbowR: b.elbowR, umbC: Math.floor(Math.random() * 64), umbF: -1,
     };
     return g;
   };
@@ -337,6 +337,19 @@
     } else if (mode === "talk") {
       A[1].sh.rotation.x = -0.5 - Math.sin(ph * 1.5) * 0.2; A[1].elbow.rotation.x = -1.1;
     }
+    // Suitcase (u.suitcase, set by whoever owns the person): the right hand grips the pull handle. Standing, the
+    // case is upright at the right side, arm hanging down to the handle. Walking, the arm reaches back a little and
+    // the case rolls behind on its wheels (the travel code tilts it so the handle lands exactly in the hand), with
+    // a small sway at the walking rhythm. Talking or on the phone uses the left hand instead.
+    u.caseHold = 0;
+    if (u.suitcase && ((mode === "stand" && !st.guard && !st.air) || mode === "talk" || mode === "phone")) {
+      const mv = Math.min(1, st.move || 0), a = A[1];
+      a.sh.rotation.set(lerp(-0.03, 0.4, mv) + Math.sin(ph) * 0.05 * mv, 0, lerp(0.25, 0.2, mv));
+      a.elbow.rotation.set(lerp(-0.2, -0.1, mv), 0, 0);
+      if (mode === "phone") { A[0].sh.rotation.set(-0.4, 0, -0.35); A[0].elbow.rotation.x = -2.5; u.head.rotation.z = -0.15; }
+      else if (mode === "talk") { A[0].sh.rotation.set(-0.5 - Math.sin(ph * 1.5) * 0.2, 0, -0.08); A[0].elbow.rotation.x = -1.1; }
+      u.caseHold = 1; u.caseMove = mv;
+    }
     // Rain: hold an umbrella up in the left hand (not while fighting, swimming, riding or lying down).
     const calm = (mode === "stand" && !st.guard && !st.air) || mode === "talk" || mode === "phone" || mode === "sit";
     if (P.rain && calm && !u.noUmb) {
@@ -411,12 +424,12 @@
     return {
       body, head, limbs, all,
       // Place person i: base = their world matrix (position, yaw, scale); swing from their walk phase and amount.
-      set(i, base, phase, move, top, skin, pants, umbrella) {
+      set(i, base, phase, move, top, skin, pants, umbrella, suitcase) {
         body.setMatrixAt(i, base); head.setMatrixAt(i, base);
         body.setColorAt(i, c.setHex(top)); head.setColorAt(i, c.setHex(skin));
         const sw = Math.sin(phase) * Math.min(1, move);
         for (const l of limbs) {
-          l.angle = (umbrella && l.name === "armL") ? -0.4 : sw * l.sign * l.size;
+          l.angle = (umbrella && l.name === "armL") ? -0.4 : (suitcase && l.name === "armR") ? 0.4 * Math.min(1, move) : sw * l.sign * l.size;   // suitcase: arm back to the pull handle
           lm.copy(base).multiply(l.pivot).multiply(rot.makeRotationX(l.angle));
           l.mesh.setMatrixAt(i, lm); l.mesh.setColorAt(i, c.setHex(l.name[0] === "l" ? pants : top));
         }
