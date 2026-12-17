@@ -100,7 +100,7 @@
   // Airport travellers. The only way in is the sensor gate, so their walking loops go through it: from the hotel
   // sidewalk across the airport road, in through the west lane, along the terminal doors and out through the east lane.
   // A few more stroll up and down the drop-off forecourt with their bags.
-  add("civ", -100, W.TERMINAL_Z + 10.4, { yaw: Math.PI, name: "Traveller Jo", look: { shirt: 0xe8590c } });
+  add("civ", -100, W.TERMINAL_Z + 10.4, { yaw: Math.PI, name: "Traveller Jo", look: { shirt: 0xe8590c } }).bag = true;   // rolling suitcase (drawn by mc-travel)
   {
     const G = W.GATE, inX = G.lanes[0][0] + 1.1, outX = G.lanes[1][1] - 1.0, kerb = W.TERMINAL_Z + 10.6;   // walk at the lane edges, clear of the cars
     const gateRing = [[inX, -141.6], [inX, kerb], [outX, kerb], [outX, -141.6]];
@@ -110,7 +110,7 @@
       const [ax, az] = ring[k], [bx, bz] = ring[(k + 1) % 4], x = ax + (bx - ax) * t, z = az + (bz - az) * t;
       if (W.hits(x, z, 0.4)) continue;
       const n = add("civ", x, z, { ring, state: "walk", look: { shirt: pick([0xe8590c, 0x1971c2, 0x2f9e44, 0xae3ec9, 0xf08c00]) } });
-      n.dir = 1; n.wp = (k + 1) % 4; n.traveller = true; n.name = "Traveller " + n.name;
+      n.dir = 1; n.wp = (k + 1) % 4; n.traveller = true; n.bag = true; n.name = "Traveller " + n.name;
     }
   }
 
@@ -631,6 +631,7 @@
     else if (n.chat && n.move < 0.2 && Math.sin(n.t * 0.7 + n.phase) > 0) mode = "talk";
     const y = n.state === "swim" ? (n.swim.pond ? W.POND.y : W.SEA_Y) - 0.66 : n.state === "sit" ? W.ground(n.x, n.z) : n.y;
     m.position.set(n.x, y, n.z); m.rotation.y = n.yaw;
+    m.userData.suitcase = !!n.bag;
     P.pose(m, { mode, act, side: s, phase: n.phase, move: Math.min(1, n.move), run: n.move > 1.1, guard: (n.hostile || n.chase) && mode === "stand" });
     P.lod(m, dist);
     if (n.bubble) n.bubble.position.set(n.x, y + 2.3, n.z);
@@ -695,7 +696,7 @@
           const bob = n.move > 0.1 ? Math.abs(Math.sin(n.phase)) * 0.04 : 0;
           n.phase += dt * 6 * Math.min(1, n.move);
           crowdM.compose(cpos.set(n.x, n.y + bob, n.z), cq.setFromAxisAngle(cup, n.yaw), csc.setScalar(n.model.userData.scale));
-          n.ci = ci; crowd.set(ci, crowdM, n.phase, n.move, n.model.userData.top, n.model.userData.skin, n.model.userData.pal[2].getHex(), P.rain && n.move < 1.1);
+          n.ci = ci; crowd.set(ci, crowdM, n.phase, n.move, n.model.userData.top, n.model.userData.skin, n.model.userData.pal[2].getHex(), P.rain && n.move < 1.1, n.bag);
           ci++;
         }
       }

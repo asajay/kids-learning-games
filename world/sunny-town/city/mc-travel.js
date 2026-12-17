@@ -118,13 +118,74 @@
     b.t.needsUpdate = true;
   }
 
-  // ---------- Suitcases (two InstancedMeshes for everyone carrying one) ----------
+  // ---------- Suitcases (four InstancedMeshes for everyone carrying one: 4 draw calls in all) ----------
+  // A hard-shell spinner case: rounded shell with raised ribs (in the owner's colour), a dark zip seam all round,
+  // corner guards, four spinner wheels, a top carry handle, a luggage tag, and a telescopic pull handle whose
+  // rods slide out to reach the owner's hand. Its own space: the origin is on the ground under the handle-side
+  // wheels, +Y up, the handle face looks along +Z (towards the owner), the shell runs back along -Z.
+  const CW = 0.4, CH = 0.56, CD = 0.24, CB = 0.055, TOP = CB + CH, Z0 = -0.015;   // width, shell height, depth, wheel gap
+  const vcol = (g, hex) => { const q = g.index ? g.toNonIndexed() : g; const c = new THREE.Color(hex), n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); return q; };
+  const joinC = list => { const g = MC.mergeGeos(list); let o = 0; const a = new Float32Array(g.attributes.position.count * 3); for (const q of list) { a.set(q.attributes.color.array, o * 3); o += q.attributes.position.count; } g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g; };
+  // Rounded box: rows of the grid bunch up near the edges, then every point is pushed out to radius r round the
+  // inner box, so edges and corners are smooth and normals come out exact.
+  function roundBox(w, h, d, r, m = 3) {
+    const n = 2 * m + 1, g = new THREE.BoxGeometry(1, 1, 1, n, n, n), P0 = g.attributes.position, N0 = g.attributes.normal;
+    const half = [w / 2, h / 2, d / 2], v = [0, 0, 0], q = [0, 0, 0];
+    const remap = (t, hf) => { const k = Math.round((t + 0.5) * n); return k <= m ? -hf + r * k / m : k >= n - m ? hf - r * (n - k) / m : -hf + r + (hf * 2 - r * 2) * (k - m) / (n - 2 * m); };
+    for (let i = 0; i < P0.count; i++) {
+      v[0] = remap(P0.getX(i), half[0]); v[1] = remap(P0.getY(i), half[1]); v[2] = remap(P0.getZ(i), half[2]);
+      for (let a = 0; a < 3; a++) q[a] = Math.max(-half[a] + r, Math.min(half[a] - r, v[a]));
+      let dx = v[0] - q[0], dy = v[1] - q[1], dz = v[2] - q[2]; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      P0.setXYZ(i, q[0] + dx * r, q[1] + dy * r, q[2] + dz * r); N0.setXYZ(i, dx, dy, dz);
+    }
+    g.deleteAttribute("uv"); return g;
+  }
+  const lite = MC.Q.detail < 1, seg = lite ? 2 : 3;
+  const midZ = Z0 - CD / 2, midY = CB + CH / 2;
+  const shellParts = [vcol(roundBox(CW, CH, CD, 0.045, seg).translate(0, midY, midZ), 0xffffff)];
+  for (const x of [-0.13, -0.045, 0.045, 0.13]) for (const sz of [1, -1])   // raised ribs on both big faces
+    shellParts.push(vcol(roundBox(0.034, CH - 0.11, 0.016, 0.007, 1).translate(x, midY, midZ + sz * (CD / 2 + 0.002)), 0xe6e6e6));
+  const caseShell = joinC(shellParts);
+  const DARK = 0x26282b, BLACK = 0x121314;
+  const trim = [
+    vcol(roundBox(CW + 0.008, CH + 0.008, 0.016, 0.047, seg).translate(0, midY, midZ), DARK),                 // zip seam all round
+    vcol(new THREE.BoxGeometry(0.018, 0.04, 0.006).translate(0.08, TOP + 0.001, midZ + 0.012), 0xadb5bd),   // zip pull
+    vcol(roundBox(0.29, 0.04, 0.04, 0.012, 1).translate(0, TOP - 0.012, Z0 - 0.014), DARK),                  // handle housing on top
+    vcol(roundBox(0.03, 0.035, 0.03, 0.01, 1).translate(-0.065, TOP + 0.01, midZ), DARK),                   // top carry handle: posts
+    vcol(roundBox(0.03, 0.035, 0.03, 0.01, 1).translate(0.065, TOP + 0.01, midZ), DARK),
+    vcol(roundBox(0.16, 0.022, 0.034, 0.01, 1).translate(0, TOP + 0.032, midZ), DARK),                      //   and grip
+    vcol(new THREE.BoxGeometry(0.006, 0.05, 0.004).translate(0.045, TOP + 0.005, midZ + 0.018), DARK),     // tag strap
+    vcol(new THREE.BoxGeometry(0.05, 0.075, 0.005).rotateZ(0.12).translate(0.05, TOP - 0.045, midZ + CD / 2 + 0.006), 0xffd43b),   // luggage tag
+    vcol(new THREE.BoxGeometry(0.036, 0.022, 0.002).rotateZ(0.12).translate(0.05, TOP - 0.04, midZ + CD / 2 + 0.0092), 0xf8f9fa),  //   its label
+    vcol(new THREE.BoxGeometry(0.07, 0.016, 0.003).translate(0, TOP - 0.1, midZ - CD / 2 - 0.011), 0xced4da),                     // badge on the front
+  ];
+  for (const sx of [-1, 1]) for (const zz of [Z0 - 0.03, Z0 - CD + 0.03]) {
+    const x = sx * (CW / 2 - 0.035);
+    trim.push(vcol(roundBox(0.075, 0.06, 0.075, 0.02, 1).translate(sx * (CW / 2 - 0.03), CB + 0.025, zz + (zz > midZ ? 0.003 : -0.003)), DARK));   // bottom corner guard
+    trim.push(vcol(roundBox(0.06, 0.04, 0.06, 0.016, 1).translate(sx * (CW / 2 - 0.03), TOP - 0.018, zz + (zz > midZ ? 0.003 : -0.003)), DARK)); // top corner guard
+    trim.push(vcol(new THREE.CylinderGeometry(0.018, 0.022, 0.02, lite ? 6 : 10).translate(x, CB - 0.006, zz), DARK));                        // swivel
+    trim.push(vcol(new THREE.BoxGeometry(0.012, 0.05, 0.05).translate(x - 0.018, CB - 0.025, zz), DARK));                                      // fork
+    trim.push(vcol(new THREE.CylinderGeometry(0.026, 0.026, 0.022, lite ? 8 : 14).rotateZ(Math.PI / 2).translate(x + 0.002, 0.026, zz), BLACK)); // wheel
+    trim.push(vcol(new THREE.CylinderGeometry(0.012, 0.012, 0.024, 6).rotateZ(Math.PI / 2).translate(x + 0.002, 0.026, zz), 0x868e96));        // hub
+  }
+  const caseTrim = joinC(trim);
+  const rodG = joinC([-1, 1].map(s => vcol(new THREE.CylinderGeometry(0.009, 0.009, 1, 8).translate(s * 0.115, 0.5, Z0 - 0.014), 0xffffff)));   // 1 m tall: scaled to the pull-out
+  const gripG = joinC([
+    vcol(roundBox(0.27, 0.03, 0.038, 0.013, 1).translate(0, 0.022, Z0 - 0.014), DARK),
+    ...[-1, 1].map(s => vcol(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 8).translate(s * 0.115, 0, Z0 - 0.014), DARK)),
+  ]);
+  const GRIP_UP = 0.022, GH = TOP - 0.03 + GRIP_UP;      // grip centre above the rod tops; its height with the rods in
   const BAGS = 32;
-  const bagBody = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.5, 0.22).translate(0, 0.34, 0), MC.mat(0xffffff, 0.5, 0.1), BAGS);
-  const bagHandle = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.42, 0.03).translate(0, 0.79, -0.02), MC.mat(0x343a40, 0.4, 0.6), BAGS);
-  const BAG_COLS = [0x1c7ed6, 0xe03131, 0x2f9e44, 0x212529, 0xf08c00, 0xae3ec9, 0x495057].map(c => new THREE.Color(c));
-  for (const m of [bagBody, bagHandle]) { m.count = 0; m.frustumCulled = false; m.castShadow = true; scene.add(m); }
-  const bm = new THREE.Matrix4(), bq = new THREE.Quaternion(), bp = new THREE.Vector3(), bs = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  const vMat = (r, m) => MC.mat(0xffffff, r, m, { vertexColors: true });
+  const bagBody = new THREE.InstancedMesh(caseShell, vMat(0.32, 0.08), BAGS);
+  const bagTrim = new THREE.InstancedMesh(caseTrim, vMat(0.6, 0.1), BAGS);
+  const bagRods = new THREE.InstancedMesh(rodG, MC.mat(0xc8ccd0, 0.25, 0.9, { vertexColors: true }), BAGS);
+  const bagGrip = new THREE.InstancedMesh(gripG, vMat(0.55, 0.05), BAGS);
+  const BAG_COLS = [0x1c7ed6, 0xc92a2a, 0x2f9e44, 0x2b2d31, 0xf08c00, 0x9c36b5, 0xadb5bd, 0x1b2a4a, 0x0c8599, 0xf3a6b8, 0x7a1f2b, 0xe9ecef].map(c => new THREE.Color(c));
+  const bagMeshes = [bagBody, bagTrim, bagRods, bagGrip];
+  for (const m of bagMeshes) { m.count = 0; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.name = "suitcases"; scene.add(m); }
+  const bm = new THREE.Matrix4(), bm2 = new THREE.Matrix4(), bq = new THREE.Quaternion(), bp = new THREE.Vector3(), bs = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  const bHand = new THREE.Vector3(), bE = new THREE.Euler(0, 0, 0, "YXZ"), bOff = new THREE.Matrix4(), bArm = new THREE.Matrix4();
 
   // ---------- State ----------
   const trips = new Set();          // everyone on a trip who is out in the world
@@ -382,21 +443,62 @@
       const arrRows = [[arr.no, arr.city, arrStatus, arrStatus === "IN THE AIR" ? "#74c0fc" : "#69db7c"], ...past.arr];
       boards[0].rows = depRows; boards[1].rows = arrRows;
       if ((this.bt = (this.bt || 0) - dt) <= 0) { this.bt = 0.5; boards.forEach(drawBoard); }
-      // Suitcases next to their owners.
-      let k = 0;
-      for (const n of npcs) {
-        if (!n.bag || k >= BAGS || n.dist > 120 || (n.lod !== 1 && n.lod !== 2)) continue;
-        const s = Math.sin(n.yaw), c = Math.cos(n.yaw);
-        bp.set(n.x + c * -0.38 - s * 0.32, n.y, n.z - s * -0.38 - c * 0.32);
-        bm.compose(bp, bq.setFromAxisAngle(up, n.yaw + 0.25), bs);
-        bagBody.setMatrixAt(k, bm); bagHandle.setMatrixAt(k, bm); bagBody.setColorAt(k, n.bagCol || BAG_COLS[0]);
-        k++;
-      }
-      bagBody.count = bagHandle.count = k;
-      bagBody.instanceMatrix.needsUpdate = bagHandle.instanceMatrix.needsUpdate = true;
-      if (bagBody.instanceColor) bagBody.instanceColor.needsUpdate = true;
     },
   });
+
+  // Suitcases go in their owners' hands. Placed at the start of every render (after the hands have moved), so
+  // they never lag a frame behind. The case leans back on its wheels just far enough for the pull handle to end
+  // exactly in the hand: wheels on the ground, rods slid out further while walking, case upright while standing.
+  const caseAt = (k, n, hx, hy, hz, yaw, mv, s) => {
+    const h = hy - n.y;
+    const ext = clamp(lerp(h / s - GH, 0.42, mv), 0.02, 0.5);   // rods pulled out (metres, in case units)
+    const L = (GH + ext) * s;
+    const tilt = Math.acos(clamp(h / L, -1, 1));
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), back = L * Math.sin(tilt);
+    bp.set(hx - fx * back, n.y, hz - fz * back);
+    bE.set(tilt, yaw, 0); bq.setFromEuler(bE); bs.setScalar(s);
+    bm.compose(bp, bq, bs);
+    put(k, n, ext);
+  };
+  const put = (k, n, ext) => {
+    bagBody.setMatrixAt(k, bm); bagTrim.setMatrixAt(k, bm);
+    bagRods.setMatrixAt(k, bm2.copy(bm).multiply(bOff.makeScale(1, ext, 1).setPosition(0, TOP - 0.03, 0)));
+    bagGrip.setMatrixAt(k, bm2.copy(bm).multiply(bOff.makeTranslation(0, TOP - 0.03 + ext, 0)));
+    bagBody.setColorAt(k, n.bagCol || (n.bagCol = BAG_COLS[Math.floor(Math.random() * BAG_COLS.length)]));
+  };
+  const lerp = MC.lerp, cr0 = new THREE.Vector3();
+  const prevBR = scene.onBeforeRender;
+  scene.onBeforeRender = function (...args) {
+    if (prevBR) prevBR.apply(this, args);
+    let k = 0;
+    for (const n of npcs) {
+      if (!n.bag || k >= BAGS || n.dist > 120 || (n.lod !== 1 && n.lod !== 2)) continue;
+      const u = n.model.userData, s = u.scale || 1;
+      if (n.lod === 2 && n.model.visible) {
+        if (u.caseHold) {
+          u.elbowR.updateWorldMatrix(false, false);
+          bHand.set(0, P_HAND[0], P_HAND[1]).applyMatrix4(u.elbowR.matrixWorld);
+          caseAt(k, n, bHand.x, bHand.y, bHand.z, n.yaw, u.caseMove || 0, s);
+        } else {
+          // Hands busy (a fight, a fall, sitting): the case stands on its own at their right side.
+          const c = Math.cos(n.yaw), sn = Math.sin(n.yaw);
+          bm.compose(bp.set(n.x + c * 0.42 * s, n.y, n.z - sn * 0.42 * s), bq.setFromAxisAngle(up, n.yaw), bs.setScalar(s));
+          put(k, n, 0.02);
+        }
+      } else if (n.lod === 1 && MC.crowd) {
+        // Far crowd figure: its right arm reaches back to the handle (see People.crowd).
+        const arm = MC.crowd.limbs.find(l => l.name === "armR");
+        if (!arm || n.ci === undefined) continue;
+        arm.mesh.getMatrixAt(n.ci, bArm);
+        cr0.set(0, -0.55, 0).applyMatrix4(bArm);
+        caseAt(k, n, cr0.x, cr0.y, cr0.z, n.yaw, Math.min(1, n.move), s);
+      } else continue;
+      k++;
+    }
+    for (const m of bagMeshes) { m.count = k; m.instanceMatrix.needsUpdate = true; }
+    if (bagBody.instanceColor) bagBody.instanceColor.needsUpdate = true;
+  };
+  const P_HAND = MC.People.HAND;
 
   // What travellers say when you talk to them.
   MC.travelTalk = n => {
