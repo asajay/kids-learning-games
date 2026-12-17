@@ -297,7 +297,7 @@
     pow((player.x + n.x) / 2, n.y + 1.45, (player.z + n.z) / 2);
     // Knock back.
     const dx = n.x - player.x, dz = n.z - player.z, d = Math.hypot(dx, dz) || 1, kb = kind === "kick" ? 0.9 : 0.5;
-    MC.tryMove(n, dx / d * kb, dz / d * kb, 0.3, 0.55, { extra: (x, z) => MC.dynamicHit(x, z, 0.3, n) });
+    MC.tryMove(n, dx / d * kb, dz / d * kb, 0.3, 0.55, { extra: (x, z) => MC.dynamicMoveHit(n, n.x, n.z, x, z, 0.3) });
     foe.n = n; foe.t = 5;
     if (n.state === "sit") standNpc(n);
     // Who cares about being hit?
@@ -461,7 +461,7 @@
     else n.pblock = Math.max(0, n.pblock - dt);
     n.yaw += wrapAngle(head - n.yaw) * Math.min(1, dt * 8);
     tmp.x = n.x; tmp.z = n.z; tmp.y = n.y;
-    const opts = { extra: ghost ? (x, z) => MC.dynamicHitNoPeople(x, z, 0.3, n) : (x, z) => MC.dynamicHit(x, z, 0.3, n), noWater: 0.9 };
+    const opts = { extra: ghost ? (x, z) => MC.dynamicHitNoPeople(x, z, 0.3, n) : (x, z) => MC.dynamicMoveHit(n, n.x, n.z, x, z, 0.3), noWater: 0.9 };
     MC.tryMove(n, Math.sin(head) * step, Math.cos(head) * step, 0.3, 0.55, opts);
     let moved = Math.hypot(n.x - tmp.x, n.z - tmp.z);
     if (moved < step * 0.3) {
