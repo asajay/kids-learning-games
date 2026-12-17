@@ -1150,7 +1150,7 @@
       if (awayFrom && Math.hypot(px - awayFrom.x, pz - awayFrom.z) < 70) continue;
       const v = spawn(kind, 0, 0, 0, { traffic: true });
       Object.assign(v, probe);
-      v.x = v.path[0][0]; v.z = v.path[0][1]; v.y = 0; v.yaw = Math.atan2(v.path[1][0] - v.x, v.path[1][1] - v.z);
+      v.x = v.path[0][0]; v.z = v.path[0][1]; v.y = 0; v.yaw = v.head = v.headS = Math.atan2(v.path[1][0] - v.x, v.path[1][1] - v.z);
       v.cruise = kind === "cycle" ? rr(4.5, 6) : kind === "motorbike" ? rr(10, 13) : rr(9, 13); v.wait = 0;
       addDriver(v);
       trafficCars.push(v);
@@ -1188,7 +1188,7 @@
     let i = 1; while (shuttleLen[i] < want) i++;
     const [ax, az] = shuttlePath[i - 1], [bx, bz] = shuttlePath[i % shuttlePath.length];
     const v = spawn(kind, ax, az, Math.atan2(bx - ax, bz - az), { traffic: true });
-    Object.assign(v, { path: shuttlePath, pi: i % shuttlePath.length, turn: 0, shuttle: true, stopT: 0, wait: 0, cruise: kind === "cycle" ? 5 : kind === "motorbike" ? 8 : 7.5 });
+    Object.assign(v, { head: v.yaw, headS: v.yaw, path: shuttlePath, pi: i % shuttlePath.length, turn: 0, shuttle: true, stopT: 0, wait: 0, cruise: kind === "cycle" ? 5 : kind === "motorbike" ? 8 : 7.5 });
     addDriver(v); shuttles.push(v);
   });
   MC.shuttles = shuttles;
@@ -1218,7 +1218,7 @@
       let move = car.speed * dt;
       while (move > 0) {
         const [tx, tz] = P[car.pi], dx = tx - car.x, dz = tz - car.z, d = Math.hypot(dx, dz);
-        if (d > 0.01) { const ny = Math.atan2(dx, dz); car.steer = clamp(wrapAngle(ny - car.yaw) * 6, -1, 1); car.yaw = ny; }
+        if (d > 0.01) car.head = Math.atan2(dx, dz);
         if (d > move) { car.x += dx / d * move; car.z += dz / d * move; break; }
         car.x = tx; car.z = tz; move -= d;
         if (hold(car.pi)) { car.speed = 0; break; }
@@ -1226,9 +1226,26 @@
       }
       if (car.speed === 0 && Math.hypot(P[car.pi][0] - car.x, P[car.pi][1] - car.z) < 0.01) hold(car.pi);   // keep counting the stop
       car.y = 0;
+      faceAlong(car, dt);
       placeMesh(car, dt);
       if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }
+  }
+  // Path followers (traffic and the airport shuttles) walk a polyline whose corners are 11-22 degrees apart.
+  // Snapping the body to each new segment made every turn a series of little jerks (very visible on a thin
+  // bike with its rider). Instead the body turns smoothly towards the path heading, the front wheels steer to
+  // match the turn, and bikes lean into it the way a real rider does (tan lean = speed x turn rate / g).
+  function faceAlong(car, dt) {
+    if (car.head === undefined) car.head = car.yaw;
+    if (car.headS === undefined) car.headS = car.yaw;
+    // Two gentle smoothing stages (about 0.1 s in all), so a turn also starts and ends softly, not with a kick.
+    const prev = car.yaw, k = 1 - Math.exp(-18 * dt);
+    car.headS = wrapAngle(car.headS + wrapAngle(car.head - car.headS) * k);
+    car.yaw = wrapAngle(prev + wrapAngle(car.headS - prev) * k);
+    const rate = dt > 0 ? wrapAngle(car.yaw - prev) / dt : 0, sp = Math.abs(car.speed);
+    const wantSteer = sp > 0.3 ? clamp(Math.atan(car.def.len * 0.6 * rate / sp) / 0.45, -1, 1) : 0;
+    car.steer = damp(car.steer, wantSteer, 10, dt);
+    if (car.def.bike) car.roll = damp(car.roll, clamp(Math.atan(car.speed * rate / 9.8), -0.45, 0.45), 8, dt);
   }
   function aheadBlocked(car) {
     const s = Math.sin(car.yaw), c = Math.cos(car.yaw), look = 4.5 + Math.abs(car.speed) * 0.7;
@@ -1270,14 +1287,15 @@
           if (car.pi === car.junctionAt && reserved.get(car.junction) !== car) { move = 0; car.speed = 0; break; }
           car.pi++;
         } else { car.x += dx / d * move; car.z += dz / d * move; move = 0; }
-        if (d > 0.01) car.yaw = Math.atan2(dx, dz);
+        if (d > 0.01) car.head = Math.atan2(dx, dz);
       }
       if (car.pi >= car.path.length) {
         // Left the junction: free it and plan the next block.
         if (reserved.get(car.junction) === car) reserved.delete(car.junction);
         car.from = car.to; car.to = car.next; car.next = planNext(car); buildPath(car); car.pi = 1;
       }
-      car.y = 0; car.steer = 0;
+      car.y = 0;
+      faceAlong(car, dt);
       placeMesh(car, dt);
       if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }
@@ -1665,10 +1683,7 @@
     $("speedo").textContent = `${Math.round(Math.abs(v.speed) * 3.6)} km/h`;
     // Rider on bikes and cycles; inside cars you're hidden.
     const m = player.model;
-    if (v.def.bike) {
-      m.visible = true;
-      poseRider(m, v, { phase: v.spin * 0.5, headYaw: clamp(player.headYaw, -1.2, 1.2), headPitch: player.headPitch });
-    } else m.visible = false;
+    m.visible = !!v.def.bike;   // the rider is posed after placeMesh (below), so the feet follow this frame's pedals
   }
   // The rider is glued to the bike: the seat point and the rotation both come from the bike body's own
   // world matrix (after placeMesh), so leaning, wheelies and ramps can never pull the rider off the seat.
@@ -1686,7 +1701,11 @@
       updatePlayerVehicle(dt);
       for (const v of vehicles) if (!v.traffic && v !== player.vehicle && (!v.onGround || Math.abs(v.speed) > 0.05)) { drive(v, dt, { fwd: 0, turn: 0, hand: true }); placeMesh(v, dt); }
       for (const v of vehicles) if (v.doorT > 0) updateDoor(v, dt);
-      if (player.vehicle) { placeMesh(player.vehicle, dt); if (player.vehicle.def.bike) placeRider(player.vehicle); }
+      if (player.vehicle) {
+        const v = player.vehicle;
+        placeMesh(v, dt);
+        if (v.def.bike) { poseRider(player.model, v, { phase: v.spin * 0.5, headYaw: clamp(player.headYaw, -1.2, 1.2), headPitch: player.headPitch }); placeRider(v); }
+      }
       updateTraffic(dt);
       updateShuttles(dt);
       updatePlane(dt);
@@ -1707,6 +1726,21 @@
       if (player.vehicle) MC.mapMarkers.push({ x: player.vehicle.x, z: player.vehicle.z, color: "#ffd43b", r: 2 });
     },
   });
+  // Is a moving vehicle that casts a real shadow on screen? The shadow map is normally redrawn only every few
+  // frames (it is a big part of the GPU's work); that is fine for buildings and trees, but a moving vehicle's
+  // shadow then lags behind it and jumps forward every few frames, which made bikes and their riders look
+  // jerky. While one is in view the game redraws the shadow map every frame.
+  const camFr = new THREE.Frustum(), camPV = new THREE.Matrix4(), castSph = new THREE.Sphere();
+  MC.movingCaster = cam => {
+    let ready = false;
+    for (const v of vehicles) {
+      if (!v.cast || !v.mesh.visible || (Math.abs(v.speed) < 0.05 && v.onGround && !v.doorT)) continue;
+      if (!ready) { ready = true; cam.updateMatrixWorld(); camPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); camFr.setFromProjectionMatrix(camPV); }
+      castSph.center.set(v.x, v.y + 1, v.z); castSph.radius = v.def.len * 0.6 + 2.5;   // + room for its shadow on the road
+      if (camFr.intersectsSphere(castSph)) return true;
+    }
+    return false;
+  };
   // Test hooks.
   Object.assign(window.MetroCity, { vehicles, enter, exit, steal, drive, blocked, trafficCars, plane: () => ({ pos: planePos.clone(), s: planeS, L: FP.L, speed: planeSpeed, pitch: planePitch, bank: planeBank, yaw: plane.g.rotation.y, hold: planeHold, g: plane.g, ga: !!ga, rto, goArounds: gaStats.count }),
     planeSet: (s, hold = 0, speed = speedAt(s)) => { planeS = s; planeHold = hold; planeSpeed = speed; ga = null; rto = false; }, planeMarks: { ...M8, FIN, TD, S_LO } });

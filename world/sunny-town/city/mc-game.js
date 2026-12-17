@@ -771,7 +771,8 @@
   }
   function render() {
     frameNo++;
-    if (Q.shadows) renderer.shadowMap.needsUpdate = frameNo < 3 || frameNo % Q.shadowEvery === 0;
+    // Shadows are redrawn every few frames, but every frame while a moving vehicle is in view (else its shadow lags and jumps).
+    if (Q.shadows) renderer.shadowMap.needsUpdate = frameNo < 3 || frameNo % Q.shadowEvery === 0 || !!(MC.movingCaster && MC.movingCaster(camera));
     const q = gpuBegin();
     MC.FX.render(renderer, scene, camera, 1 / 60);
     gpuEnd(q);
@@ -792,5 +793,5 @@
   requestAnimationFrame(frame);
 
   // Test hooks (used by the automated border tests).
-  window.MetroCity = { MC, W, player, step: n => { for (let i = 0; i < n; i++) update(1 / 30); }, render, renderer, scene, camera, start: resume, keys, input };
+  window.MetroCity = { MC, W, player, step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); }, render, renderer, scene, camera, start: resume, keys, input };
 })();
