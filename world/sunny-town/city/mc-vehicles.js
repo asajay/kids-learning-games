@@ -684,10 +684,11 @@
 
   // ---------- Vehicle objects ----------
   const vehicles = MC.vehicles = [];
+  let vehId = 0;
   function spawn(kind, x, z, yaw, opts = {}) {
     const color = opts.color ?? (kind === "taxi" ? 0xf2c200 : kind === "police" ? 0xf1f3f5 : MC.pick(PAINTS));
     const mesh = MC.makeVehicleMesh(kind, color);
-    const v = { kind, def: DEFS[kind], x, z, y: W.ground(x, z), yaw, speed: 0, vy: 0, onGround: true, pitch: 0, roll: 0, steer: 0, airT: 0, mesh, color, slot: opts.slot || null, parked: !!opts.parked, traffic: !!opts.traffic, spin: 0 };
+    const v = { id: ++vehId, kind, def: DEFS[kind], x, z, y: W.ground(x, z), yaw, speed: 0, vy: 0, onGround: true, pitch: 0, roll: 0, steer: 0, airT: 0, mesh, color, slot: opts.slot || null, parked: !!opts.parked, traffic: !!opts.traffic, spin: 0 };
     scene.add(mesh); vehicles.push(v); placeMesh(v, 0);
     return v;
   }
@@ -722,8 +723,30 @@
     if (MC.planeHit && MC.planeHit(x, z, r)) return true;
     return false;
   };
-  // Can this vehicle stand here? (walls, border, other things, too-high ground, water)
-  function blocked(v, x, z, yaw) {
+  // How deep a round thing (x, z, r) sits inside one vehicle: the sum of its circle overlaps (0 = free).
+  function circleDepth(o, x, z, r) {
+    let d = 0;
+    for (const [cx, cz, cr] of circlesOf(o)) { const p = cr + r - Math.hypot(cx - x, cz - z); if (p > 0) d += p; }
+    return d;
+  }
+  // The move rule that can never trap anyone. Old rule: "is the new spot touching a vehicle?" Once a car had been
+  // pushed into you (traffic swinging round a corner, a crash), EVERY step touched it, so you froze on the spot.
+  // New rule, per vehicle: a step is only refused if it goes DEEPER into that vehicle while also getting closer to
+  // its middle (or it was not touching it before). Stepping out, backing off or sliding along it is always fine.
+  const deeper = (d0, dn, c0, cn) => dn > 1e-4 && dn > d0 + 1e-4 && (d0 <= 1e-4 || cn <= c0 + 1e-4);
+  MC.dynamicMoveHit = function (self, ox, oz, nx, nz, r = 0.35) {
+    for (const o of vehicles) {
+      if (o === self || (self === player && o === player.vehicle)) continue;
+      if (Math.abs(o.x - nx) > 6 || Math.abs(o.z - nz) > 6) continue;
+      if (deeper(circleDepth(o, ox, oz, r), circleDepth(o, nx, nz, r), Math.hypot(ox - o.x, oz - o.z), Math.hypot(nx - o.x, nz - o.z))) return true;
+    }
+    // People and the plane block a step into them, but never a step away from them.
+    const ps = self === player ? undefined : self;
+    const other = (x, z) => (MC.peopleHit && MC.peopleHit(x, z, r, ps)) || (MC.planeHit && MC.planeHit(x, z, r));
+    return other(nx, nz) && !other(ox, oz);
+  };
+  // Can this vehicle stand here, ignoring other vehicles and people? (walls, border, too-high ground, water)
+  function staticBlocked(v, x, z, yaw) {
     const lim = W.LIMIT, seaLim = W.SEA_LIMIT;
     const offs = v.def.circles;
     let k = 0;
@@ -734,12 +757,102 @@
       const g = W.ground(cx, cz);
       if (g - v.y > v.def.step + slopeAllow) return "step";
       const w = W.water(cx, cz); if (w !== null && w - g > 0.3) return "water";
-      if (MC.dynamicHit(cx, cz, r, v)) return "thing";
-      if (v !== player.vehicle && !player.vehicle && (player.x - cx) ** 2 + (player.z - cz) ** 2 < (r + 0.4) ** 2) return "thing";
     }
     return null;
   }
+  // How much this vehicle (at a pose) overlaps one other vehicle.
+  function pairDepth(v, x, z, yaw, o) {
+    let d = 0;
+    for (const [cx, cz, r] of circlesOf(v, x, z, yaw)) d += circleDepth(o, cx, cz, r);
+    return d;
+  }
+  // Can this vehicle move to this pose? (walls, border, other things, too-high ground, water)
+  // Other vehicles (and you on foot) only block a move that makes the overlap worse, so two vehicles that ended
+  // up touching (a crash, traffic swinging round a corner) can always back off, turn away or slide apart.
+  function blocked(v, x, z, yaw) {
+    const st = staticBlocked(v, x, z, yaw);
+    if (st) return st;
+    for (const o of vehicles) {
+      if (o === v || Math.abs(o.x - x) > 9 || Math.abs(o.z - z) > 9) continue;
+      if (deeper(pairDepth(v, v.x, v.z, v.yaw, o), pairDepth(v, x, z, yaw, o), Math.hypot(v.x - o.x, v.z - o.z), Math.hypot(x - o.x, z - o.z))) return "thing";
+    }
+    if (v !== player.vehicle && !player.vehicle) {
+      const pd = (px, pz, pyaw) => { let d = 0; for (const [cx, cz, r] of circlesOf(v, px, pz, pyaw)) d += Math.max(0, r + 0.4 - Math.hypot(player.x - cx, player.z - cz)); return d; };
+      if (deeper(pd(v.x, v.z, v.yaw), pd(x, z, yaw), Math.hypot(v.x - player.x, v.z - player.z), Math.hypot(x - player.x, z - player.z))) return "thing";
+    }
+    const other = (px, pz, pyaw) => circlesOf(v, px, pz, pyaw).some(([cx, cz, r]) => (MC.peopleHit && MC.peopleHit(cx, cz, r, v)) || (MC.planeHit && MC.planeHit(cx, cz, r)));
+    if (other(x, z, yaw) && !other(v.x, v.z, v.yaw)) return "thing";
+    return null;
+  }
   MC.vehicleBlocked = blocked;
+
+  // ---------- Push apart: nothing stays inside anything else ----------
+  // Every frame, two vehicles that overlap are eased apart along the line between their touching circles
+  // (about 4 m/s at most, so it looks like a bump, not a teleport), and so are you and a vehicle you are
+  // standing inside. Each side takes half the push; if one side is against a wall it takes none and the
+  // other takes it all. A traffic car steering round a stuck car (passing) and the car it passes are left alone.
+  const PUSH = 4;
+  function pairPush(a, b) {
+    let depth = 0;
+    for (const [ax, az, ar] of circlesOf(a)) for (const [bx, bz, br] of circlesOf(b)) depth = Math.max(depth, ar + br - Math.hypot(ax - bx, az - bz));
+    if (depth <= 0) return null;
+    // Push along the line between the two middles (the way out that is never "through" the other one).
+    let nx = a.x - b.x, nz = a.z - b.z, len = Math.hypot(nx, nz);
+    if (len < 1e-3) { nx = Math.sin(a.yaw + Math.PI / 2); nz = Math.cos(a.yaw + Math.PI / 2); len = 1; }   // dead centre: sideways
+    return { nx: nx / len, nz: nz / len, depth };
+  }
+  function nudge(v, dx, dz) {
+    const x = v.x + dx, z = v.z + dz;
+    if (staticBlocked(v, x, z, v.yaw)) return false;
+    v.x = x; v.z = z;
+    if (!v.traffic && v !== player.vehicle) { v.y = Math.max(v.y, W.ground(x, z)); v.onGround = true; placeMesh(v, 0); }
+    return true;
+  }
+  function separate(dt) {
+    const max = PUSH * dt;
+    for (let i = 0; i < vehicles.length; i++) {
+      const a = vehicles[i];
+      for (let j = i + 1; j < vehicles.length; j++) {
+        const b = vehicles[j];
+        if (Math.abs(a.x - b.x) > 7 || Math.abs(a.z - b.z) > 7) continue;
+        if (!a.onGround || !b.onGround || Math.abs(a.y - b.y) > 1.2) continue;   // one flying over the other off a ramp
+        const hit = pairPush(a, b);
+        if (!hit) continue;
+        const amt = Math.min(max, hit.depth + 0.02);
+        if (a.passing === b || b.passing === a) continue;
+        let wa = 0.5, wb = 0.5;
+        const movedA = wa && nudge(a, hit.nx * amt * wa, hit.nz * amt * wa);
+        const movedB = wb && nudge(b, -hit.nx * amt * wb, -hit.nz * amt * wb);
+        // One side is stuck against a wall: the other one takes the whole push.
+        if (!movedA && movedB && wa) nudge(b, -hit.nx * amt * wa, -hit.nz * amt * wa);
+        if (!movedB && movedA && wb) nudge(a, hit.nx * amt * wb, hit.nz * amt * wb);
+      }
+    }
+    // You on foot, inside a vehicle's outline (it swung into you, or you were standing there when it stopped).
+    if (!player.vehicle && player.mode !== "sit") {
+      for (const v of vehicles) {
+        if (Math.abs(v.x - player.x) > 6 || Math.abs(v.z - player.z) > 6) continue;
+        if (Math.abs(player.y - v.y) > 1.6) continue;
+        let nx = 0, nz = 0, depth = 0;
+        for (const [cx, cz, r] of circlesOf(v)) {
+          let dx = player.x - cx, dz = player.z - cz, d = Math.hypot(dx, dz);
+          const p = r + 0.36 - d;
+          if (p <= 0) continue;
+          if (d < 1e-3) { dx = Math.sin(v.yaw + Math.PI / 2); dz = Math.cos(v.yaw + Math.PI / 2); d = 1; }
+          nx += dx / d * p; nz += dz / d * p; depth = Math.max(depth, p);
+        }
+        const len = Math.hypot(nx, nz);
+        if (!depth || len < 1e-6) continue;
+        const amt = Math.min(PUSH * 1.5 * dt, depth + 0.01), x = player.x + nx / len * amt, z = player.z + nz / len * amt;
+        if (!W.hits(x, z, 0.35) && Math.abs(W.ground(x, z) - player.y) < 0.8) { player.x = x; player.z = z; }
+        else {
+          // You are pinned against a wall: the vehicle gives way instead.
+          nudge(v, -nx / len * amt, -nz / len * amt);
+        }
+      }
+    }
+  }
+  MC.separateVehicles = separate;
 
   // ---------- Driving physics ----------
   function drive(v, dt, ctl) {
@@ -1037,6 +1150,7 @@
   const XR = W.XR, ZR = W.ZR, LANE = 3;
   const node = (i, j) => ({ x: XR[i], z: ZR[j], i, j });
   const reserved = new Map();   // junction key -> car
+  MC._res = reserved;   // test hook
   const jkey = (i, j) => i * 100 + j;
   function neighbours(i, j) {
     const out = [];
@@ -1213,7 +1327,11 @@
       // The arm must be up before we roll under it.
       const lane = Math.abs(car.x - inX) < 3 ? 0 : Math.abs(car.x - outX) < 3 ? 1 : -1;
       if (lane >= 0 && Math.abs(car.z - G.armZ) < 4.5 && G.open[lane] < 0.9) want = 0;
-      if (aheadBlocked(car)) { want = 0; car.wait += dt; } else car.wait = 0;
+      const ab = aheadBlocked(car);
+      unjam(car, ab, dt);
+      const sway = car.passing ? steerRound(car, dt) : 0;
+      if (car.passing) want = Math.min(want, 3);
+      if (ab) { want = 0; car.wait += dt; } else car.wait = 0;
       car.speed = damp(car.speed, want, want < car.speed ? 5 : 1.5, dt);
       let move = car.speed * dt;
       while (move > 0) {
@@ -1226,7 +1344,7 @@
       }
       if (car.speed === 0 && Math.hypot(P[car.pi][0] - car.x, P[car.pi][1] - car.z) < 0.01) hold(car.pi);   // keep counting the stop
       car.y = 0;
-      faceAlong(car, dt);
+      { const h = car.head; if (sway) car.head = wrapAngle(h + sway * 0.3); faceAlong(car, dt); car.head = h; }   // nose turns a little while pulling out
       placeMesh(car, dt);
       if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }
@@ -1247,35 +1365,148 @@
     car.steer = damp(car.steer, wantSteer, 10, dt);
     if (car.def.bike) car.roll = damp(car.roll, clamp(Math.atan(car.speed * rate / 9.8), -0.45, 0.45), 8, dt);
   }
+  // What is in the way just ahead? Returns the vehicle, "person", or false.
+  // While steering round a stuck car (car.passing) that one car is ignored; everything else still counts.
   function aheadBlocked(car) {
     const s = Math.sin(car.yaw), c = Math.cos(car.yaw), look = 4.5 + Math.abs(car.speed) * 0.7;
     const check = (x, z, r) => { const dx = x - car.x, dz = z - car.z, fwd = dx * s + dz * c, side = Math.abs(dx * c - dz * s); return fwd > 1.5 && fwd < look + r && side < 1.3 + r; };
-    for (const v of vehicles) { if (v === car) continue; if (Math.abs(v.x - car.x) > 25 || Math.abs(v.z - car.z) > 25) continue; for (const [x, z, r] of circlesOf(v)) if (check(x, z, r)) return true; }
+    for (const v of vehicles) {
+      if (v === car) continue; if (Math.abs(v.x - car.x) > 25 || Math.abs(v.z - car.z) > 25) continue;
+      if (v === car.passing) continue;
+      for (const [x, z, r] of circlesOf(v)) if (check(x, z, r)) return v;
+    }
     if (!player.vehicle && check(player.x, player.z, 0.4)) return "person";
     if (MC.peopleAhead && MC.peopleAhead(check)) return "person";
     return false;
+  }
+  // ---------- Traffic jams that would never clear ----------
+  // Traffic waits for whatever is ahead. That is right behind a car at a red light, but two cars that each wait
+  // for the other (after a crash, or nose to nose) would wait for ever, and so would a car stuck behind an empty
+  // car someone left in the lane. Follow the chain of "who waits for whom": if it loops back, or ends at an empty
+  // vehicle, the jam is real. After 3 s the car steers round it: it pulls out sideways (away from the stuck car)
+  // until it is clear of it, drives past slowly, then goes back to its lane. Far from you (out of sight) the car
+  // is simply replaced by a new one somewhere else. Waiting for you, your vehicle, a person or a traffic light
+  // is normal and is never "fixed".
+  // Follow who-waits-for-whom (the vehicle ahead, the car that booked the junction, the car on the exit).
+  function jamRoot(car) {
+    const chain = [car];
+    let b = car.blockedBy;
+    for (let k = 0; k < 30 && b; k++) {
+      if (b === "person" || b === "light" || b === player.vehicle) return null;   // waiting for someone who can move
+      if (chain.includes(b)) return { root: "loop", chain: chain.slice(chain.indexOf(b)) };   // A waits for B ... waits for A
+      if (!b.traffic) return Math.abs(b.speed) < 0.3 ? { root: "empty" } : null;   // a parked or left car in the way
+      if (Math.abs(b.speed) > 0.5 || b.passing) return null;                          // the queue is moving
+      chain.push(b); b = b.blockedBy;
+    }
+    return null;   // the front of the queue is waiting for a light or a free junction
+  }
+  MC.jamStats = { passes: 0, respawns: 0, unbook: 0 };
+  MC.jamFar = 70;   // out of sight: beyond this a stuck car is quietly replaced (tests set it huge to see every jam)
+  const respawnQ = [];
+  function unjam(car, ab, dt) {
+    car.aheadV = ab && ab !== "person" ? ab : null;
+    car.blockedBy = ab || car.waitFor || null;
+    // Out of sight and not moving for a long time (whatever the reason): replace it with a new car.
+    if (!car.stallAt || Math.hypot(car.x - car.stallAt[0], car.z - car.stallAt[1]) > 3) { car.stallAt = [car.x, car.z]; car.stallT = 0; }
+    car.stallT += dt;
+    const far = Math.hypot(car.x - player.x, car.z - player.z) > MC.jamFar;
+    if (far && car.stallT > 45 && !car.shuttle) { if (!respawnQ.includes(car)) respawnQ.push(car); return; }
+    if (car.passing) return;
+    // Slow gridlock (queues round a block that wait on each other through the lights): nothing has moved for
+    // longer than a whole light cycle (22 s). Pull round a stuck car in front, or stop waiting for the junction.
+    if (car.stallT > 25 && !car.shuttle) {
+      const a = car.aheadV;
+      if (a && a !== player.vehicle && (!a.traffic || a.stallT > 20)) { car.passing = a; car.passT = 0; car.passSide = 0; car.stallAt = null; MC.jamStats.passes++; return; }
+      if (!a && car.waitFor && car.waitFor !== "light") { car.forceGoT = 8; car.stallAt = null; MC.jamStats.unbook++; return; }
+    }
+    const jam = car.blockedBy ? jamRoot(car) : null;
+    car.jamT = jam ? (car.jamT || 0) + dt : 0;
+    if (car.jamT < 3) return;
+    if (far && !car.shuttle) { if (!respawnQ.includes(car)) respawnQ.push(car); return; }
+    if (jam.root === "empty") { if (car.aheadV) { car.passing = car.aheadV; car.passT = 0; car.passSide = 0; car.jamT = 0; MC.jamStats.passes++; } return; }
+    // A loop: only one car acts, the lowest id among those stuck behind a vehicle right in front of them.
+    const movers = jam.chain.filter(m => m.aheadV && m.aheadV === m.blockedBy);
+    if (!movers.length) {
+      // Only junction bookings in the loop: the booking is given back.
+      if (reserved.get(car.junction) && reserved.get(car.junction) !== car) { reserved.delete(car.junction); MC.jamStats.unbook++; }
+      car.jamT = 0; return;
+    }
+    const first = movers.reduce((m, o) => o.id < m.id ? o : m);
+    if (first !== car && car.jamT < 8) return;   // the other one pulls out (or, if it can't, after 8 s we do)
+    if (!car.aheadV) return;
+    car.passing = car.aheadV; car.passT = 0; car.passSide = 0; car.jamT = 0; MC.jamStats.passes++;
+  }
+  // Pull out to the side of the stuck car, drive past it, then let the path bring us back into the lane.
+  function steerRound(car, dt) {
+    const o = car.passing;
+    const s = Math.sin(car.yaw), c = Math.cos(car.yaw), dx = o.x - car.x, dz = o.z - car.z;
+    const fwd = dx * s + dz * c, side = dx * c - dz * s;   // side > 0: it is on our right
+    const passed = fwd < -(car.def.len + o.def.len) / 2 - 0.5;
+    if (passed || !vehicles.includes(o) || Math.hypot(dx, dz) > 18 || car.passT > 30) { car.passing = null; return 0; }
+    if (Math.abs(car.speed) > 0.3) car.passT += dt;        // (waiting at a red light does not count)
+    // Still in the way if any of its circles is ahead of us and inside our look-ahead lane (plus a little room).
+    let inWay = false;
+    for (const [x, z, r] of circlesOf(o)) {
+      const f = (x - car.x) * s + (z - car.z) * c, sd = (x - car.x) * c - (z - car.z) * s;
+      if (f > -car.def.len / 2 && Math.abs(sd) < 1.3 + r + 0.25) inWay = true;
+    }
+    let sway = 0;
+    if (inWay) {
+      // Which way: the side away from it, unless a wall is there.
+      if (!car.passSide) car.passSide = side > 0 ? -1 : 1;
+      const step = 2.4 * dt, mx = c * step * car.passSide, mz = -s * step * car.passSide;
+      if (!staticBlocked(car, car.x + mx, car.z + mz, car.yaw)) { car.x += mx; car.z += mz; sway = car.passSide; }
+      else if (car.passT < 0.5) car.passSide = -car.passSide;   // wall that side: try the other side
+    }
+    return sway;
+  }
+  function respawnJammed() {
+    while (respawnQ.length) {
+      const car = respawnQ.pop(), i = trafficCars.indexOf(car);
+      if (i < 0 || !vehicles.includes(car)) continue;
+      const n = trafficCars.length;
+      trafficCars.splice(i, 1);
+      for (const [k, holder] of reserved) if (holder === car) reserved.delete(k);
+      if (car.driver) { const k = P.all.indexOf(car.driver); if (k >= 0) P.all.splice(k, 1); }
+      removeVehicle(car);
+      spawnTraffic(n, player);
+      MC.jamStats.respawns++;
+    }
   }
   let hornT = 0;
   function updateTraffic(dt) {
     for (const car of trafficCars) {
       // At the junction entry: wait until the junction is free and the exit lane is clear.
       let want = car.cruise;
+      const ab = aheadBlocked(car);
+      car.waitFor = null;
+      // A car that booked the junction but is stuck behind someone before reaching it gives the booking back
+      // (otherwise the car in front waits for it, and it waits for the car in front, for ever).
+      const booked = car.pi === car.junctionAt && reserved.get(car.junction) === car;
+      car.bookStuckT = booked && ab ? (car.bookStuckT || 0) + dt : 0;
+      if (car.bookStuckT > 2) { reserved.delete(car.junction); car.bookStuckT = 0; }
       if (car.pi === car.junctionAt) {
-        const holder = reserved.get(car.junction);
+        let holder = reserved.get(car.junction);
         // Traffic lights: north-south cars go on the NS green, east-west cars on the EW green.
         const ns = car.from[0] === car.to[0], phase = W.lightPhase ? W.lightPhase(MC.clock.t) : (ns ? "ns" : "ew");
-        if (holder !== car && phase !== (ns ? "ns" : "ew")) want = 0;
-        else if (holder && holder !== car) want = 0;
+        // Must wait: brake smoothly to the stop line (not anywhere along the block).
+        const [ex0, ez0] = car.path[car.junctionAt], toLine = Math.hypot(car.x - ex0, car.z - ez0), stop = Math.max(0, toLine - 0.3) * 1.1;
+        car.forceGoT = Math.max(0, (car.forceGoT || 0) - dt);
+        if (holder && holder !== car && car.forceGoT > 0) { reserved.set(car.junction, car); holder = car; }   // gridlock breaker (see unjam)
+        if (holder !== car && phase !== (ns ? "ns" : "ew")) { want = Math.min(want, stop); car.waitFor = "light"; }
+        else if (holder && holder !== car) { want = Math.min(want, stop); car.waitFor = holder; }
         else {
           const ex = car.path[car.path.length - 1];
-          const exitBusy = vehicles.some(v => v !== car && Math.hypot(v.x - ex[0], v.z - ex[1]) < 6);
-          const [ex0, ez0] = car.path[car.junctionAt];
-          if (exitBusy) want = 0;
-          else if (Math.hypot(car.x - ex0, car.z - ez0) < 6) reserved.set(car.junction, car);
+          // Don't block the junction: wait until the exit is clear (an empty parked car there never moves, so it doesn't count).
+          const exitBusy = car.forceGoT > 0 ? null : vehicles.find(v => v !== car && Math.hypot(v.x - ex[0], v.z - ex[1]) < 6 && (v.traffic || v === player.vehicle || Math.abs(v.speed) > 0.3));
+          if (exitBusy) { want = Math.min(want, stop); car.waitFor = exitBusy; }
+          else if (toLine < 6 && !ab) reserved.set(car.junction, car);   // only the car at the front books it
         }
       }
       if (car.pi > car.junctionAt) want = Math.min(want, 7);   // slow round corners
-      const ab = aheadBlocked(car);
+      unjam(car, ab, dt);
+      const sway = car.passing ? steerRound(car, dt) : 0;
+      if (car.passing) want = Math.min(want, 3);   // steering round a stuck car: slowly
       if (ab) { want = 0; car.wait += dt; if (ab === "person" && car.wait > 2.5 && hornT <= 0 && Math.hypot(car.x - player.x, car.z - player.z) < 25) { MC.sfx("horn"); hornT = 4; } } else car.wait = 0;
       car.speed = damp(car.speed, want, want < car.speed ? 5 : 1.5, dt);
       // Follow the path.
@@ -1295,7 +1526,7 @@
         car.from = car.to; car.to = car.next; car.next = planNext(car); buildPath(car); car.pi = 1;
       }
       car.y = 0;
-      faceAlong(car, dt);
+      { const h = car.head; if (sway) car.head = wrapAngle(h + sway * 0.3); faceAlong(car, dt); car.head = h; }   // nose turns a little while pulling out
       placeMesh(car, dt);
       if (car.driver && car.kind === "cycle" && !car.far) poseRider(car.driver, car, { phase: car.spin * 0.5 });
     }
@@ -1708,6 +1939,8 @@
       }
       updateTraffic(dt);
       updateShuttles(dt);
+      respawnJammed();
+      separate(dt);
       updatePlane(dt);
       flashPlane(plane, MC.clock.t); for (const p of parkedPlanes) flashPlane(p, MC.clock.t + 0.4);
       upkeepShowroom(dt);

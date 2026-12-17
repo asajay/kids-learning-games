@@ -411,7 +411,7 @@
     if (MC.fight && MC.fight.busy()) { /* can't walk mid-punch */ }
     else {
       const dx = Math.sin(p.yaw) * f * speed * dt, dz = Math.cos(p.yaw) * f * speed * dt;
-      if (dx || dz) MC.tryMove(p, dx, dz, PR, p.onGround || swim ? STEP : STEP + 0.3, { extra: MC.dynamicHit });
+      if (dx || dz) MC.tryMove(p, dx, dz, PR, p.onGround || swim ? STEP : STEP + 0.3, { extra: (x, z) => MC.dynamicMoveHit(p, p.x, p.z, x, z, PR) });
     }
     p.move = damp(p.move, Math.min(1, Math.abs(f)), 10, dt);
     p.run = inp.run && Math.abs(f) > 0.1;
