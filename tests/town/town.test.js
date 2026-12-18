@@ -96,20 +96,22 @@ module.exports = {
           return true;
         }
         const seen = new Set();
-        let moved = 0; const start = S.cars.map(c => S.carXY(c));
+        // Distance each car drives (they loop and U-turn, so where they end up says little).
+        let moved = 0; const driven = S.cars.map(() => 0), last = S.cars.map(c => S.carXY(c));
         for (let f = 0; f < 30 * 180; f++) {
           S.step(1);
           if (f % 3) continue;
           const boxes = S.cars.map(corners);
+          S.cars.forEach((c, i) => { const xy = S.carXY(c), d = Math.hypot(xy[0] - last[i][0], xy[1] - last[i][1]); if (d < T * 3) driven[i] += d; last[i] = xy; });
           S.cars.forEach((c, i) => {
             const [x, y] = S.carXY(c);
             if (x < 0 || y < 0 || x > W * T || y > H * T) { const k = "out" + i; if (!seen.has(k)) { seen.add(k); fail.push(`car ${i} left town at ${(x / T).toFixed(1)},${(y / T).toFixed(1)} (game time ${(f / 30).toFixed(0)} s)`); } }
             for (let j = i + 1; j < S.cars.length; j++) if (overlap(boxes[i], boxes[j])) { const k = i + "-" + j; if (!seen.has(k)) { seen.add(k); fail.push(`cars ${i} and ${j} overlap at ${(x / T).toFixed(1)},${(y / T).toFixed(1)} (game time ${(f / 30).toFixed(0)} s)`); } }
           });
         }
-        S.cars.forEach((c, i) => { const [x, y] = S.carXY(c); if (Math.hypot(x - start[i][0], y - start[i][1]) > T) moved++; });
-        if (moved < S.cars.length / 2) fail.push(`only ${moved} of ${S.cars.length} cars moved in 3 minutes (traffic is stuck)`);
-        return { fail, info: `${S.cars.length} cars, ${moved} moved` };
+        driven.forEach(d => { if (d > T * 10) moved++; });
+        if (moved < S.cars.length * 0.8) fail.push(`only ${moved} of ${S.cars.length} cars drove 10 tiles in 3 minutes (traffic is stuck)`);
+        return { fail, info: `${S.cars.length} cars, ${moved} drove 10+ tiles, least ${(Math.min(...driven) / T).toFixed(0)} tiles` };
       }),
     },
     {
