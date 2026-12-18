@@ -50,7 +50,7 @@
   // ---------- Day and night ----------
   // One game hour = one real minute. Sun and moon move, the sky, fog and light change colour, stars come out,
   // and the world's lamps, windows and car lights switch on (all emissive tricks, no extra real lights).
-  const DN = { mode: localStorage.getItem("metro:time") || "cycle", t: 0 };
+  const DN = MC.DN = { mode: localStorage.getItem("metro:time") || "cycle", t: 0 };
   MC.tod = DN.mode === "night" ? 22 : 10; MC.night = 0;
   const SKYC = { dayTop: new THREE.Color(0x1652b5), dayHor: new THREE.Color(0xb4d0ea), setTop: new THREE.Color(0x3b4a7a), setHor: new THREE.Color(0xf2a066), nightTop: new THREE.Color(0x030713), nightHor: new THREE.Color(0x141d33) };
   const MOON_DIR = new THREE.Vector3(-0.35, 0.7, 0.62).normalize();

@@ -109,3 +109,8 @@
 /* While the tutorial shows, messages move below it. */
 .tut-on .mc-toast { top: 250px; }
 .touch.tut-on .mc-toast { top: 230px; }
+
+/* Autosave chip (mc-save.js): a small "💾 Saved" under the HUD on the right, for a moment. */
+.mc-saved { position: fixed; right: 14px; top: 240px; z-index: 6; padding: 5px 11px; border-radius: 12px; background: rgba(10,15,30,.8); color: #fff; font-size: 13px; font-weight: bold; opacity: 0; transition: opacity .3s; pointer-events: none; }
+.mc-saved.show { opacity: 1; }
+.touch .mc-saved { top: auto; bottom: 12px; right: 50%; transform: translateX(50%); }
