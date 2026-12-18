@@ -114,3 +114,17 @@
 .mc-saved { position: fixed; right: 14px; top: 240px; z-index: 6; padding: 5px 11px; border-radius: 12px; background: rgba(10,15,30,.8); color: #fff; font-size: 13px; font-weight: bold; opacity: 0; transition: opacity .3s; pointer-events: none; }
 .mc-saved.show { opacity: 1; }
 .touch .mc-saved { top: auto; bottom: 12px; right: 50%; transform: translateX(50%); }
+
+/* Flying (mc-fly.js): window seat 12A. A rounded airliner window cut out of the cabin wall, with a deep frame
+   and a soft shadow; the trip bar along the bottom. The HUD's movement buttons are hidden while you fly. */
+.mc-fly { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.mc-fly-window { position: absolute; left: 50%; top: 48%; width: min(62vw, 70vh); height: min(80vh, 90vw); transform: translate(-50%, -50%); border-radius: 46% / 34%;
+  box-shadow: 0 0 0 9px #cfd3d6, 0 0 0 22px #e7e4dc, 0 0 0 200vmax #ece8df, inset 0 0 28px 8px rgba(0,0,0,.45), inset 0 0 0 3px rgba(255,255,255,.35); }
+.mc-fly-bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-radius: 14px; background: rgba(10,15,30,.88); color: #fff; font-weight: bold; font-size: 14px; pointer-events: auto; max-width: 94vw; }
+.mc-fly-skip { background: #4dabf7; color: #0b1a2b; border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.mc-fly-skip[hidden] { display: none; }
+.flying .mc-btns, .flying .mc-stick, .flying #prompt { display: none !important; }
+.mc-fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; transition: opacity .28s; pointer-events: none; }
+.mc-fade.on { opacity: 1; transition: none; }
+.touch .mc-fly-window { width: min(70vw, 60vh); height: min(74vh, 92vw); }
+.touch .mc-fly-bar { font-size: 12px; bottom: 10px; }

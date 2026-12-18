@@ -387,7 +387,8 @@
       const left = S.boarding.filter(n => !aboard.includes(n));
       // Give stragglers a while, then close the door (anyone left catches the next flight).
       const timeUp = S.t > 75;
-      if ((!left.length && S.t > 6) || timeUp) {
+      const you = MC.travelPlaces.holdDoor && MC.travelPlaces.holdDoor();   // you have a ticket and are on your way to the stairs
+      if ((!left.length && S.t > 6 && !you) || timeUp) {
         for (const n of left) { if (n.trip && n.trip.stage === "climb") { hide(n); aboard.push(n); } else if (n.trip) { route(n, "dep", "wait", []); n.trip.slot = slotFor(n); } }
         door.visible = false; stairs.want = 14; S.phase = "stairsOut"; S.t = 0; dep.status = "CLOSED";
       }
@@ -518,6 +519,9 @@
     standStart();
   }
 
+  // For flying yourself (mc-fly.js): the check-in door, the airside back door, the waiting line, the stairs and
+  // the stand's phase. canClose() can hold the door open while you walk to the stairs with a ticket.
+  MC.travelPlaces = { DOOR_IN, front, kerb, BACK_DEP, BACK, WAIT, FOOT_DEP, FOOT_ARR, OUT, SIDE_SGN, phase: () => stand.phase, dep: () => dep, t: () => stand.t, holdDoor: null };
   // Test hooks.
   Object.assign(window.MetroCity, { travel: { trips, hidden, aboard, away, pending, stand, stairs, door, boards, chooseDepartures, stats, info: () => ({ phase: stand.phase, dep, arr, trips: trips.size, hidden: hidden.length, aboard: aboard.length, away: away.length, pending: pending.length, visitors, clock }) } });
 })();

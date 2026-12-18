@@ -135,7 +135,7 @@
       if (Math.abs(n.x - x) > 2 || Math.abs(n.z - z) > 2) continue;
       if ((n.x - x) ** 2 + (n.z - z) ** 2 < (r + 0.3) ** 2) return true;
     }
-    if (self && self.type && !player.vehicle && (player.x - x) ** 2 + (player.z - z) ** 2 < (r + 0.35) ** 2) return true;
+    if (self && self.type && MC.onFoot() && (player.x - x) ** 2 + (player.z - z) ** 2 < (r + 0.35) ** 2) return true;
     return false;
   };
   MC.peopleAhead = check => npcs.some(n => n.state !== "swim" && n.state !== "sit" && check(n.x, n.z, 0.3));
@@ -351,6 +351,7 @@
     if (wanted > before) { MC.toast(wanted === 1 ? "⭐ Wanted! The police are coming. Get away or they'll arrest you." : `${"⭐".repeat(wanted)} The police want you more!`); dispatchPolice(); }
   }
   MC.addWanted = addWanted;
+  MC.wantedLevel = () => wanted;
   // Someone whose vehicle you just stole: they jump out, shout and run off (then leave when you're far away).
   MC.spawnVictim = function (x, z, look, yaw) {
     const n = add("civ", x, z, { look, yaw, state: "walk" });
@@ -599,7 +600,7 @@
     }
     if (n.hitT > 0) { n.move = damp(n.move, 0, 10, dt); return; }
     // Hostile: close in, circle a little, wind up and strike. Can't reach you in a vehicle or in the water.
-    const canReach = !player.vehicle && player.mode !== "swim";
+    const canReach = MC.onFoot() && player.mode !== "swim";
     if ((n.hostile || n.chase) && canReach) {
       if (pd > (n.type === "officer" ? 120 : 35)) { n.hostile = false; n.chase = false; if (n.type === "gang") say(n, "And stay out!"); return; }
       // Close in from the side you're already on, spread out a little so a group surrounds you.
@@ -724,7 +725,7 @@
       hurtT -= dt; if (hurtT <= 0 && player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 6 * dt);
       // Gang turf: walk into their yard and they warn you, then attack.
       const wd = Math.hypot(player.x - wh.x, player.z - wh.z);
-      if (wd < 16 && !player.vehicle && !gang.some(g => g.hostile)) {
+      if (wd < 16 && MC.onFoot() && !gang.some(g => g.hostile)) {
         turfT += dt;
         if (turfT > 0.2 && !turfWarned) { const g = gang.find(g => g.state !== "ko"); if (g) say(g, "Hey! Get out of our yard!", 3); turfWarned = true; MC.toast("You're on gang turf. Leave, or get ready to fight!"); }
         if (turfT > 5) gangAngry("You were warned!");
@@ -815,7 +816,7 @@
         const vs = (window.MetroCity && window.MetroCity.vehicles) || [];
         G.arms.forEach((a, k) => {
           let want = false;
-          if (!player.vehicle && inZone(k, player.x, player.z, 6)) want = true;
+          if (MC.onFoot() && inZone(k, player.x, player.z, 6)) want = true;
           for (let i = 0; i < vs.length && !want; i++) { const v = vs[i]; if (inZone(k, v.x, v.z, 10 + Math.abs(v.speed || 0) * 1.3)) want = true; }
           for (let i = 0; i < npcs.length && !want; i++) { const n = npcs[i]; if (inZone(k, n.x, n.z, 5)) want = true; }
           if (want) a.hold = 2.2; else a.hold -= dt;

@@ -47,6 +47,12 @@ on GitHub for every pull request (`.github/workflows/tests.yml`).
   get away (and you never drive deep into it); two vehicles put inside each other get pushed apart and you can
   drive off; walking into a car you can always walk away; 3 minutes of traffic keeps moving and stays in the city.
 - `people`: city people never stand inside walls or outside the map, and nobody walks on the spot for 12 s.
+- `tutorial`: the tour starts on the first Play every time the game opens, each try-it step moves on when you do
+  it, Next / Skip work, Resume doesn't restart it and 📘 Tutorial plays it again.
+- `save`: your spot autosaves every 30 s and you carry on there after reopening; a save outside the map, in deep
+  sea or damaged is never used; Start again goes back to the plaza.
+- `fly`: no ticket without the money or while wanted; buy a ticket, check in, board at Gate 1 (the door waits
+  for you), ride a whole flight in the window seat without being hurt, skip ahead, land and walk off the stairs.
 
 ## Adding a test
 
