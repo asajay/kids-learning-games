@@ -78,7 +78,7 @@ module.exports = {
       }),
     },
     {
-      name: "traffic never leaves town and cars never drive through each other (3 game minutes)",
+      name: "traffic never leaves town, never drives through itself and never jams (10 game minutes)",
       run: page => page.evaluate(() => {
         const S = window.SunnyTown, { T, W, H, CAR_L, CAR_W } = S, fail = [];
         S.player.x = 2 * T; S.player.y = 2 * T;   // out of the way
@@ -97,12 +97,12 @@ module.exports = {
         }
         const seen = new Set();
         // Distance each car drives (they loop and U-turn, so where they end up says little).
-        let moved = 0; const driven = S.cars.map(() => 0), last = S.cars.map(c => S.carXY(c));
-        for (let f = 0; f < 30 * 180; f++) {
+        let moved = 0; const driven = S.cars.map(() => 0), last = S.cars.map(c => S.carXY(c)), still = S.cars.map(() => 0), worst = S.cars.map(() => 0);
+        for (let f = 0; f < 30 * 600; f++) {
           S.step(1);
           if (f % 3) continue;
           const boxes = S.cars.map(corners);
-          S.cars.forEach((c, i) => { const xy = S.carXY(c), d = Math.hypot(xy[0] - last[i][0], xy[1] - last[i][1]); if (d < T * 3) driven[i] += d; last[i] = xy; });
+          S.cars.forEach((c, i) => { const xy = S.carXY(c), d = Math.hypot(xy[0] - last[i][0], xy[1] - last[i][1]); if (d < T * 3) driven[i] += d; still[i] = d < 1 ? still[i] + 0.1 : 0; worst[i] = Math.max(worst[i], still[i]); last[i] = xy; });
           S.cars.forEach((c, i) => {
             const [x, y] = S.carXY(c);
             if (x < 0 || y < 0 || x > W * T || y > H * T) { const k = "out" + i; if (!seen.has(k)) { seen.add(k); fail.push(`car ${i} left town at ${(x / T).toFixed(1)},${(y / T).toFixed(1)} (game time ${(f / 30).toFixed(0)} s)`); } }
@@ -110,8 +110,12 @@ module.exports = {
           });
         }
         driven.forEach(d => { if (d > T * 10) moved++; });
-        if (moved < S.cars.length * 0.8) fail.push(`only ${moved} of ${S.cars.length} cars drove 10 tiles in 3 minutes (traffic is stuck)`);
-        return { fail, info: `${S.cars.length} cars, ${moved} drove 10+ tiles, least ${(Math.min(...driven) / T).toFixed(0)} tiles` };
+        if (moved < S.cars.length * 0.8) fail.push(`only ${moved} of ${S.cars.length} cars drove 10 tiles in 10 minutes (traffic is stuck)`);
+        // A red light is about 20 s; a car standing a minute is in a jam.
+        const longest = Math.max(...worst);
+        if (longest > 60) fail.push(`traffic jam: a car stood still ${longest.toFixed(0)} s`);
+        if (longest > 60) S.cars.forEach((c, i) => { if (worst[i] > 60) { const [x, y] = S.carXY(c); fail.push(`  stuck: car ${i}${c.bus ? " (bus)" : ""} ${c.axis} dir ${c.dir} at ${(x / T).toFixed(1)},${(y / T).toFixed(1)}, stood ${worst[i].toFixed(0)} s${c.turn ? ", mid U-turn" : ""}, light ${S.lightFor(c.axis)}`); } });
+        return { fail, info: `${S.cars.length} cars, ${moved} drove 10+ tiles, longest stop ${longest.toFixed(0)} s` };
       }),
     },
     {

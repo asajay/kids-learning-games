@@ -30,7 +30,8 @@ on GitHub for every pull request (`.github/workflows/tests.yml`).
 **Kid town** (`town/town.test.js`)
 - Walking and running into every edge of town never leaves the map or ends inside a building or tree.
 - Driving your car at every gate and down to the beach stays in town and out of the water.
-- 3 minutes of traffic: no car leaves town and no two cars ever drive through each other.
+- 10 minutes of traffic: no car leaves town, no two cars ever drive through each other, and no car stands still
+  over a minute (a red light is about 20 s).
 - Swimming in the sea stays inside the buoy ropes; town swimmers too.
 - Town people never stand inside buildings or trees.
 
