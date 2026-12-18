@@ -1,0 +1,13 @@
+{
+  "name": "brainarcade-tests",
+  "private": true,
+  "description": "Game tests for Sunny Town (kid town) and the Sunny Town city edition. Run: npm test",
+  "scripts": {
+    "test": "node run.js",
+    "test:town": "node run.js town/",
+    "test:city": "node run.js city/"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

@@ -2529,6 +2529,7 @@
     player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, splashes, get target() { return target; }, settings,
+    keys, step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); },   // for the tests in tests/town
     canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, get idle() { return idleNow; }, refreshMenu: () => refreshMenu(), get eyes() { return eyesOn(); }, look, setEyes, get eyesPref() { return eyesPref; }, get started() { return started; }, nick, SAVE_KEY,
   };
 })();
