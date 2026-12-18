@@ -733,7 +733,12 @@
   // pushed into you (traffic swinging round a corner, a crash), EVERY step touched it, so you froze on the spot.
   // New rule, per vehicle: a step is only refused if it goes DEEPER into that vehicle while also getting closer to
   // its middle (or it was not touching it before). Stepping out, backing off or sliding along it is always fine.
-  const deeper = (d0, dn, c0, cn) => dn > 1e-4 && dn > d0 + 1e-4 && (d0 <= 1e-4 || cn <= c0 + 1e-4);
+  // Scraping past: a step that moves AWAY from the other's middle may touch it a little (up to SCRAPE deep), and
+  // separate() eases the two apart again. Without this, two cars left touching corner to corner (pushed apart
+  // along the line between their middles, so still side by side and a bit overlapped between their circles)
+  // could not drive forward, reverse or steer: every way out touched the other car a few centimetres.
+  const SCRAPE = 0.15;
+  const deeper = (d0, dn, c0, cn) => dn > 1e-4 && dn > d0 + 1e-4 && (cn <= c0 + 1e-4 || (d0 <= 1e-4 && dn > SCRAPE));
   MC.dynamicMoveHit = function (self, ox, oz, nx, nz, r = 0.35) {
     for (const o of vehicles) {
       if (o === self || (self === player && o === player.vehicle)) continue;

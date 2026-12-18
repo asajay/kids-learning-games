@@ -1728,9 +1728,14 @@
     }
   }
 
-  // Where a car turns round: just inside each gate (east, west and north ends), and in the beach-road junction
-  // at the bottom of each side road. Cars never drive through a gate.
+  // Where a car turns round: just inside each gate (east, west and north ends), and at the bottom of each side
+  // road, just before the beach-road junction. Cars never drive through a gate.
+  // The bottom turn used to be made inside the junction (at 36.8 tiles), but a car turning there swings its nose
+  // out into the beach road, right where cross traffic stops for the light: the turning car waited for them and
+  // they waited for it, for ever, and the whole beach road jammed. Turning before the junction keeps the swing
+  // inside the side road (like the turns at the gates).
   const TURN_IN = 2.2 * T;
+  const BOTTOM_TURN = (ROAD_ROWS[ROAD_ROWS.length - 1] - 0.85) * T;   // the whole turn stays above the junction
   function turnSpot(c) {
     let lane2, at, cx, cy;
     if (c.axis === "h") {
@@ -1740,7 +1745,7 @@
       return { at, cx, cy, hx: c.dir, hy: 0, nx: 0, ny: Math.sign(lane2 - c.lane), lane2 };
     }
     lane2 = c.lane + (c.dir < 0 ? T : -T);
-    at = c.dir < 0 ? TURN_IN : 36.8 * T;
+    at = c.dir < 0 ? TURN_IN : BOTTOM_TURN;
     cx = (c.lane + lane2) / 2; cy = at;
     return { at, cx, cy, hx: 0, hy: c.dir, nx: Math.sign(lane2 - c.lane), ny: 0, lane2 };
   }
@@ -2529,6 +2534,7 @@
     player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
     get bubble() { return bubble; }, splashes, get target() { return target; }, settings,
+    keys, step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); },   // for the tests in tests/town
     canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, get idle() { return idleNow; }, refreshMenu: () => refreshMenu(), get eyes() { return eyesOn(); }, look, setEyes, get eyesPref() { return eyesPref; }, get started() { return started; }, nick, SAVE_KEY,
   };
 })();
