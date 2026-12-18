@@ -719,7 +719,7 @@
       if (Math.abs(v.x - x) > 6 || Math.abs(v.z - z) > 6) continue;
       for (const [cx, cz, cr] of circlesOf(v)) if ((cx - x) ** 2 + (cz - z) ** 2 < (cr + r) ** 2) return true;
     }
-    if (self && self.type && !player.vehicle && (player.x - x) ** 2 + (player.z - z) ** 2 < (r + 0.35) ** 2) return true;
+    if (self && self.type && MC.onFoot() && (player.x - x) ** 2 + (player.z - z) ** 2 < (r + 0.35) ** 2) return true;
     if (MC.planeHit && MC.planeHit(x, z, r)) return true;
     return false;
   };
@@ -781,7 +781,7 @@
       if (o === v || Math.abs(o.x - x) > 9 || Math.abs(o.z - z) > 9) continue;
       if (deeper(pairDepth(v, v.x, v.z, v.yaw, o), pairDepth(v, x, z, yaw, o), Math.hypot(v.x - o.x, v.z - o.z), Math.hypot(x - o.x, z - o.z))) return "thing";
     }
-    if (v !== player.vehicle && !player.vehicle && !MC.knock.flying(player)) {
+    if (v !== player.vehicle && MC.onFoot() && !MC.knock.flying(player)) {
       const pd = (px, pz, pyaw) => { let d = 0; for (const [cx, cz, r] of circlesOf(v, px, pz, pyaw)) d += Math.max(0, r + 0.4 - Math.hypot(player.x - cx, player.z - cz)); return d; };
       if (deeper(pd(v.x, v.z, v.yaw), pd(x, z, yaw), Math.hypot(v.x - player.x, v.z - player.z), Math.hypot(x - player.x, z - player.z))) return "thing";
     }
@@ -834,7 +834,7 @@
       }
     }
     // You on foot, inside a vehicle's outline (it swung into you, or you were standing there when it stopped).
-    if (!player.vehicle && player.mode !== "sit" && !MC.knock.flying(player)) {
+    if (MC.onFoot() && player.mode !== "sit" && !MC.knock.flying(player)) {
       for (const v of vehicles) {
         if (Math.abs(v.x - player.x) > 6 || Math.abs(v.z - player.z) > 6) continue;
         if (Math.abs(player.y - v.y) > 1.6) continue;
@@ -873,7 +873,7 @@
     const dir = Math.sign(v.speed), s = Math.sin(v.yaw) * dir, c = Math.cos(v.yaw) * dir, x = v.x + s * ahead, z = v.z + c * ahead;
     const towards = (px, pz) => (px - v.x) * s + (pz - v.z) * c > -v.def.len * 0.2;   // not the back end driving away
     const test = (o, r) => Math.abs(o.x - x) < 6 && Math.abs(o.z - z) < 6 && Math.abs(o.y - v.y) < 1.6 && towards(o.x, o.z) && touches(v, x, z, o.x, o.z, r);
-    if (v !== player.vehicle && !player.vehicle && player.mode !== "swim" && player.mode !== "sit" && test(player, 0.35)) {
+    if (v !== player.vehicle && MC.onFoot() && player.mode !== "swim" && player.mode !== "sit" && test(player, 0.35)) {
       if (!player.fling) knock(v, player); else if (MC.knock.lying(player) && v.traffic) v.speed = 0;
     }
     for (const n of MC.npcs || []) {
@@ -1423,7 +1423,7 @@
       if (v === car.passing) continue;
       for (const [x, z, r] of circlesOf(v)) if (check(x, z, r)) return v;
     }
-    if (!player.vehicle && check(player.x, player.z, 0.4)) return "person";
+    if (MC.onFoot() && check(player.x, player.z, 0.4)) return "person";
     if (MC.peopleAhead && MC.peopleAhead(check)) return "person";
     return false;
   }
@@ -1818,7 +1818,7 @@
   function gatherObstacles(range) {
     obs.length = 0;
     const near = (x, z) => (x - planePos.x) ** 2 + (z - planePos.z) ** 2 < (range + 20) ** 2;
-    if (!player.vehicle && near(player.x, player.z)) obs.push([player.x, player.z, 0.4, "you"]);
+    if (MC.onFoot() && near(player.x, player.z)) obs.push([player.x, player.z, 0.4, "you"]);
     for (const v of vehicles) {
       if (!near(v.x, v.z)) continue;
       for (const [cx, cz, cr] of circlesOf(v)) obs.push([cx, cz, cr, v === player.vehicle ? "you" : "car"]);
@@ -1853,7 +1853,11 @@
   // Air travel hooks (mc-travel.js): the plane waits at the stand while people get off and on (flight.busy), and
   // tells the travel system when it has landed, is back at the stand and has taken off.
   const flight = MC.flight = { busy: null, onLand: null, onStand: null, onTakeoff: null, plane: plane.g, stand: { x: FP.X[0], z: FP.Z[0], psi: FP.PSI[0] },
-    atStand: () => planeS === 0 && planeHold > 0 && !ga, phase: () => ga ? "air" : rto ? "roll" : planeS === 0 ? "stand" : planeS < S_LO ? "roll" : planeS < TD ? "air" : "taxi" };
+    atStand: () => planeS === 0 && planeHold > 0 && !ga,
+    // For a passenger (mc-fly.js): jump ahead in the circuit to 250 m before the final approach (only while flying
+    // the circuit, never on the ground or on final), and where along the flight the plane is.
+    skip: () => { if (ga || planeS <= S_LO + 200 || planeS >= FIN - 250) return false; planeS = FIN - 250; planeSpeed = speedAt(planeS); return true; },
+    s: () => planeS, marks: { S_LO, FIN: M8.final, TD: M8.td, L: FP.L }, phase: () => ga ? "air" : rto ? "roll" : planeS === 0 ? "stand" : planeS < S_LO ? "roll" : planeS < TD ? "air" : "taxi" };
   const BRAKE = 3.5;   // m/s^2 the plane can always brake with on the ground
   function updatePlane(dt) {
     planeHornT -= dt;

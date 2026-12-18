@@ -34,9 +34,17 @@
   MC.GFX = gfx;
   MC.Q = Object.assign({}, PROFILES[gfx]);
   MC.Q.pr = Math.min(window.devicePixelRatio || 1, MC.Q.pr);
+  // Phones and tablets on Low: a few less people and cars, and a shorter view (small screens show little of the
+  // far city anyway). Less work per frame = cooler phone and longer battery.
+  if (touch && gfx === "low") Object.assign(MC.Q, { npcs: 36, maxFull: 8, traffic: 10, draw: 200, smallFar: 50, midFar: 125 });
+  // Small phones (4 or fewer CPU cores, or 3 GB of memory or less) start with Battery saver on, unless the player
+  // has chosen in the menu. The menu says so, and it can be switched off there.
+  const weak = touch && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3);
+  MC.weakDevice = weak;
   // Battery saver: on top of any graphics level, the coolest settings. 30 fps, sharpness 1x or less,
   // smaller and rarer shadows, no anti-aliasing, fewer people and cars, shorter view and less grass.
-  MC.saver = ls.get("metro:saver", "0") === "1";
+  MC.saver = ls.get("metro:saver", weak ? "1" : "0") === "1";
+  MC.saverAuto = weak && ls.get("metro:saver", "") === "";
   if (MC.saver) {
     const Q = MC.Q;
     Object.assign(Q, {

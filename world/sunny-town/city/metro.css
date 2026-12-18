@@ -81,3 +81,50 @@
 .mc-mission { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 5; background: rgba(12,18,34,.82); color: #fff; padding: 6px 14px; border-radius: 999px; font-weight: bold; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 #shop .mc-talk-opts button { min-width: 44px; }
 #shop-text { white-space: pre-line; max-height: 46vh; overflow: auto; }
+
+/* Tutorial card (mc-tutorial.js): top left, under the HUD, clear of the minimap, the toast and the middle of the view. */
+.mc-tut { position: fixed; top: 64px; left: 14px; z-index: 7; width: min(330px, 46vw); padding: 12px 14px 12px; border-radius: 16px; background: rgba(10,15,30,.9); color: #fff; border: 1px solid rgba(255,255,255,.22); box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 14.5px; line-height: 1.4; }
+.mc-tut.pop { animation: mc-tut-pop .25s ease-out; }
+@keyframes mc-tut-pop { from { transform: translateY(-6px); opacity: .4; } to { transform: none; opacity: 1; } }
+.mc-tut h3 { margin: 4px 0 6px; font-size: 17px; }
+.mc-tut p { margin: 0 0 10px; color: #e9ecef; }
+.mc-tut b { color: #ffd43b; }
+.mc-tut-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #adb5bd; }
+.mc-tut-skip { background: none; border: 0; color: #adb5bd; font: inherit; text-decoration: underline; cursor: pointer; padding: 2px 4px; }
+.mc-tut-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; margin-bottom: 10px; }
+.mc-tut-bar > div { height: 100%; background: #4dabf7; transition: width .3s; }
+.mc-tut-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mc-tut-hint { font-size: 13px; color: #adb5bd; }
+.mc-tut-hint.ok { color: #69db7c; font-weight: bold; }
+.mc-tut-next { background: #4dabf7; color: #0b1a2b; border: 0; border-radius: 10px; padding: 7px 14px; font: inherit; font-weight: bold; cursor: pointer; }
+.mc-tut-again { display: block; margin: 8px auto 0; background: rgba(255,255,255,.12); color: inherit; border: 1px solid rgba(255,255,255,.25); border-radius: 12px; padding: 7px 16px; font: inherit; font-weight: bold; cursor: pointer; }
+/* Phones and tablets: top middle, under the HUD, clear of the Home button, the stick, the map and the buttons. */
+.touch .mc-tut { top: 70px; left: 50%; transform: translateX(-50%); width: min(360px, 40vw); font-size: 12px; line-height: 1.3; padding: 7px 11px; }
+.touch .mc-tut-bar { display: none; }
+.touch .mc-tut.pop { animation: none; }
+.touch .mc-tut h3 { font-size: 14px; margin: 2px 0 4px; }
+.touch .mc-tut p { margin-bottom: 6px; }
+.touch .mc-tut-next { padding: 6px 12px; }
+@media (orientation: portrait) { .touch .mc-tut { width: min(380px, 92vw); top: 182px; font-size: 13px; } }
+/* While the tutorial shows, messages move below it. */
+.tut-on .mc-toast { top: 250px; }
+.touch.tut-on .mc-toast { top: 230px; }
+
+/* Autosave chip (mc-save.js): a small "💾 Saved" under the HUD on the right, for a moment. */
+.mc-saved { position: fixed; right: 14px; top: 240px; z-index: 6; padding: 5px 11px; border-radius: 12px; background: rgba(10,15,30,.8); color: #fff; font-size: 13px; font-weight: bold; opacity: 0; transition: opacity .3s; pointer-events: none; }
+.mc-saved.show { opacity: 1; }
+.touch .mc-saved { top: auto; bottom: 12px; right: 50%; transform: translateX(50%); }
+
+/* Flying (mc-fly.js): window seat 12A. A rounded airliner window cut out of the cabin wall, with a deep frame
+   and a soft shadow; the trip bar along the bottom. The HUD's movement buttons are hidden while you fly. */
+.mc-fly { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.mc-fly-window { position: absolute; left: 50%; top: 48%; width: min(62vw, 70vh); height: min(80vh, 90vw); transform: translate(-50%, -50%); border-radius: 46% / 34%;
+  box-shadow: 0 0 0 9px #cfd3d6, 0 0 0 22px #e7e4dc, 0 0 0 200vmax #ece8df, inset 0 0 28px 8px rgba(0,0,0,.45), inset 0 0 0 3px rgba(255,255,255,.35); }
+.mc-fly-bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-radius: 14px; background: rgba(10,15,30,.88); color: #fff; font-weight: bold; font-size: 14px; pointer-events: auto; max-width: 94vw; }
+.mc-fly-skip { background: #4dabf7; color: #0b1a2b; border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.mc-fly-skip[hidden] { display: none; }
+.flying .mc-btns, .flying .mc-stick, .flying #prompt { display: none !important; }
+.mc-fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; transition: opacity .28s; pointer-events: none; }
+.mc-fade.on { opacity: 1; transition: none; }
+.touch .mc-fly-window { width: min(70vw, 60vh); height: min(74vh, 92vw); }
+.touch .mc-fly-bar { font-size: 12px; bottom: 10px; }
