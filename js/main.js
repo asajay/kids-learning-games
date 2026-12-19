@@ -92,3 +92,6 @@ renderGames();
 
 const townBest = localStorage.getItem("best:sunny-town");
 if (townBest) { const b = document.getElementById("town-best"); b.hidden = false; b.textContent = `⭐ Your Town Stars: ${townBest}`; }
+
+const raceBest = localStorage.getItem("best:road-race");
+if (raceBest) { const b = document.getElementById("race-best"); b.hidden = false; b.textContent = `🏆 Your best: ${raceBest} points`; }

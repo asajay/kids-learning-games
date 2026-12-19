@@ -10,6 +10,7 @@ export const GAMES = {
   "logic-grid": "Logic Grid",
   "science-dash": "Science Quiz Dash",
   "sunny-town": "Sunny Town ⭐",
+  "road-race": "Road Race 🏎️",
 };
 
 let backendPromise;
