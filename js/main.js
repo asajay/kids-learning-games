@@ -2,12 +2,22 @@
 const GAMES = [
   { id: "maths-sprint", title: "Maths Sprint", subject: "maths", icon: "⚡",
     desc: "Race the clock to answer as many maths questions as you can.", ready: true },
+  { id: "clock-time", title: "Clock Time", subject: "maths", icon: "🕒",
+    desc: "Read clocks, set the hands, work out how long things take and time around the world.", ready: true },
+  { id: "money-market", title: "Money Market", subject: "maths", icon: "🪙",
+    desc: "Count coins, give change at the till, budget, save up and find the best buy.", ready: true },
   { id: "word-builder", title: "Word Builder", subject: "words", icon: "🔤",
     desc: "Make words from scrambled letters. Longer words score bonus points.", ready: true },
+  { id: "spelling-bee", title: "Spelling Bee", subject: "words", icon: "🐝",
+    desc: "Hear a word, see its picture, then spell it with letter tiles or by typing.", ready: true },
   { id: "logic-grid", title: "Logic Grid", subject: "logic", icon: "🧩",
     desc: "Crack pattern and sequence puzzles that get harder every level.", ready: true },
+  { id: "robot-coder", title: "Robot Coder", subject: "logic", icon: "🤖",
+    desc: "Build a program of arrow blocks to guide the robot to the star. Real coding thinking!", ready: true },
   { id: "science-dash", title: "Science Quiz Dash", subject: "science", icon: "🔬",
     desc: "Quick questions on animals, space, the human body and more.", ready: true },
+  { id: "flag-quest", title: "Flag & Map Quest", subject: "world", icon: "🌍",
+    desc: "Spot flags, name countries and capitals, use a compass and read grid maps.", ready: true },
 ];
 
 const cleanNickname = window.BrainNick.clean;

@@ -367,7 +367,7 @@
       if (res.kind === "finish" && !(newBest || res.stars === 3) && window.BrainConfetti) window.BrainConfetti.small();
       show("end");
       window.BrainSpeak.say(`${$("end-title").textContent.replace(/^\S+\s/, "")} ${$("end-msg").textContent} You scored ${res.points} points.`);
-      if (res.points > 0) window.dispatchEvent(new CustomEvent("game-over", { detail: { game: GAME_ID, score: res.points } }));
+      if (res.points > 0) window.dispatchEvent(new CustomEvent("game-over", { detail: { game: GAME_ID, score: res.points, stars: res.stars || 0 } }));
     }, 900);
   };
 

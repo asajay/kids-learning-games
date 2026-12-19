@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script data-version="6376a7f655">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "6376a7f655";
+    if (!window.fetch || location.protocol === "file:") return;
+    fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.v || d.v === v) return;
+      var k = "reloaded-for:" + d.v; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.set("v", d.v); location.replace(u.href);
+    }).catch(function () {});
+  })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="../../manifest.webmanifest?v=41e99c678c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f1630">
+  <title>Money Market · BrainArcade</title>
+  <link rel="stylesheet" href="../../css/style.css?v=ffb6c0cb77">
+  <script src="../../js/settings.js?v=4177b1d0d5"></script>
+  <script src="../../js/prefs.js?v=66f3681a94"></script>
+  <script src="../../js/speech.js?v=33a20e6ea4"></script>
+  <script src="../../js/sound.js?v=123ddac18e"></script>
+  <script src="../../js/confetti.js?v=c7b79e0800"></script>
+  <script src="../../js/settings-panel.js?v=c6e374f015"></script>
+  <style>
+    :root { --text: #1a1f36; --muted: #6b7290; }
+.till { display: flex; flex-direction: column; gap: 8px; color: var(--text); }
+.btn-town { background: #fab005; color: #1a1f36; border: none; font-weight: bold; padding: 12px 16px; border-radius: 12px; cursor: pointer; font-size: 1rem; font-family: inherit; }
+.btn-town.alt { background: #e9ecef; }
+.btn-town:disabled { opacity: .5; cursor: default; }
+.till-info { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.till-info span { background: #f1f3f5; border-radius: 12px; padding: 6px 10px; font-size: .95rem; }
+.till-info b { font-size: 1.15rem; }
+.till-tray { min-height: 64px; border: 3px dashed #adb5bd; border-radius: 16px; background: #fff9db; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 8px; }
+.till-tray small { color: var(--muted); }
+.till-sum { margin: 0 !important; font-weight: bold; color: var(--text) !important; }
+.till-coins { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.till-row { display: flex; gap: 8px; }
+.till-row .btn-town { flex: 1; }
+.coin { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #b7791f; background: radial-gradient(circle at 35% 30%, #fff3bf, #fcc419 55%, #e8a400); color: #5c3d00;
+  font-weight: 900; font-size: 1rem; cursor: pointer; box-shadow: 0 3px 0 #a86f00; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.coin:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #a86f00; }
+.coin-0, .coin-1 { background: radial-gradient(circle at 35% 30%, #ffe8cc, #e8915a 55%, #b8662d); border-color: #8a4b1f; box-shadow: 0 3px 0 #8a4b1f; color: #3d1f08; }
+.coin-3, .coin-4, .coin-5 { background: radial-gradient(circle at 35% 30%, #fff, #ced4da 55%, #868e96); border-color: #6c757d; box-shadow: 0 3px 0 #6c757d; color: #212529; }
+.till-tray .coin { width: 40px; height: 40px; font-size: .85rem; }
+.coin.big { border-radius: 12px; width: 64px; }
+    .mm-coin { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; font-weight: 900; font-size: .95rem; border: 3px solid; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+    .mm-coin.cu { background: radial-gradient(circle at 35% 30%, #ffe8cc, #e8915a 55%, #b8662d); border-color: #8a4b1f; color: #3d1f08; }
+    .mm-coin.ag { background: radial-gradient(circle at 35% 30%, #fff, #ced4da 55%, #868e96); border-color: #6c757d; color: #212529; }
+    .mm-coin.au { background: radial-gradient(circle at 35% 30%, #fff3bf, #fcc419 55%, #e8a400); border-color: #b7791f; color: #5c3d00; }
+    .mm-coin.note { border-radius: 8px; width: 70px; background: linear-gradient(135deg, #b2f2bb, #69db7c); border-color: #2b8a3e; color: #1b4332; }
+    .mm-item { display: inline-flex; flex-direction: column; align-items: center; background: #f8f9fa; border-radius: 14px; padding: 8px 12px; margin: 4px; }
+    .mm-pic { font-size: 2.2rem; }
+    .mm-tag { background: #fff3bf; border: 2px dashed #f59f00; border-radius: 8px; padding: 2px 8px; font-weight: bold; color: #1a1f36; font-size: 1rem; }
+    .mm-sale { background: #e03131; color: #fff; font-weight: 900; padding: 6px 14px; border-radius: 10px; font-size: 1.3rem; }
+    .mm-big { font-size: 2rem; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../js/game-kit.js?v=6b114b63b7"></script>
+  <script src="../../world/sunny-town/learn.js?v=16a98ad2fd"></script>
+  <script src="money.js?v=67fca50c17"></script>
+  <script src="../../js/nickname.js?v=71f574a0d1"></script>
+  <script src="../../js/progress.js?v=c1ae3df9d1"></script>
+  <script type="module" src="../../js/leaderboard.js?v=8f4da1115e"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script data-version="6376a7f655">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "6376a7f655";
+    if (!window.fetch || location.protocol === "file:") return;
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.v || d.v === v) return;
+      var k = "reloaded-for:" + d.v; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.set("v", d.v); location.replace(u.href);
+    }).catch(function () {});
+  })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.webmanifest?v=41e99c678c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f1630">
+  <title>My progress · BrainArcade</title>
+  <link rel="stylesheet" href="css/style.css?v=ffb6c0cb77">
+</head>
+<body>
+  <div class="lb-page pg-page">
+    <a class="back" href="index.html">← All games</a>
+    <header class="hero" style="padding-top:20px">
+      <h1>📈 My progress</h1>
+      <p class="tagline" id="pg-who"></p>
+    </header>
+
+    <section class="panel pg-top" aria-label="Streak and totals">
+      <div class="pg-streak">
+        <div class="pg-fire" id="pg-fire">🔥</div>
+        <div>
+          <p class="pg-big"><span id="pg-days">0</span> day streak</p>
+          <p class="pg-sub" id="pg-streak-msg"></p>
+        </div>
+      </div>
+      <div class="pg-week" id="pg-week" aria-label="The last 7 days"></div>
+      <div class="pg-totals">
+        <div><b id="pg-rounds">0</b><span>rounds</span></div>
+        <div><b id="pg-stars">0</b><span>stars</span></div>
+        <div><b id="pg-badges">0</b><span>badges</span></div>
+        <div><b id="pg-best">0</b><span>best streak</span></div>
+      </div>
+    </section>
+
+    <h2 class="pg-h">⭐ Stars by subject</h2>
+    <section class="pg-subjects" id="pg-subjects"></section>
+
+    <h2 class="pg-h">🎮 My games</h2>
+    <section class="pg-games" id="pg-games"></section>
+
+    <h2 class="pg-h">🏅 Badges</h2>
+    <section class="pg-badge-grid" id="pg-badge-grid"></section>
+
+    <p class="pg-foot">Progress is saved on this device for your nickname. Play any game to earn stars: 3 stars for a great round!</p>
+  </div>
+  <script src="js/nickname.js?v=71f574a0d1"></script>
+  <script src="js/settings.js?v=4177b1d0d5"></script>
+  <script src="js/progress.js?v=c1ae3df9d1"></script>
+  <script src="js/progress-page.js?v=4a8cfebb9c"></script>
+</body>
+</html>

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="b2cf110ebb">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "b2cf110ebb";
+  <script data-version="6376a7f655">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "6376a7f655";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0f1630">
   <title>Word Builder · BrainArcade</title>
-  <link rel="stylesheet" href="../../css/style.css?v=eaef985e3a">
+  <link rel="stylesheet" href="../../css/style.css?v=ffb6c0cb77">
   <script src="../../js/settings.js?v=4177b1d0d5"></script>
   <script src="../../js/prefs.js?v=66f3681a94"></script>
   <script src="../../js/speech.js?v=33a20e6ea4"></script>
@@ -261,7 +261,7 @@
         else if (w === puzzle.base) s.className = "full";
         all.appendChild(s);
       });
-      window.dispatchEvent(new CustomEvent("game-over", { detail: { game: GAME_ID, score } }));
+      window.dispatchEvent(new CustomEvent("game-over", { detail: { game: GAME_ID, score, words: found.length, stars: found.length >= 8 ? 3 : found.length >= 4 ? 2 : found.length >= 1 ? 1 : 0 } }));
     }
 
     document.addEventListener("keydown", e => {
@@ -320,6 +320,7 @@
   }
   </script>
   <script src="../../js/nickname.js?v=71f574a0d1"></script>
-  <script type="module" src="../../js/leaderboard.js?v=757617d64f"></script>
+  <script src="../../js/progress.js?v=c1ae3df9d1"></script>
+  <script type="module" src="../../js/leaderboard.js?v=8f4da1115e"></script>
 </body>
 </html>

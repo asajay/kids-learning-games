@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="b2cf110ebb">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "b2cf110ebb";
+  <script data-version="6376a7f655">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "6376a7f655";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -21,7 +21,7 @@
   <title>BrainArcade · Learning Games</title>
   <meta name="claude:search" content="BrainArcade is a game hub of learning games for ages 3 to 14. Players save a nickname, choose their age group and level, filter games by subject such as maths, words, logic and science, and pick a game card to play. Bright colourful cards on a deep blue background, like a kids arcade menu.">
   <meta name="description" content="Free learning games for ages 3 to 14: maths, words, logic and science.">
-  <link rel="stylesheet" href="css/style.css?v=eaef985e3a">
+  <link rel="stylesheet" href="css/style.css?v=ffb6c0cb77">
 </head>
 <body>
   <header class="hero">
@@ -83,11 +83,12 @@
       <button class="chip" data-filter="words">Words</button>
       <button class="chip" data-filter="logic">Logic</button>
       <button class="chip" data-filter="science">Science</button>
+      <button class="chip" data-filter="world">World</button>
     </div>
 
     <section id="games" class="grid" aria-live="polite"></section>
 
-    <p class="lb-link"><a class="play" href="leaderboard.html">🏆 See the leaderboards</a></p>
+    <p class="lb-link"><a class="play" href="progress.html">📈 My progress</a> <a class="play" href="leaderboard.html">🏆 See the leaderboards</a></p>
   </main>
 
   <footer>
@@ -101,7 +102,7 @@
   <script src="js/sound.js?v=123ddac18e"></script>
   <script src="js/confetti.js?v=c7b79e0800"></script>
   <script src="js/settings-panel.js?v=c6e374f015"></script>
-  <script src="js/main.js?v=bf4c172a65"></script>
+  <script src="js/main.js?v=89d66f71e2"></script>
   <script>BrainPanel.mount(document.getElementById("hub-tools"));</script>
 </body>
 </html>

@@ -10,7 +10,7 @@ const { openPage, closeBrowser } = require("./harness");
 
 const filters = process.argv.slice(2).map(s => s.toLowerCase());
 const files = [];
-for (const dir of ["town", "city"]) {
+for (const dir of ["town", "city", "games"]) {
   const d = path.join(__dirname, dir);
   if (fs.existsSync(d)) for (const f of fs.readdirSync(d).sort()) if (f.endsWith(".test.js")) files.push(path.join(d, f));
 }

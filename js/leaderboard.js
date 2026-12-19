@@ -9,6 +9,11 @@ export const GAMES = {
   "word-builder": "Word Builder",
   "logic-grid": "Logic Grid",
   "science-dash": "Science Quiz Dash",
+  "clock-time": "Clock Time",
+  "money-market": "Money Market",
+  "spelling-bee": "Spelling Bee",
+  "robot-coder": "Robot Coder",
+  "flag-quest": "Flag & Map Quest",
   "sunny-town": "Sunny Town ⭐",
   "road-race": "Road Race 🏎️",
 };
