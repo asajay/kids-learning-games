@@ -811,6 +811,7 @@
     say(`The sign says: ${s.word.toLowerCase()}. ${s.meaning}`);
     if (first) { TownAudio.play("pop"); puff(s.x, s.y - 36, "spark", 8); storeSave(); }
     else if (again) TownAudio.play("pop");
+    window.SunnyRoad && window.SunnyRoad.track("sign", { key: s.id });
   }
   // Round bushes on lawns (shared with the 3D view). Townsfolk walk around them.
   const BUSHES = [], bushSet = new Set();
@@ -850,6 +851,7 @@
     player.sit = i; player.seat = k; player.x = st.x; player.y = st.y; player.dir = 2; player.yaw = DIR_YAW[2]; player.moving = false; target = null;
     TownAudio.play("sit");
     showHint("🪑 Ahh, a nice rest on the bench. Walk to get up.");
+    window.SunnyRoad && window.SunnyRoad.track("sit");
     if (!save.sat) { save.sat = true; save.stars++; updateHud(); starBurst(player.x, player.y - 30); storeSave(); }
   }
   function standUp() { if (player.sit == null) return; const st = BENCHES[player.sit].seats[player.seat]; if (st) st.by = null; player.sit = null; player.y += T * 0.55; }
@@ -879,6 +881,7 @@
   }
   function feedDucks() {
     const a = Math.atan2((player.y - pond.y) / pond.ry, (player.x - pond.x) / pond.rx);
+    window.SunnyRoad && window.SunnyRoad.track("ducks");
     feed.t = 6; feed.x = pond.x + Math.cos(a) * pond.rx * 0.75; feed.y = pond.y + Math.sin(a) * pond.ry * 0.75;
     player.dir = Math.abs(feed.x - player.x) > Math.abs(feed.y - player.y) ? (feed.x > player.x ? 1 : 3) : (feed.y > player.y ? 2 : 0);
     player.throwT = 0.5;
@@ -980,6 +983,7 @@
     n.dir = Math.abs(player.x - n.x) > Math.abs(player.y - n.y) ? (player.x > n.x ? 1 : 3) : (player.y > n.y ? 2 : 0);
     if (n.dog) TownAudio.play("bark"); else TownAudio.talk(n.pitch || 1, Math.min(10, text.split(" ").length));
     say(`${n.dog ? "" : n.name + " says: "}${text}`);
+    if (!n.dog) window.SunnyRoad && window.SunnyRoad.track("talk", { key: n.name });
     if (!save.met) save.met = {};
     if (!save.met[n.name]) {
       save.met[n.name] = true; save.stars++; updateHud();
@@ -1008,6 +1012,7 @@
   function openPlace(p) {
     currentPlace = p; target = null;
     for (const k in keys) keys[k] = false;
+    window.SunnyRoad && window.SunnyRoad.track("enter", { key: p.id });
     if (!save.visited) save.visited = {};
     if (!save.visited[p.id]) {
       save.visited[p.id] = true; save.stars++; updateHud();
@@ -1096,7 +1101,7 @@
     let msg;
     if (it.kind === "petfood") {
       if (!save.pet) { save.coins += it.price; msg = "You don't have a pet yet. Adopt one first!"; }
-      else { save.pet.food = Math.min(100, (save.pet.food ?? 100) + 50); pet.hearts = 1.6; TownAudio.play(PET_SOUND[save.pet.type]); msg = `${save.pet.name} munches the food happily! Pets need food and water every day.`; save.fedPet = true; }
+      else { save.pet.food = Math.min(100, (save.pet.food ?? 100) + 50); pet.hearts = 1.6; TownAudio.play(PET_SOUND[save.pet.type]); msg = `${save.pet.name} munches the food happily! Pets need food and water every day.`; save.fedPet = true; window.SunnyRoad && window.SunnyRoad.track("petfed"); }
     } else if (it.kind === "treat") {
       msg = `Yum! You bought a ${it.name.toLowerCase()} for ${it.price} coins. You have ${save.coins} left.`;
       puff(player.x, player.y - 30, "spark", 10);
@@ -1158,6 +1163,7 @@
     const grade = (ok, text, bonus = 0) => {
       if (ok) {
         shift.right++; shift.earned += pay() + bonus;
+        window.SunnyRoad && window.SunnyRoad.track("right");
         fb.textContent = (text || pick(["Great job!", "Brilliant!", "You got it!", "Super!"])) + ` +${pay() + bonus} coins`;
         fb.className = "job-fb good";
         TownAudio.play("coin"); window.BrainSound && window.BrainSound.play("correct");
@@ -1201,6 +1207,7 @@
     save.jobs[jk] = (save.jobs[jk] || 0) + 1;
     if (first) save.stars++;
     updateHud(); storeSave();
+    window.SunnyRoad && window.SunnyRoad.track(job.verb === "Take the" ? "lesson" : "shift");
     const box = document.getElementById("place-actions");
     box.innerHTML = "";
     document.getElementById("place-close").classList.remove("hidden");
@@ -1449,6 +1456,7 @@
     const g = goalItems().find(i => i.id === save.goal);
     if (!g || (save.bank || 0) < g.price) return;
     save.goalHit = save.goal; save.goalsDone = (save.goalsDone || 0) + 1; save.stars++;
+    window.SunnyRoad && window.SunnyRoad.track("goal");
     showHint(`🎯 Goal reached! You saved ${g.price} coins for the ${g.icon} ${g.name}. +1 Town Star. Take the coins out at the bank and buy it!`, 5500);
     say(`Goal reached! You saved enough for the ${g.name}.`);
     starBurst(player.x, player.y - 30); window.BrainConfetti && window.BrainConfetti.small();
@@ -1581,6 +1589,7 @@
         TownAudio.play("pop"); puff(lx * T + 20, ly * T + 10, "spark", 8);
         showHint(`${icon} ${fact} (${save.litter.length}/${LITTER.length})`, 3800);
         storeSave();
+        window.SunnyRoad && window.SunnyRoad.track("litter");
       }
     });
     // Lost kitten.
@@ -1610,6 +1619,7 @@
       save.coins += q.reward; save.stars += 2;
       updateHud(); storeSave();
       showHint(`🏆 Quest complete: ${q.title}! +${q.reward} coins, +2 Town Stars`, 4500);
+      window.SunnyRoad && window.SunnyRoad.quest(q.id, q.title);
       TownAudio.play("star"); window.BrainSound && window.BrainSound.play("levelup");
       window.BrainConfetti && window.BrainConfetti.big();
       say(`Quest complete! ${q.title}.`);
@@ -1958,6 +1968,8 @@
   }
   function crossedSafely(looked) {
     save.safeCross = (save.safeCross || 0) + 1;
+    window.SunnyRoad && window.SunnyRoad.track("cross");
+    if (looked) window.SunnyRoad && window.SunnyRoad.track("look");
     let star = false;
     if (looked) {
       save.lookCross = (save.lookCross || 0) + 1;
@@ -2182,6 +2194,7 @@
       if (inWater) {
         player.jump = 0; player.jumpZ = 0;
         showHint(player.y > 40 * T ? "🏊 You're swimming! Stay inside the buoys where the lifeguard can see you." : "🏊 Splash! You're swimming in the pond. Say hello to the ducks!");
+        window.SunnyRoad && window.SunnyRoad.track("swim");
         if (!save.swam) { save.swam = true; save.stars++; updateHud(); starBurst(player.x, player.y - 30); storeSave(); }
       }
     }
@@ -2626,6 +2639,17 @@
   // ---------- Main menu ----------
   const welcomeEl = document.getElementById("welcome");
   let started = false;
+  // Sunny Road: Sunny Points, the 50-level road, daily goals and the Top 20 (js/sunny-road.js).
+  if (window.SunnyRoad) {
+    window.SunnyRoad.init({
+      world: "town",
+      isPlaying: () => started && welcomeEl.classList.contains("hidden"),
+      hud: chip => { chip.className = "voice-toggle sr-chip"; document.getElementById("hud-tools").appendChild(chip); },
+      onOpen: () => { for (const k in keys) keys[k] = false; target = null; },
+    });
+    const rb = document.getElementById("menu-road");
+    if (rb) rb.addEventListener("click", () => window.SunnyRoad.open());
+  }
   function menuView(name) { welcomeEl.querySelectorAll(".menu-view").forEach(v => v.classList.toggle("hidden", v.dataset.view !== name)); }
   function refreshMenu() {
     const played = save.stars > 0 || save.coins > 0 || Object.keys(save.visited || {}).length > 0;

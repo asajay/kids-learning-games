@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="b2cf110ebb">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "b2cf110ebb";
+  <script data-version="655e71a7ad">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "655e71a7ad";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -16,7 +16,8 @@
   <title>Sunny Town City · BrainArcade</title>
   <meta name="description" content="Sunny Town City edition: a big 3D open city for ages 16 to 18+. Skyscrapers, an airport, a police station, a vehicle showroom, ramps, a park with a duck pond and a beach.">
   <link rel="stylesheet" href="../../css/style.css?v=eaef985e3a">
-  <link rel="stylesheet" href="city/metro.css?v=610ff1dfa0">
+  <link rel="stylesheet" href="../../css/sunny-road.css?v=6145011b1a">
+  <link rel="stylesheet" href="city/metro.css?v=464c6a8ee5">
   <script src="../../js/nickname.js?v=71f574a0d1"></script>
   <script src="../../js/settings.js?v=4177b1d0d5"></script>
   <script src="../../js/prefs.js?v=66f3681a94"></script>
@@ -73,6 +74,7 @@
       <p class="mc-tag">A big 3D city for ages 16 to 18+. Explore, swim, drive and fight.</p>
       <p id="menu-msg" class="mc-msg">Loading the city…</p>
       <button id="play-btn" class="mc-play" type="button">Play</button>
+      <button id="menu-road" class="mc-road-btn" type="button">🏆 Goals and Top 20</button>
 
       <details class="mc-sec" open>
         <summary>🎮 Controls</summary>
@@ -149,15 +151,16 @@
   <script defer src="city/mc-props.js?v=008af72af0"></script>
   <script defer src="city/mc-details.js?v=d1b6cbe55e"></script>
   <script defer src="city/mc-people.js?v=bd0abf0abc"></script>
-  <script defer src="city/mc-game.js?v=89cc492bc7"></script>
+  <script defer src="city/mc-game.js?v=06e1809611"></script>
   <script defer src="city/mc-knock.js?v=635064554e"></script>
   <script defer src="city/mc-carparts.js?v=fce1522326"></script>
   <script defer src="city/mc-vehicles.js?v=7c71734dd0"></script>
   <script defer src="city/mc-npcs.js?v=53016ef56c"></script>
   <script defer src="city/mc-travel.js?v=020198e7a5"></script>
-  <script defer src="city/mc-missions.js?v=90f7d33174"></script>
+  <script defer src="city/mc-missions.js?v=0092026c2c"></script>
   <script defer src="city/mc-weather.js?v=8b082dbc54"></script>
-  <script defer src="city/mc-life.js?v=b8cc73fb6e"></script>
+  <script defer src="../../js/sunny-road.js?v=e8d6d0cb42"></script>
+  <script defer src="city/mc-life.js?v=5f49b96cef"></script>
   <script defer src="city/mc-story.js?v=479843ba7e"></script>
   <script defer src="city/mc-fly.js?v=828b2c9da3"></script>
   <script defer src="city/mc-save.js?v=9ef9973b63"></script>

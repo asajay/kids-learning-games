@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="b2cf110ebb">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "b2cf110ebb";
+  <script data-version="655e71a7ad">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "655e71a7ad";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -22,6 +22,7 @@
   <meta name="claude:search" content="Sunny Town is a kid-friendly open-world town game seen from above. Players walk, ride or drive around a bright town, take jobs that teach maths and science, earn coins, shop, save in a bank, adopt pets and finish quests. Cars stop at traffic lights and zebra crossings to teach road safety. A cosy life simulator for children.">
   <meta name="description" content="Sunny Town: explore a friendly town, take jobs, earn coins and learn about money and road safety.">
   <link rel="stylesheet" href="../../css/style.css?v=eaef985e3a">
+  <link rel="stylesheet" href="../../css/sunny-road.css?v=6145011b1a">
   <link rel="stylesheet" href="town.css?v=1b33fb9a98">
   <script src="../../js/nickname.js?v=71f574a0d1"></script>
   <script src="../../js/settings.js?v=4177b1d0d5"></script>
@@ -65,6 +66,7 @@
 
       <div class="menu-view" data-view="main">
         <button class="menu-btn primary" id="start" type="button">▶️ <span id="start-label">Play</span></button>
+        <button class="menu-btn" id="menu-road" type="button">🏆 Goals and Top 20</button>
         <button class="menu-btn" id="menu-tour" type="button">🧭 Take the tour</button>
         <button class="menu-btn" id="menu-new" type="button">🆕 New game</button>
         <div class="menu-row">
@@ -159,7 +161,8 @@
   <script src="jobs.js?v=b95ed7ebf5"></script>
   <script src="themes.js?v=84899e301d"></script>
   <script src="learn.js?v=16a98ad2fd"></script>
-  <script src="town.js?v=60a15d1bb3"></script>
+  <script src="../../js/sunny-road.js?v=e8d6d0cb42"></script>
+  <script src="town.js?v=c831040f2f"></script>
   <script src="tour.js?v=1b1e72b417"></script>
   <script type="module" src="town3d.js?v=bf4fcf3566"></script>
 </body>

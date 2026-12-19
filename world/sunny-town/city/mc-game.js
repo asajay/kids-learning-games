@@ -643,6 +643,7 @@
   $("pause-btn").addEventListener("click", pause);
   function resume() { started = true; paused = false; $("menu").hidden = true; audio(); if (actx && actx.state === "suspended") actx.resume(); last = performance.now(); }
   function pause() { paused = true; $("menu").hidden = false; syncMenu(); MC.redraw && MC.redraw(); if (document.pointerLockElement) document.exitPointerLock(); }
+  MC.pause = () => { if ($("menu").hidden) pause(); };
   syncMenu();
   $("menu-msg").textContent = "";
   if (MC.saverAuto && $("saver-auto")) $("saver-auto").hidden = false;

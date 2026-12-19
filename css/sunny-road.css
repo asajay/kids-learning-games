@@ -1,0 +1,80 @@
+/* Sunny Road: milestone panel, Top 20, icon picker and points toasts (js/sunny-road.js). Used by both Sunny Town editions. */
+.sr-panel { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; padding: 10px;
+  background: rgba(10, 16, 30, .62); font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: #1b2433; }
+.sr-panel[hidden] { display: none; }
+.sr-box { width: min(560px, 100%); max-height: min(92vh, 900px); max-height: min(92dvh, 900px); display: flex; flex-direction: column;
+  background: #fffdf6; border-radius: 22px; box-shadow: 0 18px 50px rgba(0,0,0,.4); overflow: hidden; }
+.sr-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 6px; background: linear-gradient(90deg, #ffd43b, #ffa94d); }
+.sr-head h2 { margin: 0; font-size: 1.3rem; }
+.sr-x { border: 0; background: rgba(255,255,255,.7); width: 40px; height: 40px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; }
+.sr-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 10px; background: linear-gradient(90deg, #ffd43b, #ffa94d); }
+.sr-tabs button, .sr-subtabs button { border: 0; border-radius: 12px; padding: 9px 4px; font: inherit; font-weight: 700; font-size: .92rem;
+  background: rgba(255,255,255,.55); color: #3b2a00; cursor: pointer; min-height: 42px; }
+.sr-tabs button.on, .sr-subtabs button.on { background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.sr-body { padding: 12px 16px 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sr-body h3 { margin: 16px 0 8px; font-size: 1.02rem; }
+.sr-card { display: flex; gap: 14px; align-items: center; background: #fff; border-radius: 18px; padding: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+.sr-card-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.sr-nick { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-rank { align-self: flex-start; color: #fff; font-weight: 800; font-size: .8rem; padding: 2px 10px; border-radius: 999px; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+.sr-lv { font-size: .9rem; color: #495057; }
+.sr-avatar { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; font-size: 22px; flex: none;
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,.12); }
+.sr-avatar.big { width: 70px; height: 70px; font-size: 42px; }
+.sr-bar { height: 10px; border-radius: 999px; background: #e9ecef; overflow: hidden; margin: 3px 0; }
+.sr-bar.wide { height: 14px; }
+.sr-bar i { display: block; height: 100%; background: linear-gradient(90deg, #51cf66, #fcc419); border-radius: inherit; transition: width .4s; }
+.sr-note { background: #fff3bf; border-radius: 12px; padding: 8px 12px; font-size: .9rem; }
+.sr-small { font-size: .85rem; color: #555; margin: 6px 0; }
+.sr-road { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sr-road li { display: flex; gap: 10px; align-items: center; background: #fff; border-radius: 14px; padding: 8px 10px; font-size: .92rem; border: 2px solid #eee; }
+.sr-road li.here { border-color: #fcc419; background: #fff9db; font-weight: 700; }
+.sr-road li.done { opacity: .6; }
+.sr-stop { width: 34px; height: 34px; border-radius: 50%; background: #343a40; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+.sr-road li.here .sr-stop { background: #f59f00; }
+.sr-ranks { display: flex; flex-wrap: wrap; gap: 6px; }
+.sr-ranks span { border: 3px solid; border-radius: 999px; padding: 3px 10px; font-size: .82rem; opacity: .55; background: #fff; }
+.sr-ranks span.got { opacity: 1; font-weight: 700; }
+.sr-goals { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.sr-goals li { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; background: #fff; border-radius: 14px; padding: 10px; border: 2px solid #eee; }
+.sr-goals li.done { border-color: #69db7c; background: #ebfbee; }
+.sr-gi { font-size: 26px; text-align: center; }
+.sr-earn { padding-left: 18px; margin: 0; font-size: .88rem; line-height: 1.5; }
+.sr-subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sr-subtabs button { background: #f1f3f5; }
+.sr-top { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 5px; }
+.sr-top li { display: grid; grid-template-columns: 34px 38px 1fr auto; gap: 8px; align-items: center; background: #fff; border-radius: 14px; padding: 6px 10px; border: 2px solid #f1f3f5; }
+.sr-top li.me { border-color: #4dabf7; background: #e7f5ff; }
+.sr-top.pinned { margin-top: 10px; border-top: 2px dashed #ced4da; padding-top: 10px; }
+.sr-place { font-weight: 800; text-align: center; font-size: 1.05rem; }
+.sr-name { display: flex; flex-direction: column; min-width: 0; }
+.sr-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-name small { font-weight: 700; font-size: .75rem; }
+.sr-sp { font-weight: 800; }
+.sr-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; }
+.sr-icons button { position: relative; border: 2px solid #e9ecef; background: #fff; border-radius: 14px; font-size: 26px; height: 52px; cursor: pointer; }
+.sr-icons button.on { border-color: #f59f00; background: #fff3bf; }
+.sr-icons button.locked { filter: grayscale(1); opacity: .45; cursor: default; }
+.sr-icons button small { position: absolute; bottom: 1px; left: 0; right: 0; font-size: .6rem; font-weight: 800; color: #212529; }
+.sr-bgs { display: flex; flex-wrap: wrap; gap: 8px; }
+.sr-bgs button { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #dee2e6; cursor: pointer; }
+.sr-bgs button.on { box-shadow: 0 0 0 3px #212529; }
+.sr-switch { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+.sr-switch input { width: 24px; height: 24px; }
+.sr-btn { border: 0; border-radius: 14px; padding: 10px 18px; font: inherit; font-weight: 800; background: #fcc419; cursor: pointer; }
+.sr-chip { cursor: pointer; }
+.sr-toasts { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 9100; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  pointer-events: none; width: min(92vw, 520px); }
+.sr-toast { background: rgba(20, 26, 40, .86); color: #fff; font: 700 .92rem system-ui, sans-serif; padding: 6px 14px; border-radius: 999px; transition: opacity .5s, transform .5s;
+  text-align: center; }
+.sr-toast.big { background: linear-gradient(90deg, #f59f00, #f76707); font-size: 1.02rem; padding: 9px 18px; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.sr-toast.out { opacity: 0; transform: translateY(-10px); }
+@media (max-width: 420px) {
+  .sr-tabs button { font-size: .8rem; }
+  .sr-body { padding: 10px 12px 16px; }
+}
+.mc-speed.sr-chip { border: 0; font: inherit; color: inherit; }
+/* The kid town folds its HUD buttons to one emoji on phones; the Sunny Road chip keeps its level or place visible. */
+.hud-tools .voice-toggle.sr-chip { font-size: .8rem; white-space: nowrap; font-weight: 800; }
+/* While the panel is open, points messages show at the bottom so they don't cover its tabs. */
+.sr-panel:not([hidden]) ~ .sr-toasts { top: auto; bottom: 14px; }
