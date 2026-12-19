@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script data-version="6376a7f655">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "6376a7f655";
+    if (!window.fetch || location.protocol === "file:") return;
+    fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.v || d.v === v) return;
+      var k = "reloaded-for:" + d.v; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.set("v", d.v); location.replace(u.href);
+    }).catch(function () {});
+  })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="../../manifest.webmanifest?v=41e99c678c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f1630">
+  <title>Robot Coder · BrainArcade</title>
+  <link rel="stylesheet" href="../../css/style.css?v=ffb6c0cb77">
+  <script src="../../js/settings.js?v=4177b1d0d5"></script>
+  <script src="../../js/prefs.js?v=66f3681a94"></script>
+  <script src="../../js/speech.js?v=33a20e6ea4"></script>
+  <script src="../../js/sound.js?v=123ddac18e"></script>
+  <script src="../../js/confetti.js?v=c7b79e0800"></script>
+  <script src="../../js/settings-panel.js?v=c6e374f015"></script>
+  <style>
+.rc-board { display: grid; gap: 4px; background: #c5f6fa; padding: 6px; border-radius: 14px; max-width: min(360px, 44vh); margin: 0 auto; }
+.rc-cell { aspect-ratio: 1; background: #e3fafc; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; position: relative; }
+.rc-cell.rock { background: #dee2e6; }
+.rc-cell.goal::before { content: "⭐"; position: absolute; font-size: 1.6rem; }
+.rc-cell.walked { background: #d0ebff; }
+.rc-cell.trail { background: #fff3bf; box-shadow: inset 0 0 0 3px #fab005; }
+.rc-bot { position: relative; z-index: 1; font-size: 1.8rem; line-height: 1; transition: transform .15s; }
+.rc-bot.bump { animation: rc-bump .3s; }
+@keyframes rc-bump { 25% { transform: translateX(-4px) rotate(-8deg); } 75% { transform: translateX(4px) rotate(8deg); } }
+.rc-face { position: absolute; right: -8px; bottom: -6px; font-style: normal; font-size: .8rem; color: #fff; background: #1c7ed6; border-radius: 50%; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
+.rc-face:empty { display: none; }
+.rc-info { text-align: center; color: var(--muted); margin: 8px 0 4px; font-size: .95rem; }
+.rc-prog { min-height: 52px; border: 3px dashed #adb5bd; border-radius: 14px; background: #f8f9fa; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 6px; margin-bottom: 8px; }
+.rc-prog small { color: var(--muted); }
+.rc-block { border: none; background: #4c6ef5; color: #fff; font-size: 1.15rem; font-weight: bold; border-radius: 10px; padding: 6px 10px; cursor: pointer; font-family: inherit; }
+.rc-pad { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
+.rc-key { width: 64px; height: 56px; border: none; border-radius: 14px; background: #edf2ff; font-size: 1.7rem; font-weight: bold; cursor: pointer; box-shadow: 0 3px 0 #bac8ff; font-family: inherit; color: #364fc7; }
+.rc-key.rep { width: auto; padding: 0 12px; font-size: 1.15rem; background: #fff4e6; box-shadow: 0 3px 0 #ffc078; color: #d9480f; }
+.rc-tools { display: flex; gap: 8px; justify-content: center; }
+@media (max-width: 420px) { .rc-cell { font-size: 1.3rem; } .rc-bot { font-size: 1.4rem; } .rc-key { width: 56px; height: 50px; } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../../js/game-kit.js?v=6b114b63b7"></script>
+  <script src="robot.js?v=cb0cae752a"></script>
+  <script src="../../js/nickname.js?v=71f574a0d1"></script>
+  <script src="../../js/progress.js?v=c1ae3df9d1"></script>
+  <script type="module" src="../../js/leaderboard.js?v=8f4da1115e"></script>
+</body>
+</html>
