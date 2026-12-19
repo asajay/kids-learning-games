@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="90f58c406d">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "90f58c406d";
+  <script data-version="b2cf110ebb">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "b2cf110ebb";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -13,20 +13,25 @@
   })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link rel="manifest" href="../../manifest.webmanifest?v=41e99c678c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f1630">
   <title>Sunny Town · BrainArcade</title>
   <meta name="claude:search" content="Sunny Town is a kid-friendly open-world town game seen from above. Players walk, ride or drive around a bright town, take jobs that teach maths and science, earn coins, shop, save in a bank, adopt pets and finish quests. Cars stop at traffic lights and zebra crossings to teach road safety. A cosy life simulator for children.">
   <meta name="description" content="Sunny Town: explore a friendly town, take jobs, earn coins and learn about money and road safety.">
-  <link rel="stylesheet" href="../../css/style.css?v=a76e96ba9d">
-  <link rel="stylesheet" href="town.css?v=ed922616e6">
+  <link rel="stylesheet" href="../../css/style.css?v=eaef985e3a">
+  <link rel="stylesheet" href="town.css?v=1b33fb9a98">
   <script src="../../js/nickname.js?v=71f574a0d1"></script>
   <script src="../../js/settings.js?v=4177b1d0d5"></script>
   <script>/* 16 to 18+ players get the city edition of Sunny Town; everyone younger stays in this kid-safe town. */
   (function () { var s = window.BrainSettings && window.BrainSettings.get(); if (s && s.older) location.replace("city.html" + location.hash); })();</script>
   <script src="../../js/prefs.js?v=66f3681a94"></script>
   <script src="../../js/speech.js?v=33a20e6ea4"></script>
-  <script src="../../js/sound.js?v=fb252bd5f5"></script>
+  <script src="../../js/sound.js?v=123ddac18e"></script>
   <script src="../../js/confetti.js?v=c7b79e0800"></script>
-  <script src="../../js/settings-panel.js?v=dd390e3413"></script>
+  <script src="../../js/settings-panel.js?v=c6e374f015"></script>
 </head>
 <body class="town-body">
   <div class="hud">

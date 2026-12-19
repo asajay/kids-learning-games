@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script data-version="90f58c406d">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
-  (function () { var v = window.APP_VERSION = "90f58c406d";
+  <script data-version="b2cf110ebb">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "b2cf110ebb";
     if (!window.fetch || location.protocol === "file:") return;
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.v || d.v === v) return;
@@ -13,10 +13,15 @@
   })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.webmanifest?v=41e99c678c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f1630">
   <title>BrainArcade · Learning Games</title>
   <meta name="claude:search" content="BrainArcade is a game hub of learning games for ages 3 to 14. Players save a nickname, choose their age group and level, filter games by subject such as maths, words, logic and science, and pick a game card to play. Bright colourful cards on a deep blue background, like a kids arcade menu.">
   <meta name="description" content="Free learning games for ages 3 to 14: maths, words, logic and science.">
-  <link rel="stylesheet" href="css/style.css?v=a76e96ba9d">
+  <link rel="stylesheet" href="css/style.css?v=eaef985e3a">
 </head>
 <body>
   <header class="hero">
@@ -58,6 +63,19 @@
       </a>
     </section>
 
+    <section class="world-zone" aria-labelledby="race-title">
+      <h2 id="race-title">🏁 Racing Zone</h2>
+      <a class="world-card race-card" href="games/road-race/index.html">
+        <div class="world-art" aria-hidden="true">🏎️⛽🏁🔢</div>
+        <div class="world-body">
+          <h3>Road Race</h3>
+          <p>Race up the road in 16 levels: open roads, busy traffic, one-way and two-way streets. Grab fuel cans, beat the clock, answer maths road signs and unlock new cars.</p>
+          <span class="best" id="race-best" hidden></span>
+          <span class="play">Race</span>
+        </div>
+      </a>
+    </section>
+
     <h2 class="section-title">🎮 Learning Games</h2>
     <div class="filters" role="tablist" aria-label="Filter games by subject">
       <button class="chip active" data-filter="all">All</button>
@@ -80,10 +98,10 @@
   <script src="js/settings.js?v=4177b1d0d5"></script>
   <script src="js/prefs.js?v=66f3681a94"></script>
   <script src="js/speech.js?v=33a20e6ea4"></script>
-  <script src="js/sound.js?v=fb252bd5f5"></script>
+  <script src="js/sound.js?v=123ddac18e"></script>
   <script src="js/confetti.js?v=c7b79e0800"></script>
-  <script src="js/settings-panel.js?v=dd390e3413"></script>
-  <script src="js/main.js?v=5fe001f78c"></script>
+  <script src="js/settings-panel.js?v=c6e374f015"></script>
+  <script src="js/main.js?v=bf4c172a65"></script>
   <script>BrainPanel.mount(document.getElementById("hub-tools"));</script>
 </body>
 </html>

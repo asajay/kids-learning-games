@@ -331,6 +331,15 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
 .gfx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .gfx-chips .chip-town { color: #212529; min-height: 36px; }
 .gfx-chips .chip-town:disabled { opacity: .45; cursor: not-allowed; }
+/* Keep the top bar on one line on small phones (room for the full screen button). */
+@media (max-width: 560px) {
+  .hud-stats { gap: 3px; font-size: .82rem; }
+  .hud-stats span { padding: 4px 6px; }
+  .hud-tools { gap: 2px; }
+  .hud-tools .voice-toggle { padding: 5px 6px; }
+  .hud-tools .fs-btn { margin-left: 0; }
+}
+@media (max-width: 370px) { .hud-stats { font-size: .74rem; } .hud-stats span { padding: 3px 5px; } }
 
 /* Rainbow after the rain (drawn over the 2D and 3D town) */
 .rainbow { position: fixed; left: 50%; top: 8vh; width: 150vmax; height: 150vmax; transform: translateX(-50%); border-radius: 50%; pointer-events: none; z-index: 2;
