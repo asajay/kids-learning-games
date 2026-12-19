@@ -95,6 +95,39 @@
     const b = el("button", { type: "button", class: "voice-toggle sp-open", text: "⚙️ Settings" });
     b.addEventListener("click", () => { opener = b; open(); });
     parent.appendChild(b);
+    mountFullscreen(parent);
+  }
+
+  // ⛶ Full screen button, shown next to Settings on every page.
+  // iPhones have no full screen for web pages, so there the button explains "Add to Home Screen" instead.
+  const D = document, root = D.documentElement;
+  const fsEl = () => D.fullscreenElement || D.webkitFullscreenElement;
+  const canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+  const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone;
+  function toggleFs() {
+    if (fsEl()) (D.exitFullscreen || D.webkitExitFullscreen).call(D);
+    else {
+      const p = (root.requestFullscreen || root.webkitRequestFullscreen).call(root, { navigationUI: "hide" });
+      if (p && p.catch) p.catch(() => {});
+    }
+  }
+  function tip(btn) {
+    D.querySelector(".fs-tip")?.remove();
+    const t = el("div", { class: "fs-tip", role: "status",
+      text: "To play full screen on iPhone: tap the Share button ⬆️, then \"Add to Home Screen\". Open BrainArcade from your home screen." });
+    D.body.appendChild(t);
+    setTimeout(() => t.remove(), 7000);
+    t.addEventListener("click", () => t.remove());
+  }
+  function mountFullscreen(parent) {
+    if (standalone && !canFs) return; // already full screen from the home screen
+    const b = el("button", { type: "button", class: "voice-toggle fs-btn", "aria-label": "Full screen" });
+    const label = () => { const on = !!fsEl(); b.textContent = on ? "↙️ Exit full screen" : "⛶ Full screen"; b.setAttribute("aria-pressed", String(on)); };
+    b.addEventListener("click", () => { if (canFs) toggleFs(); else tip(b); b.blur(); });
+    D.addEventListener("fullscreenchange", label);
+    D.addEventListener("webkitfullscreenchange", label);
+    label();
+    parent.appendChild(b);
   }
 
   window.BrainPanel = { open, mount, addSection };

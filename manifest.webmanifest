@@ -1,0 +1,11 @@
+{
+  "name": "BrainArcade",
+  "short_name": "BrainArcade",
+  "description": "Learning games for ages 3 to 14.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#0f1630",
+  "theme_color": "#0f1630",
+  "icons": []
+}

@@ -17,6 +17,17 @@ Free learning games for ages 3 to 14, built with plain HTML, CSS and JavaScript.
 - Controls: arrows or WASD, E or Space to go in or talk, C to drive. On phones: joystick, tap to walk, ✋ button.
 - Progress is saved per nickname under `town:<nickname>`. Town Stars go to the local leaderboard (`lb:sunny-town_<age>_<level>`).
 
+## Racing Zone: Road Race
+
+`games/road-race/` is a top-down road racer. Drive up a scrolling road, collect fuel cans, beat the clock and drive through the right answer on maths road signs for a speed boost. Bumps only slow you down.
+
+- 16 levels in 4 modes: Open Road (no traffic), Busy Road (traffic your way), One-Way Street (4 lanes, cars change lanes), Two-Way Road (keep left, oncoming traffic on the right). Levels 8, 12 and 16 are evening drives.
+- 1 to 3 stars per level; stars unlock the next level and new cars in the Garage. Free Drive: distance target, 60-second time trial or fuel challenge.
+- Speed, timers, fuel and maths questions follow the player's age group and level. Ages 3 to 5 get no clock, auto gas and lane help.
+- `levels.js`: modes, levels, cars, maths signs, saves. `race.js`: road, traffic, physics, drawing. `ui.js`: screens and HUD. `race-audio.js`: engine and effects.
+- Progress is saved per nickname under `roadrace:<nickname>` (several drivers can share a device). Points go to the local leaderboard `lb:road-race_<age>_<level>`.
+- Controls: arrows or WASD (Space brakes, P or Esc pauses). Phones: on-screen buttons, or tilt steering.
+
 ## Run locally
 Open `index.html` in a browser, or run `python3 -m http.server` in this folder and visit http://localhost:8000.
 

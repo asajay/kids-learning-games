@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script data-version="820a75a2d0">/* Added by tools/stamp-version.mjs: reload once when a newer version of the site is live. */
+  (function () { var v = window.APP_VERSION = "820a75a2d0";
+    if (!window.fetch || location.protocol === "file:") return;
+    fetch("../../version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.v || d.v === v) return;
+      var k = "reloaded-for:" + d.v; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.set("v", d.v); location.replace(u.href);
+    }).catch(function () {});
+  })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <link rel="manifest" href="../../manifest.webmanifest?v=41e99c678c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f1630">
+  <title>Road Race · BrainArcade</title>
+  <meta name="description" content="Road Race: a friendly top-down driving game. Collect fuel, beat the clock, answer maths road signs and unlock new cars.">
+  <link rel="stylesheet" href="../../css/style.css?v=eaef985e3a">
+  <link rel="stylesheet" href="race.css?v=160d0ba751">
+  <script src="../../js/nickname.js?v=71f574a0d1"></script>
+  <script src="../../js/settings.js?v=4177b1d0d5"></script>
+  <script src="../../js/prefs.js?v=66f3681a94"></script>
+  <script src="../../js/speech.js?v=33a20e6ea4"></script>
+  <script src="../../js/sound.js?v=123ddac18e"></script>
+  <script src="../../js/confetti.js?v=c7b79e0800"></script>
+  <script src="../../js/settings-panel.js?v=c6e374f015"></script>
+</head>
+<body class="rr-body">
+  <div id="app">
+    <canvas id="road" aria-label="The road"></canvas>
+
+    <!-- Live race display -->
+    <div id="hud" class="hud" hidden>
+      <button id="pause-btn" class="hud-btn" type="button" aria-label="Pause">⏸</button>
+      <div class="hud-box" id="hud-time-box"><span class="hud-label" id="hud-time-label">⏱️ Time</span><b id="hud-time">0:00</b></div>
+      <div class="hud-box hud-dist"><span class="hud-label">📏 Distance</span><b id="hud-dist">0.00 km</b>
+        <div class="prog" id="prog"><div id="prog-fill"></div><span id="prog-car">🚗</span><span class="flag">🏁</span></div>
+      </div>
+      <div class="hud-box"><span class="hud-label">⛽ Fuel</span><div class="fuel"><div id="fuel-fill"></div></div></div>
+      <div class="hud-box hud-speed"><b id="hud-speed">0</b><span class="hud-label">km/h</span></div>
+    </div>
+    <div id="banner" class="banner" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="count" class="count" hidden></div>
+
+    <!-- Phone and tablet controls -->
+    <div id="touch" class="touch" hidden>
+      <div class="pad-l">
+        <button type="button" id="t-left" aria-label="Steer left">◀</button>
+        <button type="button" id="t-right" aria-label="Steer right">▶</button>
+      </div>
+      <div class="pad-r">
+        <button type="button" id="t-brake" class="brake" aria-label="Brake">🛑<small>Brake</small></button>
+        <button type="button" id="t-gas" class="gas" aria-label="Gas">⛽<small>Gas</small></button>
+      </div>
+    </div>
+
+    <!-- Main menu -->
+    <section id="menu" class="screen">
+      <div class="panel">
+        <div class="topline">
+          <a class="back" href="../../index.html">← All games</a>
+          <span id="tools"></span>
+        </div>
+        <h1 class="rr-title">🏎️ Road Race</h1>
+        <p class="driver">Driver: <b id="driver-name">Guest</b> <button type="button" class="link" id="change-driver">change</button></p>
+        <p class="sub" id="menu-sub"></p>
+        <div class="menu-btns">
+          <button type="button" class="big go" id="m-levels">▶ Play levels</button>
+          <button type="button" class="big" id="m-free">🚗 Free drive</button>
+          <button type="button" class="big" id="m-garage">🎨 Garage</button>
+          <button type="button" class="big" id="m-progress">📊 My progress</button>
+          <button type="button" class="big" id="m-how">❓ How to play</button>
+        </div>
+        <div class="opts">
+          <label><input type="checkbox" id="o-maths"> 🔢 Maths road signs</label>
+          <label><input type="checkbox" id="o-gas"> 🦶 Auto gas (car drives forward by itself)</label>
+          <label id="o-tilt-row"><input type="checkbox" id="o-tilt"> 📱 Tilt the phone to steer</label>
+        </div>
+        <p class="age-line" id="age-line"></p>
+      </div>
+    </section>
+
+    <!-- Who's driving -->
+    <section id="driver" class="screen" hidden>
+      <div class="panel">
+        <div class="topline"><button type="button" class="link back" data-go="menu">← Back</button></div>
+        <h2>👤 Who's driving?</h2>
+        <p class="sub">Each driver's levels, stars and cars are saved on this device.</p>
+        <div id="driver-list" class="driver-list"></div>
+        <form id="driver-form" class="driver-form" autocomplete="off">
+          <input id="driver-input" maxlength="16" placeholder="New nickname, e.g. ZoomFox" aria-label="Nickname">
+          <button type="submit" class="btn">Drive</button>
+        </form>
+        <p class="hint" id="driver-msg">Use a fun nickname, never your real name.</p>
+      </div>
+    </section>
+
+    <!-- Level map -->
+    <section id="levels" class="screen" hidden>
+      <div class="panel wide">
+        <div class="topline"><button type="button" class="link back" data-go="menu">← Menu</button><span id="levels-stars"></span></div>
+        <h2>🗺️ Levels</h2>
+        <div id="level-map"></div>
+      </div>
+    </section>
+
+    <!-- Level intro -->
+    <section id="intro" class="screen" hidden>
+      <div class="panel">
+        <div class="topline"><button type="button" class="link back" id="intro-back">← Back</button></div>
+        <h2 id="intro-title"></h2>
+        <p class="mode-desc" id="intro-desc"></p>
+        <ul class="goals" id="intro-goals"></ul>
+        <p class="best-line" id="intro-best"></p>
+        <button type="button" class="big go" id="intro-go">🚦 Start</button>
+      </div>
+    </section>
+
+    <!-- Free drive -->
+    <section id="free" class="screen" hidden>
+      <div class="panel">
+        <div class="topline"><button type="button" class="link back" data-go="menu">← Menu</button></div>
+        <h2>🚗 Free drive</h2>
+        <h3>Road</h3><div class="chips" id="free-modes"></div>
+        <h3>Goal</h3><div class="chips" id="free-goals"></div>
+        <div id="free-dist-wrap"><h3>How far?</h3><div class="chips" id="free-dists"></div></div>
+        <p class="mode-desc" id="free-desc"></p>
+        <p class="best-line" id="free-best"></p>
+        <button type="button" class="big go" id="free-go">🚦 Start</button>
+      </div>
+    </section>
+
+    <!-- Garage -->
+    <section id="garage" class="screen" hidden>
+      <div class="panel wide">
+        <div class="topline"><button type="button" class="link back" data-go="menu">← Menu</button><span id="garage-stars"></span></div>
+        <h2>🎨 Garage</h2>
+        <p class="sub">Win stars in the levels to unlock new cars.</p>
+        <div id="cars" class="cars"></div>
+      </div>
+    </section>
+
+    <!-- Progress -->
+    <section id="progress" class="screen" hidden>
+      <div class="panel wide">
+        <div class="topline"><button type="button" class="link back" data-go="menu">← Menu</button></div>
+        <h2>📊 <span id="prog-title">My progress</span></h2>
+        <div id="stats" class="stats"></div>
+        <h3>Levels</h3>
+        <div class="table-wrap"><table id="level-table"></table></div>
+        <h3>Free drive bests</h3>
+        <div id="free-table"></div>
+        <p style="margin-top:18px;text-align:center"><button type="button" class="link danger" id="reset-progress">Reset my Road Race progress</button></p>
+      </div>
+    </section>
+
+    <!-- How to play -->
+    <section id="how" class="screen" hidden>
+      <div class="panel">
+        <div class="topline"><button type="button" class="link back" data-go="menu">← Menu</button></div>
+        <h2>❓ How to play</h2>
+        <ul class="how">
+          <li>🏁 Drive up the road and reach the <b>finish line</b> before the timer runs out.</li>
+          <li>⛽ Your <b>fuel</b> goes down as you drive. Drive over <b>fuel cans</b> to fill up. No fuel means the car stops!</li>
+          <li>🔢 Maths signs: drive through the lane with the <b>right answer</b> for a speed boost and 3 extra seconds.</li>
+          <li>🚗 Don't bump other cars. Bumps slow you down and cost you stars.</li>
+          <li>↕️ On the two-way road, <b>keep left</b>. Cars on the right are coming towards you.</li>
+          <li>⭐ 1 star for finishing, 2 for time to spare, 3 for time to spare with at most 1 bump.</li>
+        </ul>
+        <h3>Controls</h3>
+        <ul class="how">
+          <li>💻 Laptop: <b>← →</b> or <b>A D</b> to steer, <b>↑</b> or <b>W</b> for gas, <b>↓</b>, <b>S</b> or <b>Space</b> to brake, <b>P</b> or <b>Esc</b> to pause.</li>
+          <li>📱 Phone: big ◀ ▶ buttons to steer, 🛑 to brake, ⛽ for gas. Or switch on tilt steering in the menu.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="pause" class="screen" hidden>
+      <div class="panel">
+        <h2>⏸ Paused</h2>
+        <div class="menu-btns">
+          <button type="button" class="big go" id="p-resume">▶ Keep driving</button>
+          <button type="button" class="big" id="p-restart">🔁 Start again</button>
+          <button type="button" class="big" id="p-quit">🏠 Back to menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results (the leaderboard box is added here too) -->
+    <section id="end" class="screen" hidden>
+      <div class="panel">
+        <h2 id="end-title"></h2>
+        <div class="stars-big" id="end-stars"></div>
+        <p id="end-msg" class="sub"></p>
+        <div class="stats" id="end-stats"></div>
+        <p class="big-points"><span id="end-points">0</span> <small>points</small></p>
+        <p id="end-best" class="best-line"></p>
+        <p id="end-unlock" class="unlock" hidden></p>
+        <div class="row end-row">
+          <button type="button" class="big go" id="e-next">Next level ▶</button>
+          <button type="button" class="big" id="e-retry">🔁 Try again</button>
+          <button type="button" class="big" id="e-levels">🗺️ Levels</button>
+          <button type="button" class="big" id="e-menu">🏠 Menu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="levels.js?v=c73c596b7c"></script>
+  <script src="race-audio.js?v=2d619badd5"></script>
+  <script src="race.js?v=3450c630ce"></script>
+  <script src="ui.js?v=f9f1856ca4"></script>
+  <script type="module" src="../../js/leaderboard.js?v=757617d64f"></script>
+</body>
+</html>

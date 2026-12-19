@@ -119,6 +119,8 @@
     TRACKS,
     play,
     begin() { api.playing = true; play("start"); startMusic(); },
+    // Stop the music without a jingle (for quitting a game part way).
+    stop() { api.playing = false; stopMusic(); },
     end(newBest) {
       api.playing = false;
       stopMusic();
