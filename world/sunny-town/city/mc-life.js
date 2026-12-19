@@ -211,6 +211,8 @@
   function track(name, v = 1) {
     const s = L.stats;
     if (name === "air") s.air = Math.max(s.air || 0, v); else s[name] = (s[name] || 0) + v;
+    // Sunny Road points (js/sunny-road.js). Stealing and gang fights are tracked for quests but earn no SP there.
+    if (window.SunnyRoad && (name !== "air" || v >= 1)) window.SunnyRoad.track(name);
     checkQuests(); save();
   }
   MC.track = track;
@@ -219,6 +221,7 @@
       if (L.quests[id] || !done(L.stats)) continue;
       L.quests[id] = 1; L.stars += 2; MC.addCash(reward);
       popup(`QUEST DONE: ${title.toUpperCase()} · +$${reward} · ⭐⭐`, 3200);
+      if (window.SunnyRoad) window.SunnyRoad.quest(id, title);
       MC.ls.set("best:sunny-city", String(L.stars));
     }
     refreshBadge();
@@ -235,6 +238,18 @@
   $("cash").after(badge);
   function refreshBadge() { badge.textContent = `⭐ ${L.stars}`; }
   refreshBadge();
+
+  // Sunny Road: Sunny Points, the 50-level road, daily goals and the Top 20 (js/sunny-road.js).
+  if (window.SunnyRoad) {
+    window.SunnyRoad.init({
+      world: "city",
+      isPlaying: () => $("menu").hidden,
+      hud: chip => { chip.className = "mc-speed sr-chip"; badge.after(chip); },
+      onOpen: () => MC.pause && MC.pause(),
+    });
+    const rb = $("menu-road");
+    if (rb) rb.addEventListener("click", () => window.SunnyRoad.open());
+  }
 
   // ---------- Interactables (E) ----------
   const near = (p, k, r = 2.6) => Math.hypot(p.x - PL[k].x, p.z - (PL[k].z + 1.2)) < r;

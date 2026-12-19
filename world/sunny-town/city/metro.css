@@ -128,3 +128,5 @@
 .mc-fade.on { opacity: 1; transition: none; }
 .touch .mc-fly-window { width: min(70vw, 60vh); height: min(74vh, 92vw); }
 .touch .mc-fly-bar { font-size: 12px; bottom: 10px; }
+.mc-road-btn { display: block; margin: 0 auto 14px; background: linear-gradient(90deg, #ffd43b, #ffa94d); color: #3b2a00; border: 0; border-radius: 999px; padding: 10px 22px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+@media (max-width: 600px) { .mc-stats { gap: 6px; } .mc-stats .mc-bar { width: 64px; } .mc-speed.sr-chip { padding: 6px 8px; } }
