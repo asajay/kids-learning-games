@@ -119,6 +119,46 @@ module.exports = {
       }),
     },
     {
+      // A car passing the beach-road junction used to clip the nose of a car making its U-turn at the bottom of the side road.
+      // The turn stops for anyone walking into it; the passing car only waited if the turning car's middle was close to its
+      // lane, drove on, and the turn then swung its nose into it. Now the whole space a turn sweeps is kept clear.
+      name: "a car passing the beach-road junction never clips a car making its U-turn",
+      run: page => page.evaluate(() => {
+        const S = window.SunnyTown, { T, CAR_L, CAR_W } = S, fail = [];
+        const len = c => c.bus ? CAR_L * 1.35 : CAR_L;
+        const corners = c => { const [x, y] = S.carXY(c), a = S.carAngle(c), l = len(c) / 2 - 2, w = CAR_W / 2 - 2, ca = Math.cos(a), sa = Math.sin(a); return [[l, w], [l, -w], [-l, -w], [-l, w]].map(([u, v]) => [x + u * ca - v * sa, y + u * sa + v * ca]); };
+        const overlap = (A, B) => { for (const P of [A, B]) for (let i = 0; i < 4; i++) { const [x0, y0] = P[i], [x1, y1] = P[(i + 1) % 4], nx = y0 - y1, ny = x1 - x0; const pa = A.map(q => q[0] * nx + q[1] * ny), pb = B.map(q => q[0] * nx + q[1] * ny); if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false; } return true; };
+        const all = S.cars.splice(0), save = all.map(c => ({ ...c, turn: c.turn && { ...c.turn } }));
+        S.player.x = 2 * T; S.player.y = 2 * T;
+        const npcs = S.NPCS.map(n => [n.x, n.y]); S.NPCS.forEach(n => { n.x = n.tx = 2 * T; n.y = n.ty = 4 * T; n.wait = 99; });
+        const last = S.ROAD_ROWS[S.ROAD_ROWS.length - 1];
+        let runs = 0, passed = 0;
+        try {
+          for (let phase = 0; phase < 10; phase++) for (const col of S.ROAD_COLS) for (const gap of [1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0, 4.5]) {
+            S.cars.length = 0; S.step(17);   // move the traffic lights on a bit, so cars meet on green and on red
+            const down = { ...all.find(c => c.axis === "v" && c.dir > 0), lane: (col + 1.5) * T, pos: (last - 2.2) * T, v: 80, turn: null };
+            const cross = { ...all.find(c => c.axis === "h" && c.dir > 0 && !c.bus), lane: (last + 0.5) * T, pos: (col + 1 - gap) * T, v: 110, turn: null };
+            S.cars.length = 0; S.cars.push(down, cross);
+            let hit = false, turned = false, walkT = 0;
+            const walker = S.NPCS.find(n => !n.dog);
+            for (let f = 0; f < 30 * 30 && !hit; f++) {
+              S.step(1);
+              // Someone steps into the turning space just as the turn starts, waits, then walks off.
+              if (down.turn && !turned) { turned = true; walkT = 45; }
+              if (walkT > 0) { const [x, y] = S.carXY(down); walker.x = walker.tx = x + 0.6 * T; walker.y = walker.ty = y - 0.5 * T; if (--walkT === 0) { walker.x = walker.tx = 2 * T; walker.y = walker.ty = 4 * T; } }
+              if (turned && !down.turn && S.carXY(cross)[0] > (col + 3) * T) break;
+              if (overlap(corners(down), corners(cross))) { hit = true; fail.push(`col ${col}, cross car ${gap} tiles back: cars touch at ${(S.carXY(cross)[0] / T).toFixed(1)},${(S.carXY(cross)[1] / T).toFixed(1)} (turn ${down.turn ? down.turn.s.toFixed(2) : "done"})`); }
+            }
+            runs++;
+            if (!turned) fail.push(`col ${col}: the car never made its U-turn (test is not testing)`);
+            if (S.carXY(cross)[0] > (col + 3) * T) passed++;
+          }
+        } finally { S.cars.length = 0; S.cars.push(...save); S.NPCS.forEach((n, i) => { n.x = n.tx = npcs[i][0]; n.y = n.ty = npcs[i][1]; n.wait = 1; }); }
+        if (passed < runs) fail.push(`the passing car got through only ${passed} of ${runs} times`);
+        return { fail: fail.slice(0, 8), info: `${runs} meetings` };
+      }),
+    },
+    {
       name: "swimming in the sea stays inside the buoy ropes",
       run: page => page.evaluate(() => {
         const S = window.SunnyTown, { T, W, H } = S, p = S.player, fail = [];

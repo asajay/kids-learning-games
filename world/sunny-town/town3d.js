@@ -840,6 +840,20 @@ function setup() {
   const glowGeo = new THREE.PlaneGeometry(4.5, 4.5); glowGeo.rotateX(-Math.PI / 2);
   S.lamps.forEach(([x, y]) => { const m = new THREE.Mesh(glowGeo, glowMat); m.position.set(x / T, 0.05, (y + 26) / T); scene.add(m); });
 
+  // Word signs (from learn.js): a steel post with the sign board on top, readable from the front.
+  const signPost = new THREE.CylinderGeometry(0.03, 0.035, 1.2, 8); signPost.translate(0, 0.6, 0);
+  instanced(signPost, steel, S.SIGNS || [], sg => [sg.x / T, 0, sg.y / T, 1]);
+  (S.SIGNS || []).forEach(sg => {
+    const wide = sg.shape === "arrow" || sg.shape === "square", cw = 256, ch = wide ? 128 : 256;
+    const face = (look) => { const [c, g] = mk(cw, ch); window.TownLearn.drawBoard(g, look, cw / 2, ch / 2, wide ? cw - 12 : ch - 12); const t = canvasTex(c); return t; };
+    const w = wide ? 0.9 : 0.5, h = wide ? 0.45 : 0.5, geo = new THREE.PlaneGeometry(w, h);
+    const front = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: face(sg), transparent: true, alphaTest: 0.5, roughness: 0.55 }));
+    const back = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: face({ ...sg, bg: "#9aa1a8", fg: "#9aa1a8", rim: "#7b828a", word: "", arrow: "" }), transparent: true, alphaTest: 0.5, roughness: 0.7 }));
+    front.position.set(sg.x / T, 1.2 + h / 2 - 0.06, sg.y / T + 0.04); back.position.set(sg.x / T, front.position.y, sg.y / T + 0.035); back.rotation.y = Math.PI;
+    front.castShadow = true; front.userData.sign = sg; back.userData.sign = sg;
+    scene.add(front, back);
+  });
+
   // Traffic lights: pole, back plate, hoods over each lamp and a glow when lit.
   const lightMats = {
     red: [lambert(0x3b1d1d), new THREE.MeshBasicMaterial({ color: 0xff3b3b })],
@@ -1535,6 +1549,71 @@ function setup() {
   const litter = S.LITTER.map(([x, y, icon]) => { const sp = emojiSprite(icon, 0.55); sp.position.set(x + 0.5, 0.3, y + 0.5); scene.add(sp); return sp; });
   const bread = emojiSprite("🥖", 0.45); scene.add(bread);
   const heart = emojiSprite("❤️", 0.4); scene.add(heart);
+  const lookEyes = emojiSprite("👀", 0.42); lookEyes.visible = false; scene.add(lookEyes);
+
+  // ---------- Weather: rain, grey skies and umbrellas ----------
+  const RAIN_N = HIGH ? 3200 : 2000, RAIN_BOX = 34, RAIN_H = 14;
+  const rainPos = new Float32Array(RAIN_N * 6), rainLocal = new Float32Array(RAIN_N * 4);
+  for (let i = 0; i < RAIN_N; i++) { rainLocal[i * 4] = (Math.random() - 0.5) * RAIN_BOX; rainLocal[i * 4 + 1] = Math.random() * RAIN_H; rainLocal[i * 4 + 2] = (Math.random() - 0.5) * RAIN_BOX; rainLocal[i * 4 + 3] = 9 + Math.random() * 5; }
+  const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3).setUsage(THREE.DynamicDrawUsage));
+  const rainLines = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xdfe8f5, transparent: true, opacity: 0.7, depthWrite: false }));
+  rainLines.frustumCulled = false; rainLines.visible = false; rainLines.raycast = () => {}; rainLines.layers.set(2); scene.add(rainLines);
+  api.rain = rainLines;
+  // Umbrellas: one instanced canopy and one handle for everybody in town (cheap: 2 draw calls).
+  const umbGeo = new THREE.ConeGeometry(0.34, 0.15, 12, 1, true); umbGeo.translate(0, 0.075, 0);
+  const umbStick = new THREE.CylinderGeometry(0.012, 0.012, 0.42, 5); umbStick.translate(0, -0.13, 0);
+  const umbN = S.NPCS.length + 1;
+  const umbrellas = new THREE.InstancedMesh(umbGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 }), umbN);
+  const umbSticks = new THREE.InstancedMesh(umbStick, steel, umbN);
+  const UMB_COL = [0xe03131, 0x1971c2, 0xf08c00, 0x2f9e44, 0xae3ec9, 0xe64980, 0xfab005];
+  for (let i = 0; i < umbN; i++) umbrellas.setColorAt(i, new THREE.Color(UMB_COL[i % UMB_COL.length]));
+  for (const u of [umbrellas, umbSticks]) { u.count = 0; u.frustumCulled = false; u.castShadow = true; u.raycast = () => {}; u.layers.set(2); scene.add(u); }
+  api.umbrellas = umbrellas;
+  const CLOUD_DAY = new THREE.Color("#8e99a6"), CLOUD_NIGHT = new THREE.Color("#141922"), cloudC = new THREE.Color(), RAIN_UP = new THREE.Vector3();
+  function updateWeather(dt, night, eyes) {
+    const wx = S.weather || { rain: 0, cloud: 0 }, cl = wx.cloud, rn = wx.rain, p = S.player;
+    if (cl > 0.001) {
+      cloudC.copy(CLOUD_DAY).lerp(CLOUD_NIGHT, night);
+      scene.background.lerp(cloudC, cl * 0.75); scene.fog.color.copy(scene.background); skyU.horizon.value.copy(scene.background);
+      skyU.top.value.lerp(cloudC, cl * 0.8); skyU.sunGlow.value *= 1 - cl * 0.85;
+      sun.intensity *= 1 - cl * 0.72; hemi.intensity *= 1 - cl * 0.15; scene.environmentIntensity *= 1 - cl * 0.35;
+      starMat.opacity *= 1 - cl;
+      if (physSky) { const u = physSky.material.uniforms; u.skyGain.value = 0.3 * (1 - cl * 0.6); u.turbidity.value += cl * 8; u.showSunDisc.value = cl > 0.4 ? 0 : u.showSunDisc.value; }
+    } else if (physSky) physSky.material.uniforms.skyGain.value = 0.3;
+    // Rain falls in a box that moves with the camera.
+    rainLines.visible = rn > 0.01;
+    if (rainLines.visible) {
+      const n = Math.round(RAIN_N * Math.min(1, rn)), cx = camLook.x, cz = camLook.z, len = 0.5;
+      for (let i = 0; i < n; i++) {
+        const k = i * 4; let y = rainLocal[k + 1] - rainLocal[k + 3] * dt;
+        if (y < 0) y += RAIN_H;
+        rainLocal[k + 1] = y;
+        // Wrap each drop round the camera so the rain always surrounds you.
+        let x = rainLocal[k] - cx; x -= Math.round(x / RAIN_BOX) * RAIN_BOX; let z = rainLocal[k + 2] - cz; z -= Math.round(z / RAIN_BOX) * RAIN_BOX;
+        const wx0 = cx + x, wz0 = cz + z, j = i * 6;
+        rainPos[j] = wx0; rainPos[j + 1] = y; rainPos[j + 2] = wz0;
+        rainPos[j + 3] = wx0 - 0.04; rainPos[j + 4] = y + len; rainPos[j + 5] = wz0;
+      }
+      rainGeo.setDrawRange(0, n * 2); rainGeo.attributes.position.needsUpdate = true;
+      rainLines.material.opacity = 0.45 + rn * 0.4 - night * 0.2;
+    }
+    // Everyone on foot (not swimming) holds an umbrella when it rains.
+    let c = 0;
+    if (rn > 0.35) {
+      const put = (x, y, z, i) => {
+        q.setFromAxisAngle(upV, i * 0.7); m4.compose(v3.set(x, y, z), q, sc3.set(1, 1, 1)); umbrellas.setMatrixAt(c, m4);
+        if (umbrellas.instanceColor) umbrellas.setColorAt(c, cloudC.setHex(UMB_COL[i % UMB_COL.length]));
+        umbSticks.setMatrixAt(c, m4); c++;
+      };
+      S.NPCS.forEach((n, i) => { const m = npcMeshes[i]; if (!n.dog && (m.visible || (npcFar[i] && npcFar[i].visible))) put(n.x / T + 0.08, (n.sit != null ? 0.82 : 1.0), n.y / T, i + 1); });
+      if (!p.inCar && !p.swimming && !eyes) put(p.x / T + 0.08, 1.0 + (p.jumpZ || 0) * 0.42 - (p.sit != null ? 0.18 : 0) + (p.ride ? 0.2 : 0), p.y / T, 0);
+    }
+    umbrellas.count = umbSticks.count = c;
+    if (c) { umbrellas.instanceMatrix.needsUpdate = umbSticks.instanceMatrix.needsUpdate = true; if (umbrellas.instanceColor) umbrellas.instanceColor.needsUpdate = true; }
+    // Looking left and right at the kerb.
+    lookEyes.visible = (p.lookT || 0) > 0 && !eyes && !p.inCar;
+    if (lookEyes.visible) lookEyes.position.set(p.x / T, rn > 0.35 ? 1.6 : 1.25, p.y / T);
+  }
 
   // Speech bubble is a page element that follows the person on screen.
   const bubbleEl = document.createElement("div");
@@ -1787,6 +1866,7 @@ function setup() {
     windowMats.forEach(m => { m.emissiveIntensity = night * 1.1; });
     bulbMat.emissiveIntensity = 0.1 + night * 3;
     glowMat.opacity = night * (bloom ? 0.35 : 0.75);
+    updateWeather(dt, night, eyes);
 
     // Camera follows you from above and behind, a bit further on tall phone screens.
     const cv = S.camView && S.camView.ready ? S.camView : { x: p.x, y: p.y, zoom: 1 };
@@ -1803,6 +1883,7 @@ function setup() {
     seeU.uPlayer.value.set(fx, 0.4 + (p.jumpZ || 0) * 0.4, fz); seeU.uCam.value.copy(camera.position);
     // Eyes view: the camera sits in your character's head (or the driver's seat) and looks where you face.
     if (eyes !== eyesWas) { eyesWas = eyes; camera.fov = eyes ? 70 : (innerWidth / innerHeight < 0.8 ? 50 : 42); camera.near = eyes ? 0.03 : 0.2; camera.updateProjectionMatrix(); scene.fog.density = eyes ? 0.011 : 0.018; }
+    scene.fog.density = (eyes ? 0.011 : 0.018) * (1 + ((S.weather && S.weather.cloud) || 0) * 0.8);
     if (eyes) {
       const L = S.look, base = p.inCar ? p.angle : (p.yaw ?? Math.PI / 2), yaw = base + L.yaw;
       let h = p.inCar ? 0.6 : p.swimming ? 0.16 : p.sit != null ? 0.56 : 0.8;

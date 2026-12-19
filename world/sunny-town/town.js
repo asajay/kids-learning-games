@@ -441,6 +441,13 @@
       g.fillStyle = "#495057"; g.beginPath(); g.arc(gx, gy - 28, 6, 0, Math.PI * 2); g.fill();
       g.fillStyle = "#fff3bf"; g.beginPath(); g.arc(gx, gy - 28, 3.5, 0, Math.PI * 2); g.fill();
     }
+    // Word signs on posts.
+    for (const sg of SIGNS) {
+      g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.ellipse(sg.x + 3, sg.y + 2, 6, 3, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#868e96"; g.fillRect(sg.x - 2, sg.y - 30, 4, 32);
+      const wide = sg.shape === "arrow" || sg.shape === "square";
+      window.TownLearn.drawBoard(g, sg, sg.x, sg.y - (wide ? 38 : 44), wide ? 64 : 34);
+    }
   }
   const lamps = [];
   const groundCanvas = document.createElement("canvas");
@@ -541,7 +548,7 @@
   }
   function moveBy(o, dx, dy) {
     let moved = false;
-    const hit = (x, y) => (o === player ? playerBlocked(x, y) : blocked(x, y)) || (o === player ? carHit(x, y, 6) && !carHit(o.x, o.y, 6) : isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))) || (!o.dog && o.hx != null && bushAt(x, y)));
+    const hit = (x, y) => (o === player ? playerBlocked(x, y) : blocked(x, y)) || (signHit(x, y) && !signHit(o.x, o.y)) || (o === player ? carHit(x, y, 6) && !carHit(o.x, o.y, 6) : isRoad(at(Math.floor(x / T), Math.floor((y + 8) / T))) || (!o.dog && o.hx != null && bushAt(x, y)));
     if (dx && !hit(o.x + dx, o.y)) { o.x += dx; moved = true; }
     if (dy && !hit(o.x, o.y + dy)) { o.y += dy; moved = true; }
     if (Math.abs(dx) > Math.abs(dy)) o.dir = dx > 0 ? 1 : 3; else if (dy) o.dir = dy > 0 ? 2 : 0;
@@ -764,6 +771,47 @@
     }
   }
   const freeSeat = b => b.seats.findIndex(st => !st.by);
+  // Word signs around town (from learn.js): a post on a free lawn tile near each sign's wished-for spot.
+  const SIGNS = [];
+  function setupSigns() {
+    const defs = (window.TownLearn && window.TownLearn.SIGNS) || [];
+    const benchTile = new Set(BENCHES.flatMap(b => [-1, 0, 1].map(k => `${Math.floor(b.x / T + k * 0.6)},${Math.floor(b.y / T)}`)));
+    const lampTile = new Set();
+    for (const r of ROAD_ROWS) for (const c of ROAD_COLS) for (const [lx, ly] of [[c - 1, r - 1], [c + 2, r + 2]]) lampTile.add(`${lx},${ly}`);
+    const free = (x, y) => {
+      const v = at(x, y);
+      if (!(v === G || v === FLOWER || v === SAND) || y >= 43 || benchTile.has(`${x},${y}`) || lampTile.has(`${x},${y}`)) return false;
+      if (SIGNS.some(s => Math.abs(s.tx - x) + Math.abs(s.ty - y) < 3)) return false;
+      // Keep the pavement next to roads clear: someone stopped by a post right at the kerb makes the cars wait.
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (isRoad(at(x + i, y + j)) || at(x + i, y + j) === PATH || at(x + i, y + j) === DOOR) return false;
+      if (PLACES.some(p => Math.abs(p.dx - x) <= 1 && y - p.dy >= 0 && y - p.dy <= 1)) return false;   // keep doors clear
+      return true;
+    };
+    for (const d of defs) {
+      let spot = null;
+      search: for (let r = 0; r < 4; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        if (free(d.x + i, d.y + j)) { spot = [d.x + i, d.y + j]; break search; }
+      }
+      if (!spot) continue;
+      if (at(spot[0], spot[1]) === FLOWER) put(spot[0], spot[1], G);
+      SIGNS.push({ ...d, tx: spot[0], ty: spot[1], x: (spot[0] + 0.5) * T, y: (spot[1] + 0.62) * T });
+    }
+  }
+  const SIGN_R = 4;   // the post is solid: you and the townsfolk walk round it
+  const signHit = (x, y) => SIGNS.some(s => Math.hypot(x - s.x, y + 3 - s.y) < R + SIGN_R);
+  const nearSign = (d = T * 1.25) => SIGNS.find(s => Math.hypot(player.x - s.x, player.y - s.y) < d) || null;
+  function readSign(s, again) {
+    if (!save.signs) save.signs = {};
+    const first = !save.signs[s.id];
+    save.signs[s.id] = true;
+    const n = Object.keys(save.signs).length;
+    const text = settings.ageIndex <= 1 ? `The sign says ${s.word.toLowerCase()}. ${s.meaning}` : `"${s.word}": ${s.meaning}`;
+    showHint(`📖 ${s.icon} ${text}${first ? ` (${n}/${SIGNS.length} signs read)` : ""}`, 4500);
+    say(`The sign says: ${s.word.toLowerCase()}. ${s.meaning}`);
+    if (first) { TownAudio.play("pop"); puff(s.x, s.y - 36, "spark", 8); storeSave(); }
+    else if (again) TownAudio.play("pop");
+  }
   // Round bushes on lawns (shared with the 3D view). Townsfolk walk around them.
   const BUSHES = [], bushSet = new Set();
   function setupBushes() {
@@ -905,6 +953,8 @@
     }
     if (best && !(nearPond() && bd > T * 0.9)) return { npc: best };
     if (nearPond()) return { pond: true };
+    const sg = nearSign();
+    if (sg) return { sign: sg };
     return null;
   }
 
@@ -918,6 +968,7 @@
     else if (thing.npc) talk(thing.npc);
     else if (thing.bench != null) sitDown(thing.bench);
     else if (thing.pond) feedDucks();
+    else if (thing.sign) readSign(thing.sign, true);
   }
 
   let bubble = null; // {npc, text, until}
@@ -978,25 +1029,27 @@
     box.innerHTML = "";
     document.getElementById("place-close").classList.remove("hidden");
     const job = window.TownJobs.JOBS[p.id], shop = window.TownJobs.SHOPS[p.id];
+    const jobs = [job, ...((window.TownLearn && window.TownLearn.EXTRA[p.id]) || [])].filter(Boolean);
     let spoken = `${p.name}. ${p.text}`;
 
     if (p.id === "home") homeUI(box, textEl);
     else if (p.id === "bank") bankUI(box);
     else if (p.id === "townhall") questsUI(box);
-    else if ((job || shop) && !isOpen()) {
+    else if ((jobs.length || shop) && !isOpen()) {
       const s = el("p", "closed-note");
       s.innerHTML = `<b>🌙 Closed for the night.</b> Shops and jobs open from 7 am to 8 pm. Go home and sleep, then come back in the morning!`;
       box.appendChild(s);
       spoken = `${p.name} is closed for the night. Come back in the morning.`;
     } else {
-      if (job) {
+      for (const j of jobs) {
         const b = el("button", "btn-town job-btn");
-        b.innerHTML = `${job.icon} Work as ${job.title}<small>Earn up to ${pay() * window.TownJobs.ROUNDS + 5} coins · ${job.teach}</small>`;
-        b.addEventListener("click", () => startJob(p, job));
+        b.innerHTML = `${j.icon} ${j.verb || "Work as"} ${j.title}<small>Earn up to ${pay() * window.TownJobs.ROUNDS + 5} coins · ${j.teach}</small>`;
+        if (j.key) b.dataset.job = j.key;
+        b.addEventListener("click", () => startJob(p, j));
         box.appendChild(b);
       }
       if (shop) box.appendChild(shopList(p, shop));
-      if (!job && !shop) box.appendChild(el("p", "", "🚧 More to do here is coming soon!"));
+      if (!jobs.length && !shop) box.appendChild(el("p", "", "🚧 More to do here is coming soon!"));
     }
     if (speak) say(spoken);
     (box.querySelector("button:not([disabled])") || document.getElementById("place-close")).focus();
@@ -1083,6 +1136,7 @@
   let shift = null;
   function startJob(p, job) {
     shift = { p, job, round: 0, right: 0, earned: 0 };
+    if (job.start) job.start();
     window.BrainSound && window.BrainSound.play("start");
     nextQuestion();
   }
@@ -1099,25 +1153,36 @@
     box.innerHTML = "";
     if (q.show) box.appendChild(el("div", "job-show", q.show));
     box.appendChild(el("p", "job-q", q.prompt));
-    const grid = el("div", "job-choices");
     const fb = el("p", "job-fb");
+    // Right or wrong: pay, say why, then the next question.
+    const grade = (ok, text, bonus = 0) => {
+      if (ok) {
+        shift.right++; shift.earned += pay() + bonus;
+        fb.textContent = (text || pick(["Great job!", "Brilliant!", "You got it!", "Super!"])) + ` +${pay() + bonus} coins`;
+        fb.className = "job-fb good";
+        TownAudio.play("coin"); window.BrainSound && window.BrainSound.play("correct");
+      } else {
+        fb.textContent = text || `Not quite. The answer is ${q.answerText}.`;
+        fb.className = "job-fb bad";
+        window.BrainSound && window.BrainSound.play("wrong");
+      }
+      say(fb.textContent);
+      setTimeout(nextQuestion, ok ? 1300 : (q.render ? 4200 : 2200));
+    };
+    if (q.render) {   // a hands-on task, like giving change with coins
+      const first = q.render(box, grade);
+      box.appendChild(fb);
+      say(q.prompt);
+      (first || box.querySelector("button:not([disabled])") || box).focus();
+      return;
+    }
+    const grid = el("div", "job-choices");
     q.choices.forEach(c => {
       const b = el("button", "choice", c.label);
       b.addEventListener("click", () => {
         grid.querySelectorAll("button").forEach(x => { x.disabled = true; if (x.textContent === q.answerText) x.classList.add("right"); });
-        if (c.ok) {
-          shift.right++; shift.earned += pay();
-          fb.textContent = pick(["Great job!", "Brilliant!", "You got it!", "Super!"]) + ` +${pay()} coins`;
-          fb.className = "job-fb good";
-          TownAudio.play("coin"); window.BrainSound && window.BrainSound.play("correct");
-        } else {
-          b.classList.add("wrong");
-          fb.textContent = `Not quite. The answer is ${q.answerText}.`;
-          fb.className = "job-fb bad";
-          window.BrainSound && window.BrainSound.play("wrong");
-        }
-        say(fb.textContent);
-        setTimeout(nextQuestion, c.ok ? 1100 : 2200);
+        if (!c.ok) b.classList.add("wrong");
+        grade(c.ok);
       });
       grid.appendChild(b);
     });
@@ -1132,15 +1197,15 @@
     save.coins += total;
     save.minutes += 60; // work takes an hour of town time
     if (!save.jobs) save.jobs = {};
-    const first = !save.jobs[p.id];
-    save.jobs[p.id] = (save.jobs[p.id] || 0) + 1;
+    const jk = job.key || p.id, first = !save.jobs[jk];
+    save.jobs[jk] = (save.jobs[jk] || 0) + 1;
     if (first) save.stars++;
     updateHud(); storeSave();
     const box = document.getElementById("place-actions");
     box.innerHTML = "";
     document.getElementById("place-close").classList.remove("hidden");
-    document.getElementById("place-title").textContent = `${job.icon} Shift done!`;
-    const msg = `You got ${right} out of ${window.TownJobs.ROUNDS} right and earned ${total} coins${perfect ? ", with a 5 coin bonus for a perfect shift" : ""}.${first ? " You also earned a Town Star for your first shift here!" : ""}`;
+    document.getElementById("place-title").textContent = `${job.icon} ${job.verb === "Take the" ? "Lesson" : "Shift"} done!`;
+    const msg = `You got ${right} out of ${window.TownJobs.ROUNDS} right and earned ${total} coins${perfect ? ", with a 5 coin bonus for a perfect shift" : ""}.${first ? ` You also earned a Town Star for your first ${job.verb === "Take the" ? "lesson" : "shift"} here!` : ""}`;
     document.getElementById("place-text").textContent = msg;
     box.appendChild(el("div", "job-pay", `🪙 +${total}`));
     const again = el("button", "btn-town", "Work again");
@@ -1339,7 +1404,7 @@
       else { amt = Math.min(amt, save.bank || 0); save.bank -= amt; save.coins += amt; }
       if (amt > 0) TownAudio.play("coin");
       if (toBank && amt > 0 && !save.firstSave) { save.firstSave = true; save.stars++; showHint("⭐ Your first savings! +1 Town Star"); starBurst(player.x, player.y - 30); }
-      updateHud(); storeSave(); showPlaceMenu(currentPlace);
+      updateHud(); checkGoal(); storeSave(); showPlaceMenu(currentPlace);
     };
     const row1 = el("div", "bank-row"), row2 = el("div", "bank-row");
     [[5, "Save 5"], [10, "Save 10"], [Infinity, "Save all"]].forEach(([a, l]) => { const b = el("button", "btn-town", l); b.disabled = !save.coins; b.onclick = () => move(a, true); row1.appendChild(b); });
@@ -1352,22 +1417,42 @@
         ? `The bank adds ${rate * 100}% to your savings every night. That's called interest.`
         : `You earn ${rate * 100}% interest each night. Next morning's interest also earns interest. That's compound interest, and it is why saving early helps!`;
     wrap.appendChild(el("p", "tip", `💡 ${lesson}${next ? ` Tomorrow you'll get +${next}.` : ""}`));
-    // Savings goal.
-    const goals = [...window.TownJobs.SHOPS.garage, ...window.TownJobs.SHOPS.clothes, ...window.TownJobs.SHOPS.home, ...window.TownJobs.SHOPS.pets]
-      .filter(i => i.price >= 30 && !(save.owned && save.owned[i.id]));
+    // Savings goal: pick something, then watch your bank savings fill the jar.
+    const goals = goalItems();
     if (goals.length) {
       const g = goals.find(i => i.id === save.goal) || null;
       const gw = el("div", "goal");
       if (g) {
-        const have = save.coins + (save.bank || 0), pct = Math.min(100, Math.round(have / g.price * 100));
-        gw.innerHTML = `<b>🎯 Saving for: ${g.icon} ${g.name}</b><div class="goal-bar"><div style="width:${pct}%"></div></div><small>${have} of ${g.price} coins${have >= g.price ? " · You can buy it now!" : ` · ${g.price - have} to go`}</small>`;
+        const have = save.bank || 0, pct = Math.min(100, Math.round(have / g.price * 100)), left = Math.max(0, g.price - have);
+        gw.innerHTML = `<b>🎯 Saving for: ${g.icon} ${g.name}</b><div class="goal-bar"><div style="width:${pct}%"></div></div><small>🏦 ${have} of ${g.price} coins saved${left ? ` · ${left} to go` : " · You did it! Take your coins out and buy it."}</small>`;
+        const per = pay() * window.TownJobs.ROUNDS;   // about what one job shift earns
+        const plan = left === 0 ? "" : settings.ageIndex <= 1
+          ? `Only coins in the bank count. ${Math.ceil(left / per)} more job shift${Math.ceil(left / per) > 1 ? "s" : ""} and you're there!`
+          : `Only bank savings count, because wallet coins are easy to spend. One job shift earns about ${per} coins, so you need about ${Math.ceil(left / per)} more shift${Math.ceil(left / per) > 1 ? "s" : ""}. Interest helps too!`;
+        if (plan) gw.appendChild(el("p", "goal-plan", `🧮 ${plan}`));
       } else gw.innerHTML = "<b>🎯 Pick something to save for:</b>";
       const sel = el("div", "goal-pick");
-      goals.slice(0, 6).forEach(i => { const b = el("button", "chip-town" + (i.id === save.goal ? " on" : ""), `${i.icon} ${i.price}`); b.title = i.name; b.onclick = () => { save.goal = i.id; storeSave(); showPlaceMenu(currentPlace); }; sel.appendChild(b); });
+      goals.forEach(i => { const b = el("button", "chip-town" + (i.id === save.goal ? " on" : ""), `${i.icon} ${i.price}`); b.title = i.name; b.dataset.goal = i.id; b.onclick = () => { save.goal = i.id; storeSave(); showPlaceMenu(currentPlace); }; sel.appendChild(b); });
       gw.appendChild(sel);
       wrap.appendChild(gw);
     }
     box.appendChild(wrap);
+  }
+
+  function goalItems() {
+    return [...window.TownJobs.SHOPS.garage, ...window.TownJobs.SHOPS.clothes, ...window.TownJobs.SHOPS.home, ...window.TownJobs.SHOPS.pets]
+      .filter(i => i.price >= 30 && !(save.owned && save.owned[i.id]));
+  }
+  // When your bank savings reach the goal: a Town Star and a cheer (once per goal).
+  function checkGoal() {
+    if (!save.goal || save.goalHit === save.goal) return;
+    const g = goalItems().find(i => i.id === save.goal);
+    if (!g || (save.bank || 0) < g.price) return;
+    save.goalHit = save.goal; save.goalsDone = (save.goalsDone || 0) + 1; save.stars++;
+    showHint(`🎯 Goal reached! You saved ${g.price} coins for the ${g.icon} ${g.name}. +1 Town Star. Take the coins out at the bank and buy it!`, 5500);
+    say(`Goal reached! You saved enough for the ${g.name}.`);
+    starBurst(player.x, player.y - 30); window.BrainConfetti && window.BrainConfetti.small();
+    updateHud(); storeSave();
   }
 
   // ---------- Home ----------
@@ -1478,6 +1563,12 @@
     { id: "cross", icon: "🚸", title: "Road safety star", desc: "Cross roads using the zebra crossings.", goal: 3, progress: () => save.safeCross || 0, reward: 8 },
     { id: "saver", icon: "🏦", title: "Super saver", desc: "Put coins in your bank savings.", goal: little ? 15 : 50, progress: () => save.bank || 0, reward: 10 },
     { id: "pet", icon: "🐾", title: "Pet carer", desc: "Adopt a pet and feed it at the Pet Shop.", goal: 1, progress: () => save.fedPet ? 1 : 0, reward: 8 },
+    { id: "signs", icon: "📖", title: "Sign reader", desc: "Read every word sign around town. Walk up to a sign to read it.", get goal() { return SIGNS.length || 1; }, progress: () => Object.keys(save.signs || {}).length, reward: 10 },
+    { id: "lookcross", icon: "👀", title: "Stop, look, listen", desc: "Stop at the kerb next to a zebra crossing, wait and look, then cross.", goal: little ? 3 : 6, progress: () => save.lookCross || 0, reward: 10 },
+    { id: "till", icon: "🧾", title: "Cashier", desc: "Work a Cashier shift at the Supermarket and give the right change.", goal: 1, progress: () => (save.jobs || {}).till ? 1 : 0, reward: 8 },
+    { id: "lessons", icon: "🎓", title: "Top of the class", desc: "Take all three lessons at the School: road safety, reading signs and weather.", goal: 3, progress: () => Object.keys(save.jobs || {}).filter(k => k.startsWith("lesson-")).length, reward: 12 },
+    { id: "goal", icon: "🎯", title: "Saving goal", desc: "Pick a goal at the Bank and save enough coins in your savings to reach it.", goal: 1, progress: () => save.goalsDone || 0, reward: 10 },
+    { id: "weather", icon: "🌦️", title: "Weather watcher", desc: "See a sunny, a cloudy and a rainy day in Sunny Town.", goal: 3, progress: () => Object.keys(save.weatherSeen || {}).length, reward: 8 },
     { id: "home", icon: "🛋️", title: "Home sweet home", desc: "Buy furniture for your room.", goal: 3, progress: () => window.TownJobs.SHOPS.home.filter(i => i.kind === "furniture" && (save.owned || {})[i.id]).length, reward: 10 },
   ];
   let questT = 0;
@@ -1506,9 +1597,12 @@
       else lostCat.moving = false;
     }
     lostCat.hearts = Math.max(0, lostCat.hearts - dt);
+    // Walk up to a sign you haven't read yet and it reads itself to you.
+    if (!player.inCar && !player.swimming) { const sg = nearSign(T * 1.1); if (sg && !(save.signs || {})[sg.id]) readSign(sg); }
     questT -= dt;
     if (questT > 0) return;
     questT = 0.5;
+    checkGoal();
     if (!save.questsDone) save.questsDone = {};
     for (const q of QUESTS) {
       if (save.questsDone[q.id] || q.progress() < q.goal) continue;
@@ -1684,9 +1778,14 @@
           if (oInBox || oComing) limit = Math.min(limit, nextBox.d - 14);   // wait a little back, so a car turning round in the junction has room
         }
         // A car making a U-turn ahead of us: wait for it.
+        // The whole space its turn sweeps is kept clear (a car only passing close by used to clip its swinging nose).
         if (o.turn) {
-          const along = (c.axis === "h" ? ox - mx : oy - my) * c.dir, across = Math.abs(c.axis === "h" ? oy - my : ox - mx);
-          if (along > 0 && along < cL / 2 + T * 2.5 && across < CAR_W / 2 + carLen(o) / 2 + 4) limit = Math.min(limit, along - cL / 2 - carLen(o) / 2 - 8);
+          const bb = o.turn.bb, h = c.axis === "h";
+          if (c.lane + CAR_W / 2 + 4 > (h ? bb[1] : bb[0]) && c.lane - CAR_W / 2 - 4 < (h ? bb[3] : bb[2])) {
+            const near = (c.dir > 0 ? (h ? bb[0] : bb[1]) : (h ? bb[2] : bb[3])) - 4 * c.dir, far = c.dir > 0 ? (h ? bb[2] : bb[3]) : (h ? bb[0] : bb[1]);
+            const dNear = (near - c.pos) * c.dir, dFar = (far - c.pos) * c.dir;
+            if (dFar > -cL / 2 && dNear < cL / 2 + T * 2.5) limit = Math.min(limit, dNear - cL / 2 - 4);
+          }
           continue;
         }
         // Crossing traffic: is the other car's body across our lane, just ahead of us?
@@ -1782,7 +1881,7 @@
     for (const who of [player, ...NPCS]) if (!(who === player && player.inCar) && Math.abs(who.x - sp.cx) < R && Math.abs(who.y - sp.cy) < R) return false;
     return true;
   }
-  function startTurn(c, sp) { c.turn = { s: 0, cx: sp.cx, cy: sp.cy, hx: sp.hx, hy: sp.hy, nx: sp.nx, ny: sp.ny, lane2: sp.lane2 }; c.v = Math.min(c.v, 40); }
+  function startTurn(c, sp) { c.turn = { s: 0, cx: sp.cx, cy: sp.cy, hx: sp.hx, hy: sp.hy, nx: sp.nx, ny: sp.ny, lane2: sp.lane2, bb: turnBounds(c, sp) }; c.v = Math.min(c.v, 40); }
   function driveTurn(c, dt) {
     const tr = c.turn, arc = Math.PI * TURN_R;
     // Stop for anyone stepping into the turning space.
@@ -1819,20 +1918,56 @@
     showHint(onCross ? "🚗 Beep! The cars are stopping for you. Cross quickly and safely." : "🚸 Beep! Roads are for cars. Cross at the zebra stripes and look both ways!", 3500);
     if (!onCross) say("Beep! Cross at the zebra crossing, and look both ways.");
   }
+  // Stop, look, listen: wait at the kerb next to a zebra crossing for a second before you step on.
+  // Every 3 crossings done that way earn a Town Star (up to 5 stars).
+  const kerb = { t: 0, near: false, looked: false, tipT: 0 };
+  const LOOK_WAIT = 1.0, CROSS_STARS = 5;
+  function atKerb(tx, ty) { return [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([i, j]) => at(tx + i, ty + j) === CROSS); }
   function roadSafety(dt) {
-    warnT -= dt; praiseT -= dt;
-    if (player.inCar) return;
-    const v = at(Math.floor(player.x / T), Math.floor(player.y / T));
-    if (v === CROSS && !lastCross) lastCross = { x: player.x, y: player.y };
-    if (v !== CROSS && v !== ROAD && lastCross) {
-      if (Math.hypot(player.x - lastCross.x, player.y - lastCross.y) > T * 1.5) {
-        save.safeCross = (save.safeCross || 0) + 1;
-        if (save.safeCross === 1) { save.stars++; showHint("⭐ Safe crossing! You used the zebra crossing. +1 Town Star"); starBurst(player.x, player.y - 30); updateHud(); storeSave(); }
-        else if (praiseT <= 0) { praiseT = 20; showHint("👍 Safe crossing!"); TownAudio.play("pop"); }
+    warnT -= dt; praiseT -= dt; kerb.tipT -= dt;
+    player.lookT = Math.max(0, (player.lookT || 0) - dt);
+    if (player.inCar) { kerb.t = 0; kerb.near = false; kerb.looked = false; lastCross = null; return; }
+    const tx = Math.floor(player.x / T), ty = Math.floor(player.y / T), v = at(tx, ty);
+    const onKerb = !isRoad(v) && atKerb(tx, ty);
+    if (onKerb) {
+      if (!kerb.near && kerb.tipT <= 0 && (save.kerbTips || 0) < 6 && !kerb.looked) {
+        kerb.tipT = 25; save.kerbTips = (save.kerbTips || 0) + 1;
+        showHint("🛑 Stop at the kerb. Then look left, look right and listen before you cross.", 3800);
       }
+      kerb.near = true;
+      if (player.moving) kerb.t = 0;
+      else if ((kerb.t += dt) >= LOOK_WAIT && !kerb.looked) {
+        kerb.looked = true; player.lookT = 1.8; kerb.face = player.dir;
+        showHint("👀 Look left… look right… listen… All clear? Now cross on the zebra!", 3200);
+        TownAudio.play("pop");
+      }
+      // Turn to look one way, then the other, then back.
+      if (player.lookT > 0 && !player.moving && !eyesOn()) {
+        const ax = kerb.face === 0 || kerb.face === 2, side = player.lookT > 1.2 ? 0 : player.lookT > 0.6 ? 1 : player.lookT > 0.15 ? 0 : -1;
+        player.dir = side < 0 ? kerb.face : ax ? (side ? 1 : 3) : (side ? 2 : 0);
+        player.yaw = DIR_YAW[player.dir];
+      }
+    } else if (v !== CROSS && !isRoad(v)) { kerb.near = false; kerb.t = 0; kerb.looked = false; }
+    if (v === CROSS && !lastCross) lastCross = { x: player.x, y: player.y, looked: kerb.looked };
+    if (v !== CROSS && v !== ROAD && lastCross) {
+      if (Math.hypot(player.x - lastCross.x, player.y - lastCross.y) > T * 1.5) crossedSafely(lastCross.looked);
       lastCross = null;
+      kerb.looked = false; kerb.t = 0;
     }
     if (v !== CROSS && v !== ROAD) lastCross = null;
+  }
+  function crossedSafely(looked) {
+    save.safeCross = (save.safeCross || 0) + 1;
+    let star = false;
+    if (looked) {
+      save.lookCross = (save.lookCross || 0) + 1;
+      if (save.lookCross % 3 === 0 && (save.crossStars || 0) < CROSS_STARS) { save.crossStars = (save.crossStars || 0) + 1; save.stars++; star = true; }
+    }
+    if (star) { showHint(`⭐ Stop, look, listen, cross! Super safe. +1 Town Star (${save.crossStars}/${CROSS_STARS})`, 4000); starBurst(player.x, player.y - 30); say("Super safe crossing! You stopped and looked first."); }
+    else if (save.safeCross === 1) { save.stars++; showHint("⭐ Safe crossing! You used the zebra crossing. +1 Town Star"); starBurst(player.x, player.y - 30); }
+    else if (looked) { showHint(`👍 You stopped and looked first. ${3 - save.lookCross % 3} more like that for a star!`, 3000); TownAudio.play("pop"); }
+    else if (praiseT <= 0) { praiseT = 20; showHint("👍 Safe crossing! Next time stop at the kerb and look both ways first.", 3200); TownAudio.play("pop"); }
+    updateHud(); storeSave();
   }
 
   // ---------- Your own car ----------
@@ -2142,13 +2277,14 @@
     }
 
     updateEffects(dt, innerWidth / scale, innerHeight / scale);
+    updateWeather(dt);
     // Background sounds depend on where you are and the time of day.
     const ptx = player.x / T, pty = player.y / T;
     const nearR = (cx, cy, r) => Math.max(0, 1 - Math.hypot(ptx - cx, pty - cy) / r);
     TownAudio.ambience(dt, {
       beach: Math.max(0, Math.min(1, (pty - 33) / 9)),
       park: nearR(21, 16, 12), farm: nearR(57, 30, 10),
-      road: isRoad(at(Math.floor(ptx), Math.floor(pty))) ? 1 : 0, nightAmt: nightAlpha() / 0.55,
+      road: isRoad(at(Math.floor(ptx), Math.floor(pty))) ? 1 : 0, nightAmt: nightAlpha() / 0.55, rain: weather.rain,
     });
     save.minutes += dt * 2; // one game minute every half second
     if (save.minutes >= 1440) { save.minutes -= 1440; const lines = newDay(); if (lines.length) showHint(lines[0], 5000); }
@@ -2161,7 +2297,7 @@
     actBtn.classList.toggle("ready", !!near);
     const press = touchMode ? "Tap ✋" : "Press E";
     const text = near ? (near.place ? `${press} to go into ${near.place.name}` : near.npc ? `${press} to talk to ${near.npc.dog ? "the puppy" : near.npc.name}`
-      : near.bench != null ? `${press} to sit on the bench 🪑` : `${press} to feed the ducks 🦆`) : player.sit != null ? "Walk or jump to get up" : "";
+      : near.bench != null ? `${press} to sit on the bench 🪑` : near.sign ? `${press} to read the sign 📖` : `${press} to feed the ducks 🦆`) : player.sit != null ? "Walk or jump to get up" : "";
     if (text !== hintSticky) {
       hintSticky = text;
       if (text && !hintTimer) { hintEl.textContent = text; hintEl.classList.add("show"); }
@@ -2184,6 +2320,84 @@
     const h = (save.minutes % 1440) / 60;
     const d = Math.max(0, 1 - Math.abs(h - 18.3) / 1.3) + Math.max(0, 1 - Math.abs(h - 6.3) / 1.0);
     return Math.min(1, d) * 0.22;
+  }
+
+  // ---------- Weather: sunny, cloudy or rainy ----------
+  // Auto (the default) picks the weather for every 4 hours of town time; the menu can fix it to one kind.
+  const WEATHER_KEY = "town:weather", WEATHERS = ["sunny", "cloudy", "rainy"];
+  let weatherPref = (() => { try { const v = localStorage.getItem(WEATHER_KEY); return v === "auto" || WEATHERS.includes(v) ? v : "auto"; } catch (e) { return "auto"; } })();
+  const weather = { kind: null, rain: 0, cloud: 0, rainbow: 0, news: {} };
+  function autoWeather() {
+    const h = hash(save.day || 1, Math.floor((save.minutes % 1440) / 240), 77);
+    return h < 0.5 ? "sunny" : h < 0.78 ? "cloudy" : "rainy";
+  }
+  const WEATHER_FACTS = {
+    rainy: ["🌧️ It's raining! Rain is water falling from the clouds. Everyone puts up an umbrella.",
+      "🌧️ Rain fills the rivers and the pond, and helps plants and farm crops grow.",
+      "🌧️ Wet roads are slippery, so cars need longer to stop. Take extra care when you cross!",
+      "🦆 The ducks love the rain. Water rolls off their oily feathers!"],
+    cloudy: ["☁️ Clouds are made of billions of tiny water drops floating in the air.",
+      "☁️ Grey clouds are thick and full of water. Rain might be coming!",
+      "☁️ Warm air carries water vapour up high, where it cools and turns into clouds. That's condensation."],
+    sunny: ["☀️ The sun is out! Wear a hat and sun cream, and drink lots of water.",
+      "☀️ The sun warms the sea. Water rises into the air and makes new clouds. That's the water cycle!",
+      "☀️ Sunshine helps plants make their food from light, water and air."],
+  };
+  function weatherNews(kind, was) {
+    const list = WEATHER_FACTS[kind], i = weather.news[kind] = ((weather.news[kind] ?? -1) + 1) % list.length;
+    const text = was === "rainy" && kind === "sunny" ? "🌈 The rain stopped and the sun came out. Look, a rainbow! Sunlight splits into colours in the raindrops." : list[i];
+    showHint(text, 5500); say(text);
+  }
+  let rippleT = 0;
+  function updateWeather(dt) {
+    const want = weatherPref === "auto" ? autoWeather() : weatherPref;
+    const tr = want === "rainy" ? 1 : 0, tc = want === "sunny" ? 0 : want === "cloudy" ? 0.6 : 1;
+    if (weather.kind === null) { weather.kind = want; weather.rain = tr; weather.cloud = tc; }
+    else if (want !== weather.kind) {
+      const was = weather.kind; weather.kind = want;
+      if (was === "rainy" && want === "sunny") weather.rainbow = 45;
+      if (started) weatherNews(want, was);
+    }
+    const k = Math.min(1, dt * 0.35);
+    weather.rain += (tr - weather.rain) * k; weather.cloud += (tc - weather.cloud) * k;
+    if (Math.abs(tr - weather.rain) < 0.002) weather.rain = tr;
+    if (Math.abs(tc - weather.cloud) < 0.002) weather.cloud = tc;
+    weather.rainbow = Math.max(0, weather.rainbow - dt);
+    if (started && !(save.weatherSeen || {})[want]) (save.weatherSeen = save.weatherSeen || {})[want] = true;
+    // Raindrops make little rings on the ground and the water.
+    if (weather.rain > 0.3 && (rippleT -= dt) <= 0) {
+      rippleT = 0.05 / weather.rain;
+      const vw = innerWidth / scale, vh = innerHeight / scale, rx = camX + Math.random() * vw, ry = camY + Math.random() * vh, v = at(Math.floor(rx / T), Math.floor(ry / T));
+      if (v !== BUILD && v !== TREE) puff(rx, ry, "ripple");
+    }
+  }
+  function setWeather(v) {
+    weatherPref = v === "auto" || WEATHERS.includes(v) ? v : "auto";
+    try { localStorage.setItem(WEATHER_KEY, weatherPref); } catch (e) { /* private mode */ }
+    syncWeatherChips();
+  }
+  function syncWeatherChips() {
+    document.querySelectorAll(".weather-opt").forEach(b => { const on = b.dataset.weather === weatherPref; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+  }
+  function drawWeather(now, vw, vh) {
+    if (weather.cloud > 0.01) { ctx.fillStyle = `rgba(52,62,84,${0.2 * weather.cloud})`; ctx.fillRect(camX, camY, vw, vh); }
+    if (weather.rain < 0.01) return;
+    const n = Math.min(700, Math.round(weather.rain * vw * vh / 2000)), t = now / 1000, mw = vw + 40, mh = vh + 40;
+    ctx.strokeStyle = `rgba(215,228,255,${0.55 * Math.min(1, weather.rain * 1.4)})`; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const sp = 560 + hash(i, 3) * 280;
+      const y = ((hash(i, 2) * mh + t * sp) % mh) - 20, x = (((hash(i, 1) * mw - t * sp * 0.2) % mw) + mw) % mw - 20;
+      ctx.moveTo(camX + x, camY + y); ctx.lineTo(camX + x - 3, camY + y + 14);
+    }
+    ctx.stroke();
+  }
+  const UMB = ["#e03131", "#1971c2", "#f08c00", "#2f9e44", "#ae3ec9", "#e64980", "#fab005"];
+  function drawUmbrella(o) {
+    const x = o.x + 4, y = o.y - (o.jumpZ || 0) * 24 - 44, c = UMB[Math.floor(hash(Math.round(o.hx || 7), Math.round(o.hy || 3), 5) * UMB.length)];
+    ctx.strokeStyle = "#343a40"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 30); ctx.arc(x - 3, y + 30, 3, 0, Math.PI); ctx.stroke();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + 2, 18, Math.PI, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.moveTo(x, y - 16); ctx.lineTo(x - 7, y + 2); ctx.lineTo(x + 7, y + 2); ctx.closePath(); ctx.fill();
   }
 
   // ---------- Living effects: clouds, birds, butterflies, smoke, ripples, dust ----------
@@ -2265,8 +2479,13 @@
   }
 
   let cleared2D = false;
+  const rainbowEl = document.getElementById("rainbow");
+  let rainbowOp = -1;
   function draw(now) {
     updateCamView(now);
+    // After rain, a rainbow fades in over the town for a while (in 2D and 3D).
+    const rb = weather.rainbow > 0 ? Math.round(Math.min(1, weather.rainbow / 6, (45 - weather.rainbow) / 3) * 100) / 100 : 0;
+    if (rainbowEl && rb !== rainbowOp) { rainbowOp = rb; rainbowEl.style.opacity = rb * 0.55; rainbowEl.classList.toggle("hidden", rb <= 0); }
     if (window.SunnyTown3D && window.SunnyTown3D.active) {
       if (!cleared2D) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); cleared2D = true; }
       window.SunnyTown3D.frame(now);
@@ -2344,7 +2563,11 @@
       else if (t.isPet) drawPet(now);
       else if (t.isCat) drawAnimal(lostCat, "cat", false, now, "#ffa94d");
       else if (t.isPlayerCar) drawCarShape(player.x, player.y, player.angle, "#ff6b6b", { driver: true, night: nightK, braking: player.carV < 5 });
-      else drawPerson(t, now);
+      else {
+        drawPerson(t, now);
+        if (weather.rain > 0.35 && !t.dog && !t.swimming) drawUmbrella(t === player ? { ...t, hx: 1, hy: 1 } : t);
+        if (t === player && player.lookT > 0) { ctx.font = "18px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#000"; ctx.fillText("👀", player.x, player.y - (player.jumpZ || 0) * 24 - (weather.rain > 0.35 ? 66 : 52)); }
+      }
     }
     drawTrafficLights();
 
@@ -2362,13 +2585,14 @@
       ctx.strokeStyle = "#343a40"; ctx.lineWidth = 2; ctx.beginPath();
       ctx.moveTo(b.x - 8, b.y - w); ctx.quadraticCurveTo(b.x - 4, b.y - 4, b.x, b.y); ctx.quadraticCurveTo(b.x + 4, b.y - 4, b.x + 8, b.y - w); ctx.stroke();
     }
-    // Soft cloud shadows drifting across the ground.
+    // Soft cloud shadows drifting across the ground (darker when it's cloudy).
     for (const c of clouds) {
       if (c.x < camX - 300 || c.x > camX + vw + 300 || c.y < camY - 200 || c.y > camY + vh + 200) continue;
-      ctx.fillStyle = "rgba(20,40,60,.08)";
+      ctx.fillStyle = `rgba(20,40,60,${0.08 + weather.cloud * 0.08})`;
       ctx.beginPath(); ctx.ellipse(c.x, c.y, 150 * c.s, 60 * c.s, 0, 0, Math.PI * 2); ctx.ellipse(c.x + 80 * c.s, c.y - 20 * c.s, 90 * c.s, 50 * c.s, 0, 0, Math.PI * 2); ctx.fill();
     }
 
+    drawWeather(now, vw, vh);
     // Sunset glow, then night with lit windows and street lamps.
     const dusk = duskTint();
     if (dusk > 0) { ctx.fillStyle = `rgba(255,120,40,${dusk})`; ctx.fillRect(camX, camY, vw, vh); }
@@ -2450,9 +2674,13 @@
   });
   function syncFpsChips() {
     const G = window.SunnyTownGfx; if (!G) return;
-    welcomeEl.querySelectorAll(".fps-opt").forEach(b => { const on = b.dataset.fps === G.pick(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); b.disabled = G.saver() && b.dataset.fps !== "30"; });
+    welcomeEl.querySelectorAll(".weather-opt").forEach(b => b.addEventListener("click", () => setWeather(b.dataset.weather)));
+  syncWeatherChips();
+  welcomeEl.querySelectorAll(".fps-opt").forEach(b => { const on = b.dataset.fps === G.pick(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); b.disabled = G.saver() && b.dataset.fps !== "30"; });
     welcomeEl.querySelectorAll(".saver-opt").forEach(b => { const on = (b.dataset.saver === "1") === G.saver(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
   }
+  welcomeEl.querySelectorAll(".weather-opt").forEach(b => b.addEventListener("click", () => setWeather(b.dataset.weather)));
+  syncWeatherChips();
   welcomeEl.querySelectorAll(".fps-opt").forEach(b => b.addEventListener("click", () => { const G = window.SunnyTownGfx; if (G) { G.setFps(b.dataset.fps); syncFpsChips(); } }));
   welcomeEl.querySelectorAll(".saver-opt").forEach(b => b.addEventListener("click", () => {
     const G = window.SunnyTownGfx, on = b.dataset.saver === "1";
@@ -2508,6 +2736,7 @@
   buildMap();
   setupBenches();
   setupBushes();
+  setupSigns();
   renderMap();
   addTownsfolk();
   setupSwimmers();
@@ -2533,6 +2762,7 @@
   window.SunnyTown = {
     player, save, BENCHES, ducks, feed, BUSHES, SWIMMERS, FENCE_GAPS, GAP_W, PLACES, at, T, W, H, cars, toggleCar, lightFor, NPCS, pet, lostCat, LITTER, treeList, lamps,
     get pond() { return pond; }, ROAD_ROWS, ROAD_COLS, carXY, carAngle, nightAlpha, groundCanvas, CAR_L, CAR_W, TILES: { G, ROAD, SAND, WATER, BUILD, DOOR, TREE, FLOWER, PATH, FIELD, CROSS },
+    SIGNS, weather, setWeather, openPlace, closePlace, get weatherPref() { return weatherPref; }, readSign, kerb, LOOK_WAIT,
     get bubble() { return bubble; }, splashes, get target() { return target; }, settings,
     keys, step: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) update(dt); },   // for the tests in tests/town
     canvas2d: canvas, shade, screenOf: (x, y) => ({ x: (x - camX) * scale, y: (y - camY) * scale }), camView, setCamFocus, get touring() { return camFocus.on; }, get idle() { return idleNow; }, refreshMenu: () => refreshMenu(), get eyes() { return eyesOn(); }, look, setEyes, get eyesPref() { return eyesPref; }, get started() { return started; }, nick, SAVE_KEY,
