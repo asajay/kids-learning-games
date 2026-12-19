@@ -34,6 +34,17 @@ on GitHub for every pull request (`.github/workflows/tests.yml`).
   over a minute (a red light is about 20 s).
 - Swimming in the sea stays inside the buoy ropes; town swimmers too.
 - Town people never stand inside buildings or trees.
+- A car passing the beach-road junction never clips a car making its U-turn, even when the turn pauses for a walker.
+
+**Kid town learning** (`town/learn.test.js`, `town/weather3d.test.js`)
+- Word signs stand on free lawn away from the kerb, their posts are solid from every side (you and the townsfolk walk
+  round them), and walking up to each sign reads it.
+- Stopping at the kerb before a zebra crossing counts as stop-and-look, and every 3 such crossings give one star.
+- Weather follows the setting, fades in and out, leaves a rainbow after rain, and Auto picks sun, cloud and rain.
+- Cashier: change sums work for every age, a full shift pays, and wrong change explains how to count on.
+- Every school lesson question (road safety, signs, weather) has exactly one right answer for every age, with no repeats.
+- Reaching a savings goal at the bank (bank savings only, not wallet coins) gives one star, once.
+- 3D view: rain falls, people hold umbrellas, and every sign has a 3D board.
 
 **City** (`city/*.test.js`)
 - `borders`: walking, running, and driving a car, sports car, motorbike and bicycle into all four map borders; the

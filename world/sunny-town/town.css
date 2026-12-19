@@ -104,6 +104,25 @@
 .job-fb { min-height: 1.4em; font-weight: bold; margin: 6px 0 0 !important; }
 .job-fb.good { color: #2b8a3e !important; } .job-fb.bad { color: #c92a2a !important; }
 .job-pay { font-size: 2.6rem; font-weight: bold; color: #e67700; }
+/* Hands-on cashier: tap coins into the tray */
+.till { display: flex; flex-direction: column; gap: 8px; color: var(--text); }
+.till-info { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.till-info span { background: #f1f3f5; border-radius: 12px; padding: 6px 10px; font-size: .95rem; }
+.till-info b { font-size: 1.15rem; }
+.till-tray { min-height: 64px; border: 3px dashed #adb5bd; border-radius: 16px; background: #fff9db; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 8px; }
+.till-tray small { color: var(--muted); }
+.till-sum { margin: 0 !important; font-weight: bold; color: var(--text) !important; }
+.till-coins { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.till-row { display: flex; gap: 8px; }
+.till-row .btn-town { flex: 1; }
+.coin { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #b7791f; background: radial-gradient(circle at 35% 30%, #fff3bf, #fcc419 55%, #e8a400); color: #5c3d00;
+  font-weight: 900; font-size: 1rem; cursor: pointer; box-shadow: 0 3px 0 #a86f00; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.coin:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #a86f00; }
+.coin-0, .coin-1 { background: radial-gradient(circle at 35% 30%, #ffe8cc, #e8915a 55%, #b8662d); border-color: #8a4b1f; box-shadow: 0 3px 0 #8a4b1f; color: #3d1f08; }
+.coin-3, .coin-4, .coin-5 { background: radial-gradient(circle at 35% 30%, #fff, #ced4da 55%, #868e96); border-color: #6c757d; box-shadow: 0 3px 0 #6c757d; color: #212529; }
+.till-tray .coin { width: 40px; height: 40px; font-size: .85rem; }
+.coin.big { border-radius: 12px; width: 64px; }
+.goal-plan { font-size: .88rem; margin: 6px 0 0 !important; color: var(--text) !important; }
 .drive-btn {
   position: fixed; right: 16px; bottom: 140px; z-index: 6; border: none; border-radius: 999px; padding: 10px 16px;
   font-weight: bold; font-size: 1rem; background: #ff6b6b; color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.35); cursor: pointer;
@@ -321,3 +340,8 @@ body:not(.touch) .drive-btn { bottom: 24px; right: 16px; }
   .hud-tools .fs-btn { margin-left: 0; }
 }
 @media (max-width: 370px) { .hud-stats { font-size: .74rem; } .hud-stats span { padding: 3px 5px; } }
+
+/* Rainbow after the rain (drawn over the 2D and 3D town) */
+.rainbow { position: fixed; left: 50%; top: 8vh; width: 150vmax; height: 150vmax; transform: translateX(-50%); border-radius: 50%; pointer-events: none; z-index: 2;
+  background: radial-gradient(circle, transparent 59%, rgba(165,92,247,.9) 59.5%, rgba(92,110,247,.9) 60.5%, rgba(77,171,247,.9) 61.5%, rgba(90,214,90,.9) 62.5%, rgba(255,225,77,.9) 63.5%, rgba(255,159,64,.9) 64.5%, rgba(255,77,77,.9) 65.5%, transparent 66.5%);
+  transition: opacity 1s; mix-blend-mode: screen; }

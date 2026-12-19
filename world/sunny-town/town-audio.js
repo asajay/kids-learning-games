@@ -105,7 +105,8 @@
     return { g, f };
   }
   let chirpTimer = 0, crickTimer = 0;
-  function ambience(dt, { beach = 0, park = 0, farm = 0, nightAmt = 0, road = 0 }) {
+  let rainBed = null;
+  function ambience(dt, { beach = 0, park = 0, farm = 0, nightAmt = 0, road = 0, rain = 0 }) {
     if (!ctx || ctx.state !== "running") return;
     if (!waves) {
       waves = loopNoise("lowpass", 600); wind = loopNoise("bandpass", 400, 0.5); night = { t: 0 };
@@ -116,6 +117,9 @@
     waves.g.gain.setTargetAtTime(beach * (0.05 + swell * 0.1), now, 0.3);
     waves.f.frequency.setTargetAtTime(400 + swell * 500, now, 0.3);
     wind.g.gain.setTargetAtTime(0.012 + road * 0.02, now, 0.5);
+    // Soft rain: a hiss plus a low patter.
+    if (rain > 0.01 && !rainBed) rainBed = [loopNoise("highpass", 1800, 0.4), loopNoise("lowpass", 500, 0.6)];
+    if (rainBed) { rainBed[0].g.gain.setTargetAtTime(rain * 0.05, now, 0.8); rainBed[1].g.gain.setTargetAtTime(rain * 0.04, now, 0.8); }
     // Birds by day in green places, crickets at night.
     chirpTimer -= dt; crickTimer -= dt;
     if (chirpTimer <= 0) {
@@ -157,6 +161,6 @@
     step(surface) { if (init() && on()) (STEPS[surface] || STEPS.grass)(ctx.currentTime + 0.005); },
     play(name) { if (init() && on() && FX[name]) FX[name](ctx.currentTime + 0.01); },
     talk(pitch, words) { if (on()) talk(pitch, words); },
-    ambience(dt, mix) { if (on()) ambience(dt, mix); else if (waves) { waves.g.gain.value = 0; wind.g.gain.value = 0; } },
+    ambience(dt, mix) { if (on()) ambience(dt, mix); else if (waves) { waves.g.gain.value = 0; wind.g.gain.value = 0; if (rainBed) rainBed.forEach(b => { b.g.gain.value = 0; }); } },
   };
 })();
